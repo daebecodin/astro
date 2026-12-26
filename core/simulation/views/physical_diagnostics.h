@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/simulation/recording/diagnostics.h"
-#include "core/units/system/output.h"
+#include "units/system/output.h"
 
 #include <ranges>
 #include <span>

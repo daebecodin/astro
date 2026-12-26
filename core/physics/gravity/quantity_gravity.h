@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/units/quantity/mass_conversion.h"
-#include "core/units/quantity/quantity_vector_math.h"
+#include "units/quantity/mass_conversion.h"
+#include "units/quantity/quantity_vector_math.h"
 
 #include <array>
 #include <concepts>

@@ -41,7 +41,7 @@ const auto& live = radau_run.state();
 
 `astro.h` remains the application entry point. The independent `math/` headers contain
 numeric, vector, storage, statistics and spatial operations. Physical quantities and
-reference systems live in `core/units/`. Equations and their typed wrappers live together
+reference systems live in `units/`. Equations and their typed wrappers live together
 in `core/physics/`. Particle initialization, system construction, integrators, recording,
 analysis, presets and optional HDF5 storage are separate modules under `core/`.
 
@@ -297,9 +297,9 @@ The all-particle path forwards the live state. For selected particles the record
 
 ### HDF5 output
 
-[HDF5Writer](../core/io/hdf5/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `trajectory`. Both use [Chunk::capacity](../core/simulation/trajectory/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::trajectory_access` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
+[HDF5Writer](../io/hdf5/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `trajectory`. Both use [Chunk::capacity](../core/simulation/trajectory/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::trajectory_access` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
 
-The reader and writer share [schema paths and dataset handles](../core/io/hdf5/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
+The reader and writer share [schema paths and dataset handles](../io/hdf5/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
 
 | Path | Contents |
 |---|---|
@@ -344,7 +344,7 @@ Use `flush()` for intermediate manual output and `close()` to report pending wri
 
 ### HDF5 input
 
-[HDF5Reader](../core/io/hdf5/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
+[HDF5Reader](../io/hdf5/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
 
 `read()` transfers validated chunks into a trajectory without a second coordinate copy. `read(offset, count)` uses the same chunk budget for selected rows. The range overload always omits run metadata and diagnostics, even if the range covers every frame. The original counters remain available through `reader.metadata()`. Empty ranges at the end of the file are valid.
 

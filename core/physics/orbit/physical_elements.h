@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/angle/angle.h"
+#include "units/angle/angle.h"
 #include "orbit.h"
 
 namespace astro

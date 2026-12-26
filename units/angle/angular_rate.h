@@ -1,7 +1,7 @@
 #pragma once
 
 #include "angle.h"
-#include "core/units/quantity/quantity_concepts.h"
+#include "units/quantity/quantity_concepts.h"
 
 namespace astro
 {

@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/units/angle/angle.h"
+#include "units/angle/angle.h"
 #include "math/statistics/distribution.h"
-#include "core/units/quantity/quantity_concepts.h"
-#include "core/units/quantity/quantity_factories.h"
+#include "units/quantity/quantity_concepts.h"
+#include "units/quantity/quantity_factories.h"
 
 namespace astro
 {

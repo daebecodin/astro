@@ -1,7 +1,7 @@
-#include "core/io/hdf5/hdf5_reader.h"
-#include "core/units/system/normalization.h"
+#include "io/hdf5/hdf5_reader.h"
+#include "units/system/normalization.h"
 #include "core/analysis/physical.h"
-#include "core/io/hdf5/hdf5_writer.h"
+#include "io/hdf5/hdf5_writer.h"
 #include "core/simulation/simulation.h"
 #include "core/ode/ode.h"
 

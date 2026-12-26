@@ -3,7 +3,7 @@
 #include "core/particle/particle_batch.h"
 #include "core/physics/mechanics/mechanics.h"
 #include "core/physics/gravity/grav.h"
-#include "core/units/quantity/quantity_input.h"
+#include "units/quantity/quantity_input.h"
 
 #include <cmath>
 #include <limits>

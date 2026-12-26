@@ -1,7 +1,7 @@
 #pragma once
 
 #include "constant_values.h"
-#include "core/units/quantity/quantity_factories.h"
+#include "units/quantity/quantity_factories.h"
 
 namespace astro::constants
 {

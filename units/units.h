@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/units/time/astro_time.h"
+#include "units/time/astro_time.h"
 #include "constant_values.h"
 #include "math/numeric/numerical.h"
-#include "core/units/dimension/unit.h"
+#include "units/dimension/unit.h"
 
 #include <stdexcept>
 #include <string_view>

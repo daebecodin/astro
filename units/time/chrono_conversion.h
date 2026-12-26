@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/quantity/quantity_factories.h"
+#include "units/quantity/quantity_factories.h"
 
 #include <chrono>
 #include <type_traits>

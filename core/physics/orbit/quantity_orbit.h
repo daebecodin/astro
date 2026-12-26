@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/angle/angular_rate.h"
+#include "units/angle/angular_rate.h"
 #include "core/physics/mechanics/quantity_mechanics.h"
 
 namespace astro

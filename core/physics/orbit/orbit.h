@@ -2,8 +2,8 @@
 /* Use positions and velocities relative to the primary, μ = G(m₁ + m₂), and angles in radians. */
 #pragma once
 
-#include "core/units/angle/angle.h"
-#include "core/units/quantity/quantity_input.h"
+#include "units/angle/angle.h"
+#include "units/quantity/quantity_input.h"
 #include "core/physics/physical_validation.h"
 
 #include "math/concepts.h"

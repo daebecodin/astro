@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/quantity/quantity_input.h"
+#include "units/quantity/quantity_input.h"
 #include "math/concepts.h"
 #include "core/physics/gravity/grav.h"
 #include "math/numeric/numerical.h"

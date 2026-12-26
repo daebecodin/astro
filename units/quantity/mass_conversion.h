@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/constants.h"
+#include "units/constants.h"
 #include "quantity_concepts.h"
 
 namespace astro

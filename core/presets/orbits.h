@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/physics/orbit/orbit.h"
-#include "core/units/quantity/quantity_input.h"
+#include "units/quantity/quantity_input.h"
 
 namespace astro::presets::orbits
 {

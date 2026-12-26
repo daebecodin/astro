@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/quantity/mass_conversion.h"
+#include "units/quantity/mass_conversion.h"
 #include "unit_system.h"
 
 namespace astro::units

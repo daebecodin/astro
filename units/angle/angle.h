@@ -1,7 +1,7 @@
 #pragma once
 
 #include "math/numeric/angle_unit.h"
-#include "core/units/quantity/quantity.h"
+#include "units/quantity/quantity.h"
 
 #include <compare>
 #include <numbers>

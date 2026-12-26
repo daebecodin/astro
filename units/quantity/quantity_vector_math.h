@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/angle/angle.h"
+#include "units/angle/angle.h"
 #include "quantity_math.h"
 #include "quantity_vector.h"
 #include "math/vector/vec.h"

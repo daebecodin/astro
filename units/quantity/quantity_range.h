@@ -1,7 +1,7 @@
 #pragma once
 
 #include "quantity_factories.h"
-#include "core/units/angle/angular_rate.h"
+#include "units/angle/angular_rate.h"
 
 #include <ranges>
 #include <utility>

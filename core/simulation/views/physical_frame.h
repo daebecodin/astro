@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/system/output.h"
+#include "units/system/output.h"
 #include "core/particle/particle_id.h"
 
 #include <stdexcept>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "math/concepts.h"
-#include "core/units/quantity/quantity_input.h"
+#include "units/quantity/quantity_input.h"
 #include "core/physics/orbit/orbit.h"
 #include "math/vector/vec3.h"
 

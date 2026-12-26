@@ -18,8 +18,8 @@ add_executable(ode_tests
     core/ode/test_whfast.cpp
     math/statistics/test_distribution.cpp
     core/physics/gravity/test_gravity.cpp
-    core/units/test_units.cpp
-    core/units/quantity/test_quantity_vector.cpp
+    units/test_units.cpp
+    units/quantity/test_quantity_vector.cpp
     core/physics/orbit/test_quantity_orbit.cpp
     core/physics/mechanics/test_mechanics.cpp
     core/analysis/system/test_conservation.cpp
@@ -46,9 +46,9 @@ gtest_discover_tests(ode_tests)
 
 if(ASTRO_HDF5)
     add_executable(hdf5_tests
-        core/io/hdf5/test_highfive.cpp
-        core/io/hdf5/test_hdf5_writer.cpp
-        core/io/hdf5/test_hdf5_reader.cpp
+        io/hdf5/test_highfive.cpp
+        io/hdf5/test_hdf5_writer.cpp
+        io/hdf5/test_hdf5_reader.cpp
     )
     target_link_libraries(hdf5_tests PRIVATE astro_hdf5 GTest::gtest_main)
     gtest_discover_tests(hdf5_tests)
