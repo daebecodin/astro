@@ -37,15 +37,55 @@ const auto& live = radau_run.state();
 
 `reset()` restores the initial state, time and starting timestep, clears integration counters and preserves solver settings. The `ode::adaptive` group includes all four `ode::embedded` pairs and GR15.
 
+## Source organization
+
+`astro.h` remains the application entry point. The independent `math/` headers contain
+numeric, vector, storage, statistics and spatial operations. Physical quantities and
+reference systems live in `core/units/`. Equations and their typed wrappers live together
+in `core/physics/`. Particle initialization, system construction, integrators, recording,
+analysis, presets and optional HDF5 storage are separate modules under `core/`.
+
+## Simulation and trajectory views
+
+`make_simulation<Solver>(bodies, dt, options)` copies an lvalue batch and consumes an
+explicit rvalue. Use `options.initial_time` for a signed starting epoch and
+`options.system` for gravity settings. The shared-system overload accepts the initial
+time as its third argument. Reset restores the initial epoch and timestep.
+
+`physical(sim)` borrows the evolving solution. `physical(history)` borrows recorded
+frames. The member spelling is `.physical()`. Use `has_physical_units()` or
+`try_physical()` if physical references may be missing. Numerical access stays available
+for all frames. `analyze(source)` and `source.analysis()` provide physical analysis
+through `astro.h` or `core/analysis/analysis.h`.
+
+Paths, diagnostic columns, named unit conversions, `value` and `si` over ranges are lazy.
+Keep the source alive and unmoved while borrowing it. Obtain a new view after replacing
+the source or changing its metadata. A path keeps its original frame count. Use
+`collect` for an independent vector. Frame `positions()` and `velocities()` materialize
+owned arrays in recorded ID order. Each trajectory chunk uses three read-only
+`std::mdspan` views per coordinate field indexed by local frame and particle slot.
+Chunks remain separate allocations. The trajectory does not flatten them.
+
 ## Physical units and gravity settings
 
 `particle_batch` carries the selected `unit_system`. Select `units::normalized(G)` for numerical
 experiments or choose physical descriptors such as `units::au`, `units::solar_mass` and
 `units::day`. Custom descriptor symbols must have static storage. A default batch uses SI
-gravity and leaves recording labels unspecified for compatibility.
+gravity and leaves recording labels unspecified for compatibility. Its numerical reference
+scales are SI. A purely numerical batch has no physical references. A normalized batch
+with physical references supports the same conversions as any other physical batch.
+
+The units library owns scale definitions, dimension checks and numerical conversions.
+Particle inputs and presets retain tagged values until insertion. A plain number uses
+the destination frame. The preset catalog keeps measured JPL values separate from
+nominal unit definitions. Distribution functions in `core/physics/distribution/quantity_distribution.h` accept
+compatible quantities, preserve the first bound's unit and delegate sampling to
+`math::stats`. Random engines remain caller-owned.
 
 `make_system` resolves `system_options` into an immutable `system_config` before taking
-particle ownership. Only the resolved configuration stores numerical G. The simulation
+particle ownership. A tagged softening length resolves in the batch frame. A numerical
+softening already uses the batch length unit. The Barnes–Hut opening criterion is
+dimensionless. Only the resolved configuration stores numerical G. The simulation
 factory converts the initial step once. Duration overloads convert at entry, and the
 recorder resolves scheduled times when a session starts. Neither the force loop nor the
 interpolator performs unit conversions.
@@ -58,7 +98,7 @@ Both resolve a numerical or tagged semi-major axis through `astro::resolve<real>
 For example, in SI units, `2000.0` and `kilometers(2)` give the same axis.
 
 For bound orbits, supply `.orbital_period = days(365.25)` or a positive number
-in batch time units. Normalized batches require a number. Single bodies, binaries,
+in batch time units. Purely numerical batches require a number. Single bodies, binaries,
 collections and subsystems share the same conversion. Astro derives
 a = ∛(μ(T / 2π)²) once during initialization. For a subsystem, μ includes its
 total mass and the outer primary's mass.
@@ -114,7 +154,8 @@ auto ids = solar_system.add(earth_system, {.semi_major_axis = au(1)});
 ```
 
 Use `add(primary, subsystem, orbit)` to choose another destination primary by ID.
-Both batches must use the same units. The source needs positive total mass and can
+For physical batches, `unit_system::conversion_to` prepares length, mass and velocity
+conversions once per insertion. Numerical batches must have identical unit systems. The source needs positive total mass and can
 include tracers. It needs no default primary.
 
 Astro subtracts the source center of mass and bulk velocity, then places the group
@@ -216,11 +257,22 @@ Starting at zero, the first call saves 0.1 and 0.35. The second saves 1.0. The s
 
 `history.metadata()->settings->save_times` holds the full requested list. Read frame times for the samples actually stored.
 
+### Physical analysis
+
+`analysis::physical` uses the same measurement and orbital calculations as `analysis`.
+It restores SI quantities and radians for live systems, recorded frames and series.
+Series timestamps are physical seconds. Dimensional measurements widen float magnitudes
+before SI conversion to accommodate stellar energies and angular momenta.
+The physical axis is optional for parabolas and the period is optional for unbound orbits.
+Physical analysis requires numerical reference scales. For purely numerical systems,
+manual recordings or older files without references, use `analysis` in simulation units.
+
 ### Run metadata
 
 [RunMetadata](../core/simulation/recording/metadata.h) stores the first and last recording times, successful samples and counts of accepted steps, rejected attempts and force evaluations. Counters exclude work before recording and between recording calls. The time bounds include the endpoints even when neither endpoint is saved.
 
-The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Labels are supplied by the caller. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
+The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Physical batches record numerical length, GM and time references and their unit system mode.
+Display labels alone never establish physical scales. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
 
 After recording, use `history.metadata()` or `recorder.metadata()`. A manually populated trajectory can have no metadata. Resetting the recorder leaves existing history intact.
 
@@ -260,7 +312,7 @@ The reader and writer share [schema paths and dataset handles](../core/io/hdf5/h
 | `/diagnostics/timestep` | D accepted step sizes when selected |
 | `/diagnostics/{evaluations,rejections}` | D cumulative unsigned 64-bit counts per selected column |
 | `/particles/{name,mass,radius}` | Selected particle properties in column order |
-| `/solver`, `/gravity`, `/units` | Attributes for the method, initial timestep, adaptive settings, gravity and labels |
+| `/solver`, `/gravity`, `/units` | Attributes for the method, initial timestep, adaptive settings, gravity, labels and optional physical references |
 | `/recording` | Sampling attributes and optional `save_times` dataset |
 | `/statistics` | Start and end times, samples, accepted steps, rejections and evaluations |
 
@@ -278,6 +330,11 @@ With run statistics, the expected row count is `accepted / save_every` using int
 division. An interrupted recording can contain fewer rows if sampling failed after
 an accepted step. Extra rows are always invalid. Manual files without statistics
 skip this comparison. Counters may stay constant but cannot decrease across batches.
+
+Physical recordings add four scalar attributes to `/units`. The `meters`, `gm` and
+`seconds` attributes give the SI reference values. The `mode` flag is zero for physical
+units and one for normalized physical units. The reader accepts older files without
+these attributes and rejects partial reference sets.
 
 Manual trajectories without run metadata store only IDs and trajectory datasets. With the default `flush_on_record = true`, completing a recording call writes any partial chunk, stores settings once, updates cumulative statistics and flushes the file. Continuing with the same recorder and open writer extends the datasets. Reopening an existing file for append is unsupported. Enabling overwrite truncates the file at construction.
 
@@ -350,7 +407,7 @@ solver.set_tolerances(1e-14, 1e-9);
 solver.solve(system, 10.0);
 ```
 
-The solver samples the initial acceleration once per attempt. Each correction sweep visits the seven remaining [Radau nodes](../co../core/ode/util/coefficients/gr_15.h). A Newton correction changes the polynomial at the current node while preserving its values at earlier nodes. The sweep converges when all acceleration residuals reach the rounding scale of the polynomial evaluation. After 12 unsuccessful sweeps the solver requests half the timestep.
+The solver samples the initial acceleration once per attempt. Each correction sweep visits the seven remaining [Radau nodes](../core/ode/util/coefficients/gr_15.h). A Newton correction changes the polynomial at the current node while preserving its values at earlier nodes. The sweep converges when all acceleration residuals reach the rounding scale of the polynomial evaluation. After 12 unsuccessful sweeps the solver requests half the timestep.
 
 #### Choosing a controller
 
