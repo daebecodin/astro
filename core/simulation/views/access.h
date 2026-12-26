@@ -1,5 +1,10 @@
 #pragma once
 
+namespace astro::analysis
+{
+    template<typename Source> class analysis_view;
+}
+
 namespace astro
 {
     /** Borrow lvalues only. A temporary simulation or trajectory cannot outlive its view. */

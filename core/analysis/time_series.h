@@ -7,10 +7,10 @@
 namespace astro::analysis
 {
     /** Each values[i] belongs to times[i]. Both arrays outlive the source trajectory. */
-    template<math::floating_point real, typename Value = real>
+    template<typename Time, typename Value = Time>
     struct time_series
     {
-        std::vector<real> times;
+        std::vector<Time> times;
         std::vector<Value> values;
     };
 }

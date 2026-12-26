@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/analysis/system/conservation.h"
-#include "core/analysis/orbit/orbital.h"
+#include "core/analysis/analysis.h"
 #include "core/units/angle/angle.h"
 #include "core/units/angle/angle_math.h"
 #include "core/units/angle/angular_rate.h"

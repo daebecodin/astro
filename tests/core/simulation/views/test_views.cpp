@@ -132,6 +132,31 @@ namespace
         EXPECT_THROW((void)data.frame(0).velocities(), std::logic_error);
     }
 
+    TEST(Views, AnalysisAndUnitlessAccess)
+    {
+        auto sim = make_simulation<fixed::leapfrog>(presets::earth_system(), hours(1));
+        const auto ids = sim.system().particles().ids();
+        const auto results = analyze(sim);
+        EXPECT_EQ(results.total_energy(), analysis::physical::total_energy(sim));
+        EXPECT_EQ(results.distance(ids[0], ids[1]), sim.analysis().distance(ids[0], ids[1]));
+        const auto history = sim.record_steps(3, {.velocities = true});
+        const auto recorded = history.analysis();
+        EXPECT_EQ(recorded.total_energy().values.back(), results.total_energy());
+        EXPECT_EQ(recorded.distance(3, ids[0], ids[1]), results.distance(ids[0], ids[1]));
+        EXPECT_EQ(recorded.conservation().size(), 4u);
+        auto raw = make_simulation<fixed::rk4>(presets::binary(), 0.1);
+        EXPECT_FALSE(raw.has_physical_units());
+        EXPECT_FALSE(try_physical(raw));
+        EXPECT_THROW((void)physical(raw), std::invalid_argument);
+        EXPECT_THROW((void)raw.analysis(), std::invalid_argument);
+        EXPECT_EQ(raw.mass({0}), 0.5);
+        const auto numerical = raw.record_steps(1);
+        EXPECT_FALSE(numerical.try_physical());
+        EXPECT_THROW((void)physical(numerical), std::invalid_argument);
+        EXPECT_THROW((void)make_simulation<fixed::rk4>(presets::binary(), 1., {.initial_time = days(1)}),
+                     std::invalid_argument);
+    }
+
     TEST(Views, OwningRangesAndAngles)
     {
         auto durations = minutes(std::vector{seconds(90), seconds(15)});

@@ -42,6 +42,12 @@ namespace astro::nbody
             }
             auto try_physical() const && = delete;
 
+            [[nodiscard]] auto analysis() const &
+            {
+                return astro::analysis::analysis_view<trajectory>{*this};
+            }
+            auto analysis() const && = delete;
+
             [[nodiscard]] bool has_physical_units() const noexcept
             {
                 return metadata_ && metadata_->settings && metadata_->settings->references.has_value();

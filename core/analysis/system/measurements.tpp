@@ -123,7 +123,13 @@ namespace astro::analysis::detail
     {
         using Frame = decltype(std::declval<const Source&>().at(0));
         using Value = std::invoke_result_t<Evaluate, const Frame&>;
-        time_series<real, Value> result;
+        const auto timestamp = [&](real t) {
+            if constexpr (requires { evaluate.timestamp(t); })
+                return evaluate.timestamp(t);
+            else
+                return t;
+        };
+        time_series<decltype(timestamp(real{})), Value> result;
         const auto count = history.frame_count();
         if (!count)
             return result;
@@ -134,7 +140,7 @@ namespace astro::analysis::detail
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto frame = source.at(i);
-            result.times.push_back(frame.time);
+            result.times.push_back(timestamp(frame.time));
             result.values.push_back(evaluate(frame));
         }
         return result;

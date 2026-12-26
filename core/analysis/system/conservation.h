@@ -42,21 +42,32 @@ namespace astro::analysis
             .center_of_mass_drift = absolute_error(current.center, expected)};
     }
 
+    namespace detail
+    {
+        /** Project drift values as they are computed to avoid a second history allocation. */
+        template<math::floating_point R, typename Project>
+        auto conservation_series(const nbody::trajectory<R>& history, Project project)
+        {
+            using result_type = std::invoke_result_t<Project, conservation_error<R>>;
+            std::vector<result_type> result;
+            if (!history.frame_count())
+                return result;
+
+            const recorded_system system(history);
+            const auto initial = system.at(0).measure();
+            result.reserve(history.frame_count());
+            result.push_back(project(conservation(initial, initial)));
+            for (std::size_t i = 1; i < history.frame_count(); ++i)
+                result.push_back(project(conservation(initial, system.at(i).measure())));
+            return result;
+        }
+    }
+
     /** Use the first saved frame as the reference, which may be later than the run start. */
     template<math::floating_point real>
     [[nodiscard]] std::vector<conservation_error<real>> conservation(
         const nbody::trajectory<real>& history)
     {
-        if (!history.frame_count())
-            return {};
-
-        const detail::recorded_system system(history);
-        const auto initial = system.at(0).measure();
-        std::vector<conservation_error<real>> result;
-        result.reserve(history.frame_count());
-        result.push_back(conservation(initial, initial));
-        for (std::size_t i = 1; i < history.frame_count(); ++i)
-            result.push_back(conservation(initial, system.at(i).measure()));
-        return result;
+        return detail::conservation_series(history, [](auto error) { return error; });
     }
 }

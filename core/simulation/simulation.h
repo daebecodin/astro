@@ -146,6 +146,12 @@ namespace astro::nbody
             }
             auto try_physical() const && = delete;
 
+            [[nodiscard]] auto analysis() const &
+            {
+                return astro::analysis::analysis_view<simulation>{*this};
+            }
+            auto analysis() const && = delete;
+
             [[nodiscard]] unit_system units() const { return system().units(); }
             [[nodiscard]] bool has_physical_units() const { return units().has_physical_scale(); }
             [[nodiscard]] real timestep() const { return solver_.get_dt(); }
