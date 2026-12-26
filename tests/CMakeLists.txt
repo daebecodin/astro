@@ -20,6 +20,7 @@ add_executable(ode_tests
     core/physics/gravity/test_gravity.cpp
     core/units/test_units.cpp
     core/units/quantity/test_quantity_vector.cpp
+    core/physics/orbit/test_quantity_orbit.cpp
     core/physics/mechanics/test_mechanics.cpp
     core/analysis/system/test_conservation.cpp
     core/analysis/system/test_measurements.cpp
