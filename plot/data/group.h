@@ -28,14 +28,18 @@ namespace plots
             void validate() const
             {
                 const auto& first = members_.front();
+                const auto count = first.size();
+                const auto& expected_unit = first.unit();
                 std::unordered_set<std::string> names;
                 for (const auto& member : members_)
                 {
-                    if (member.empty() || member.size() != first.size())
+                    if (member.empty() || member.size() != count)
                         throw std::invalid_argument("Group series need matching nonempty samples");
-                    if (member.unit() != first.unit())
+                    const auto [name, unit] = member.labels();
+                    if (unit != expected_unit)
                         throw std::invalid_argument("Group series must use the same unit label");
-                    if (member.name().empty() || !names.insert(member.name()).second)
+                    const auto [position, inserted] = names.insert(name);
+                    if (name.empty() || !inserted)
                         throw std::invalid_argument("Group series need distinct nonempty names");
                 }
             }

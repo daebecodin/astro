@@ -9,9 +9,13 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
   non-member, non-friend helpers when public access suffices. Keep declarations
   in `.h` files and move longer template definitions into matching `.tpp` files.
-- Use structured bindings for grouped results, named predicates for validation
-  and `constexpr` where appropriate. Check dimensions, numerical conversions
-  and size narrowing before use.
+- Use structured bindings for all decomposable data-member access, including
+  grouped results and records reached through pointers. Bind with `const auto&`
+  for reads and `auto&` for updates. Use values for small returned views. Keep
+  method calls intact and keep direct access to unions or layout-sensitive
+  third-party fields at the library boundary.
+- Use named predicates for validation and `constexpr` where appropriate. Check
+  dimensions, numerical conversions and size narrowing before use.
 - Document public interfaces with Doxygen. For scientific calculations, state
   the equation, units, assumptions and any significant order of operations.
   Keep reusable calculations independent of plotting and presentation.

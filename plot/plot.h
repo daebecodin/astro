@@ -35,9 +35,9 @@ namespace plots
             [[nodiscard]] static builder<2> d2();
             [[nodiscard]] static builder<3> d3();
 
-            [[nodiscard]] const axis& xaxis() const { return axes_[0].display; }
-            [[nodiscard]] const axis& yaxis() const { return axes_[1].display; }
-            [[nodiscard]] const axis& zaxis() const { return axes_[2].display; }
+            [[nodiscard]] const axis& xaxis() const { return axes_[0].settings(); }
+            [[nodiscard]] const axis& yaxis() const { return axes_[1].settings(); }
+            [[nodiscard]] const axis& zaxis() const { return axes_[2].settings(); }
             [[nodiscard]] bool equal_scale() const { return equal_; }
             [[nodiscard]] bool auto_fit() const { return fit_ || !times_.empty(); }
             [[nodiscard]] bool spatial() const { return spatial_; }
@@ -85,9 +85,11 @@ namespace plots
             void append(detail::curve line, const std::string& group_name = {})
             {
                 auto next = axes_;
-                next[0].inherit(line.x);
-                next[1].inherit(line.y, group_name);
-                if (spatial_) next[2].inherit(line.z);
+                auto& [horizontal, vertical, depth] = next;
+                const auto& [label, x, y, z] = line;
+                horizontal.inherit(x);
+                vertical.inherit(y, group_name);
+                if (spatial_) depth.inherit(z);
                 auto title = resolved_title(next);
                 lines_.push_back(std::make_shared<const detail::curve>(std::move(line)));
                 axes_ = std::move(next);
@@ -96,22 +98,29 @@ namespace plots
 
             [[nodiscard]] std::string resolved_title(const axes_type& next) const
             {
-                const auto& [x, y, z] = next;
                 if (manual_title_) return title_;
-                if (x.name.empty() || y.name.empty()) return {};
-                if (!spatial_) return y.name + " vs " + x.name;
-                if (z.name.empty()) return {};
-                return x.name + ", " + y.name + ", " + z.name;
+                const auto& [horizontal, vertical, depth] = next;
+                const auto& x = horizontal.quantity();
+                const auto& y = vertical.quantity();
+                const auto& z = depth.quantity();
+                if (x.empty() || y.empty()) return {};
+                if (!spatial_) return y + " vs " + x;
+                if (z.empty()) return {};
+                return x + ", " + y + ", " + z;
             }
 
             void check_log(std::size_t index) const
             {
-                const auto& settings = axes_[index].display;
-                if (settings.scaling == scale::logarithmic) return;
+                const auto& [label, range, scaling] = axes_[index].settings();
+                if (scaling == scale::logarithmic) return;
                 if (equal_ || focus_)
                     throw std::invalid_argument("Equal scaling and endpoint focus require linear axes");
-                if (settings.range && settings.range->lower <= 0)
-                    throw std::invalid_argument("Log axes require positive limits");
+                if (range)
+                {
+                    const auto& [lower, upper] = *range;
+                    if (lower <= 0)
+                        throw std::invalid_argument("Log axes require positive limits");
+                }
                 for (const auto& line : lines_)
                     detail::axis_state::check_positive(line->coordinates()[index]);
             }
@@ -119,7 +128,7 @@ namespace plots
             void require_linear() const
             {
                 for (const auto& state : axes_)
-                    if (state.display.scaling == scale::logarithmic)
+                    if (state.logarithmic())
                         throw std::invalid_argument("Equal scaling and endpoint focus require linear axes");
             }
 
@@ -147,8 +156,11 @@ namespace plots
                 if (!valid)
                     throw std::invalid_argument("Playback needs lines, two samples and a positive duration");
                 for (const auto& line : lines_)
-                    if (line->x.size() != times.size())
+                {
+                    const auto& [label, x, y, z] = *line;
+                    if (x.size() != times.size())
                         throw std::invalid_argument("Playback requires one timestamp per point");
+                }
                 for (std::size_t i = 0; i < times.size(); ++i)
                     if (!std::isfinite(times[i]) || (i && times[i] <= times[i - 1]))
                         throw std::invalid_argument("Timestamps must be finite and strictly increasing");
@@ -200,7 +212,9 @@ namespace plots
             {
                 check_log(0);
                 check_log(1);
-                axes_[0].display.scaling = axes_[1].display.scaling = scale::logarithmic;
+                auto& [x, y, z] = axes_;
+                x.set_logarithmic();
+                y.set_logarithmic();
                 return *this;
             }
 
@@ -288,7 +302,7 @@ namespace plots
             builder& log_axis(std::size_t index)
             {
                 check_log(index);
-                axes_[index].display.scaling = scale::logarithmic;
+                axes_[index].set_logarithmic();
                 return *this;
             }
 

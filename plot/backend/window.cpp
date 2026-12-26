@@ -15,8 +15,9 @@ namespace plots
             {
                 IMGUI_CHECKVERSION();
                 ImGui::CreateContext();
-                ImGui::GetIO().IniFilename = nullptr;
-                ImGui::GetIO().Fonts->AddFontDefaultVector();
+                auto& io = ImGui::GetIO();
+                io.IniFilename = nullptr;
+                io.Fonts->AddFontDefaultVector();
                 ImPlot::CreateContext();
                 ImPlot3D::CreateContext();
             }

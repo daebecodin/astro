@@ -63,7 +63,7 @@ namespace plots::detail
             {
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 const bool closed = event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-                                    event.window.windowID == SDL_GetWindowID(window_);
+                                    SDL_GetWindowFromEvent(&event) == window_;
                 if (event.type == SDL_EVENT_QUIT || closed) return false;
             }
             if (!(SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED)) break;
@@ -76,8 +76,8 @@ namespace plots::detail
 
     void sdl_renderer::present(ImDrawData* data)
     {
-        const auto scale = data->FramebufferScale;
-        check(SDL_SetRenderScale(renderer_, scale.x, scale.y), "Framebuffer scaling");
+        const auto& [scale_x, scale_y] = data->FramebufferScale;
+        check(SDL_SetRenderScale(renderer_, scale_x, scale_y), "Framebuffer scaling");
         check(SDL_RenderClear(renderer_), "Clearing plot window");
         ImGui_ImplSDLRenderer3_RenderDrawData(data, renderer_);
         check(SDL_RenderPresent(renderer_), "Presenting plot window");

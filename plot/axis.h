@@ -36,14 +36,31 @@ namespace plots
             std::string fallback, name, unit;
             bool manual{}, grouped{}, mixed{};
 
+            [[nodiscard]] const axis& settings() const noexcept { return display; }
+            [[nodiscard]] const std::string& quantity() const noexcept { return name; }
+
+            [[nodiscard]] bool logarithmic() const noexcept
+            {
+                const auto& [label, range, scaling] = display;
+                return scaling == scale::logarithmic;
+            }
+
+            void set_logarithmic() noexcept
+            {
+                auto& [label, range, scaling] = display;
+                scaling = scale::logarithmic;
+            }
+
             void inherit(const series& source, const std::string& group_name = {})
             {
-                if (display.scaling == scale::logarithmic) check_positive(source.values());
-                if (!unit.empty() && !source.unit().empty() && unit != source.unit())
+                auto& [label, range, scaling] = display;
+                const auto [source_name, source_unit] = source.labels();
+                if (scaling == scale::logarithmic) check_positive(source.values());
+                if (!unit.empty() && !source_unit.empty() && unit != source_unit)
                     throw std::invalid_argument("Convert series to the same unit before overlaying them");
-                if (unit.empty()) unit = source.unit();
-                merge_name(source.name(), group_name);
-                if (!manual) display.label = automatic_label();
+                if (unit.empty()) unit = source_unit;
+                merge_name(source_name, group_name);
+                if (!manual) label = automatic_label();
             }
 
             void merge_name(const std::string& series_name, const std::string& group_name)
@@ -70,16 +87,18 @@ namespace plots
 
             void set_label(std::string text)
             {
-                display.label = std::move(text);
+                auto& [label, range, scaling] = display;
+                label = std::move(text);
                 manual = true;
             }
 
             void set_limits(double lower, double upper)
             {
+                auto& [label, range, scaling] = display;
                 const bool valid = std::isfinite(lower) && std::isfinite(upper) && lower < upper;
-                if (!valid || (display.scaling == scale::logarithmic && lower <= 0))
+                if (!valid || (scaling == scale::logarithmic && lower <= 0))
                     throw std::invalid_argument("Expected finite increasing limits, positive for log axes");
-                display.range = limits{lower, upper};
+                range = limits{lower, upper};
             }
 
             static void check_positive(samples values)

@@ -15,7 +15,8 @@ namespace plots::detail
         /** Borrow contiguous coordinates for the numerical renderer. */
         [[nodiscard]] std::array<samples, 3> coordinates() const & noexcept
         {
-            return {x.values(), y.values(), z.values()};
+            const auto& [legend, xs, ys, zs] = *this;
+            return {xs.values(), ys.values(), zs.values()};
         }
         std::array<samples, 3> coordinates() const && = delete;
     };

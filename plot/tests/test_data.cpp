@@ -16,6 +16,9 @@ namespace
         constexpr double input[]{1.0 + std::numeric_limits<double>::epsilon(),
                                  std::numeric_limits<double>::lowest()};
         const series energy("Kinetic energy", input, "J");
+        const auto [name, unit] = energy.labels();
+        EXPECT_EQ(&name, &energy.name());
+        EXPECT_EQ(&unit, &energy.unit());
         EXPECT_EQ(energy.name(), "Kinetic energy");
         EXPECT_EQ(energy.unit(), "J");
         EXPECT_EQ(energy.size(), 2u);

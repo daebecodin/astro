@@ -11,7 +11,7 @@ namespace plots
         void focus_limits(const figure& fig, std::size_t count)
         {
             if (!fig.focus()) return;
-            const auto [index, r] = *fig.focus();
+            const auto& [index, r] = *fig.focus();
             const auto [x, y, z] = fig.lines()[index]->coordinates();
             const auto i = count ? count - 1 : x.size() - 1;
             if (fig.spatial())
@@ -21,14 +21,14 @@ namespace plots
                 ImPlot::SetupAxesLimits(x[i]-r, x[i]+r, y[i]-r, y[i]+r, ImPlotCond_Always);
         }
 
-        void hover(const detail::curve& line, int i, samples times)
+        void hover(const std::string& label, const std::array<samples, 3>& coordinates, int i, samples times)
         {
-            const auto [x, y, z] = line.coordinates();
-            const auto point = z.empty() ? ImPlot::PlotToPixels(x[i], y[i])
-                                         : ImPlot3D::PlotToPixels(x[i], y[i], z[i]);
-            if (!ImGui::IsMouseHoveringRect({point.x-7, point.y-7}, {point.x+7, point.y+7})) return;
+            const auto& [x, y, z] = coordinates;
+            const auto [px, py] = z.empty() ? ImPlot::PlotToPixels(x[i], y[i])
+                                            : ImPlot3D::PlotToPixels(x[i], y[i], z[i]);
+            if (!ImGui::IsMouseHoveringRect({px-7, py-7}, {px+7, py+7})) return;
             ImGui::BeginTooltip();
-            ImGui::TextUnformatted(line.label.c_str());
+            ImGui::TextUnformatted(label.c_str());
             if (!times.empty()) ImGui::Text("t = %.8g", times[i]);
             ImGui::Text("x = %.8g   y = %.8g", x[i], y[i]);
             if (!z.empty()) ImGui::Text("z = %.8g", z[i]);
@@ -41,7 +41,11 @@ namespace plots
             const auto flags = fit && !range ? ImPlotAxisFlags_AutoFit : ImPlotAxisFlags_None;
             ImPlot::SetupAxis(id, label.c_str(), flags);
             if (scaling == scale::logarithmic) ImPlot::SetupAxisScale(id, ImPlotScale_Log10);
-            if (range) ImPlot::SetupAxisLimits(id, range->lower, range->upper, ImPlotCond_Always);
+            if (range)
+            {
+                const auto& [lower, upper] = *range;
+                ImPlot::SetupAxisLimits(id, lower, upper, ImPlotCond_Always);
+            }
         }
 
         void axis3d(ImAxis3D id, const axis& settings, bool fit)
@@ -50,7 +54,11 @@ namespace plots
             const auto flags = fit && !range ? ImPlot3DAxisFlags_AutoFit : ImPlot3DAxisFlags_None;
             ImPlot3D::SetupAxis(id, label.c_str(), flags);
             if (scaling == scale::logarithmic) ImPlot3D::SetupAxisScale(id, ImPlot3DScale_Log10);
-            if (range) ImPlot3D::SetupAxisLimits(id, range->lower, range->upper, ImPlot3DCond_Always);
+            if (range)
+            {
+                const auto& [lower, upper] = *range;
+                ImPlot3D::SetupAxisLimits(id, lower, upper, ImPlot3DCond_Always);
+            }
         }
 
         bool begin_plot(const figure& fig, ImVec2 size)
@@ -84,8 +92,9 @@ namespace plots
             focus_limits(fig, count);
             for (const auto& line : fig.lines())
             {
-                const auto [x, y, z] = line->coordinates();
-                const auto& label = line->label;
+                const auto& [label, horizontal, vertical, depth] = *line;
+                const std::array coordinates{horizontal.values(), vertical.values(), depth.values()};
+                const auto& [x, y, z] = coordinates;
                 const int n = static_cast<int>(animated ? count : x.size());
                 const int i = n - 1;
                 if (spatial)
@@ -100,7 +109,7 @@ namespace plots
                     if (animated || n == 1)
                         ImPlot::PlotScatter(label.c_str(), &x[i], &y[i], 1);
                 }
-                hover(*line, i, fig.times());
+                hover(label, coordinates, i, fig.times());
             }
             if (spatial) ImPlot3D::EndPlot();
             else ImPlot::EndPlot();
@@ -139,7 +148,8 @@ namespace plots
         const auto [dx, dy] = ImGui::GetStyle().ItemSpacing;
         const ImVec2 cell{(width + dx) / layout_.columns() - dx,
                           (height + dy) / layout_.rows() - dy};
-        if (cell.x >= 1 && cell.y >= 1)
+        const auto& [cell_width, cell_height] = cell;
+        if (cell_width >= 1 && cell_height >= 1)
         {
             int index = 0;
             for (const auto& fig : layout_.figures())

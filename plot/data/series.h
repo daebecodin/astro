@@ -4,6 +4,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -29,6 +30,10 @@ namespace plots
             [[nodiscard]] const std::string& unit() const & noexcept { return unit_; }
             const std::string& name() const && = delete;
             const std::string& unit() const && = delete;
+
+            /** Borrow the name and unit together without copying either string. */
+            [[nodiscard]] auto labels() const & noexcept { return std::tie(name_, unit_); }
+            auto labels() const && = delete;
 
             /** Borrow a read-only range while a copy of the dataset remains alive. */
             [[nodiscard]] samples values() const & noexcept
