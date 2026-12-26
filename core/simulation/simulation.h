@@ -60,8 +60,8 @@ namespace astro::nbody
 
             void step() { solver_.step(forces_); }
             void step(real dt) { solver_.step(forces_, dt); }
-            void step(duration dt) { step(system().time_value(dt)); }
-            void solve(duration span) { solve(system().time_value(span)); }
+            void step(time_input dt) { step(system().time_value(dt)); }
+            void solve(time_input span) { solve(system().time_value(span)); }
             void solve_steps(std::size_t steps) { solver_.solve_steps(forces_, steps); }
             void solve(real duration) { solver_.solve(forces_, duration); }
 
@@ -72,7 +72,7 @@ namespace astro::nbody
                 solver_.solve(forces_, duration, policy);
             }
 
-            void solve(duration span, ode::endpoint_policy policy)
+            void solve(time_input span, ode::endpoint_policy policy)
                 requires std::derived_from<Solver, ode::ode_fixed<Solver, real>>
             {
                 solve(system().time_value(span), policy);
@@ -92,17 +92,17 @@ namespace astro::nbody
                 return record_steps(steps, capture);
             }
 
-            [[nodiscard]] trajectory<real> record(duration span, record_options options = {})
+            [[nodiscard]] trajectory<real> record(time_input span, record_options options = {})
             {
                 return record(system().time_value(span), std::move(options));
             }
 
-            [[nodiscard]] trajectory<real> record(duration span, recorder<real>& capture)
+            [[nodiscard]] trajectory<real> record(time_input span, recorder<real>& capture)
             {
                 return record(system().time_value(span), capture);
             }
 
-            void record(duration span, recorder<real>& capture,
+            void record(time_input span, recorder<real>& capture,
                         recording_storage<real> auto& storage)
             {
                 record(system().time_value(span), capture, storage);
@@ -169,7 +169,7 @@ namespace astro::nbody
     }
 
     template<typename Solver, math::floating_point real>
-    auto make_simulation(std::shared_ptr<const system<real>> source, duration dt)
+    auto make_simulation(std::shared_ptr<const system<real>> source, time_input dt)
     {
         if (!source)
             throw std::invalid_argument("Simulation requires a system");

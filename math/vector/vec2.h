@@ -4,7 +4,7 @@
 
 namespace astro
 {
-    template<math::arithmetic real>
+    template<math::vector_component real>
     struct vec2
     {
         real x, y;

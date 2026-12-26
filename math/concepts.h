@@ -2,6 +2,7 @@
 #pragma once
 
 #include <concepts>
+#include <type_traits>
 
 namespace astro::math
 {
@@ -12,4 +13,10 @@ namespace astro::math
     /** Storage and predicates also accept integral types. */
     template<typename T>
         concept arithmetic = std::integral<T> || floating_point<T>;
+
+    template<typename T>
+    inline constexpr bool enable_vector_component = false;
+
+    template<typename T>
+    concept vector_component = arithmetic<T> || enable_vector_component<std::remove_cvref_t<T>>;
 }

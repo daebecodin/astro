@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/units/quantity/quantity_input.h"
 #include "math/concepts.h"
 #include "core/physics/gravity/grav.h"
 #include "math/numeric/numerical.h"
@@ -12,7 +13,8 @@ namespace astro::nbody
     template<math::floating_point real = double>
     struct system_options
     {
-        real softening{};
+        /** Raw values use batch length units. Tagged lengths resolve once at construction. */
+        length_input softening{};
         gravity_solver gravity = gravity_solver::direct;
         real opening_angle = real{0.5};
 

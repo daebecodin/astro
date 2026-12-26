@@ -2,7 +2,7 @@
 #pragma once
 
 #include "math/vector/coordinates.h"
-#include "core/units/constants.h"
+#include "core/units/constant_values.h"
 #include "core/physics/physical_validation.h"
 
 #include "math/concepts.h"
@@ -29,7 +29,7 @@ namespace astro::math::grav
     }
 
     /* universal gravitational constant */
-    inline constexpr double G = astro::constants::G;
+    inline constexpr double G = astro::detail::constant_values::G;
 
     /** Keep the SI constant at its original precision or the wider simulation precision. */
     template<math::floating_point real>

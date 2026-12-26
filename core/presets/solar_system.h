@@ -17,7 +17,7 @@ namespace astro::presets
         struct planet_definition
         {
             const particle::body_properties& body;
-            const math::orbit::orbital_elements<double, length_input>& orbit;
+            const math::orbit::orbital_input<double>& orbit;
             std::span<const particle::orbital_body<>> satellites{};
         };
 
@@ -47,7 +47,7 @@ namespace astro::presets
                                 std::span<const planet_definition> planets,
                                 bool include_satellites)
         {
-            const auto scales = system.units().value_or(units::si);
+            const auto scales = system.resolved_units();
             for (const auto& [body, orbit, satellites] : planets)
             {
                 if (include_satellites && !satellites.empty())

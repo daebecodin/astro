@@ -1,20 +1,22 @@
 #pragma once
 
 #include "math/concepts.h"
-#include "core/units/quantity/quantity.h"
+#include "core/units/quantity/quantity_input.h"
 #include "core/physics/orbit/orbit.h"
 #include "math/vector/vec3.h"
 
+#include <optional>
 #include <string>
 
 namespace astro::particle
 {
-    /** A body can be placed on different orbits without duplicating its properties. */
+    /** Supply mass or GM. Omit both for a tracer. Raw values use the destination batch's units. */
     struct body_properties
     {
         std::string name;
-        mass_input mass{};
+        std::optional<mass_input> mass{};
         length_input radius{};
+        std::optional<gm_input> mu{};
     };
 
     /** Input only. The batch stores the resolved Cartesian state. */
@@ -22,7 +24,7 @@ namespace astro::particle
     struct orbital_body
     {
         body_properties body;
-        math::orbit::orbital_elements<real, length_input> orbit;
+        math::orbit::orbital_input<real> orbit;
     };
 
     /** Initial physical properties of one particle. */

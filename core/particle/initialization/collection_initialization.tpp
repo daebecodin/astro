@@ -67,7 +67,7 @@ namespace astro::particle
     template<math::floating_point real>
     std::vector<particle_id> particle_batch<real>::add(
         particle_id primary, std::span<const body_properties> bodies,
-        std::span<const math::orbit::orbital_elements<real, length_input>> orbits)
+        std::span<const math::orbit::orbital_input<real>> orbits)
     {
         if (bodies.size() != orbits.size())
             throw std::invalid_argument("Each body requires one orbit");

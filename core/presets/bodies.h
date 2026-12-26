@@ -9,7 +9,8 @@ namespace astro::presets::bodies
     {
         inline particle::body_properties body(const char* name, double gm, double radius)
         {
-            return {name, earth_masses(gm * 1e9 / constants::earth_gm), kilometers(radius)};
+            return {.name = name, .radius = kilometers(radius),
+                    .mu = kilometers_cubed_per_second_squared(gm)};
         }
     }
 
@@ -27,7 +28,7 @@ namespace astro::presets::bodies
     inline const auto haumea = detail::body("Haumea", 265.6, 798);
     /* Approximate mass in kg. */
     inline const particle::body_properties makemake{
-        "Makemake", {2.7e21, units::kilogram}, kilometers(715)};
+        .name = "Makemake", .mass = kilograms(2.7e21), .radius = kilometers(715)};
     inline const auto eris = detail::body("Eris", 1098.9, 1163);
 
     inline const auto moon = detail::body("Moon", 4902.800, 1737.4);

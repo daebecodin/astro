@@ -1,5 +1,6 @@
 #pragma once
 
+#include "angle_unit.h"
 #include "math/concepts.h"
 
 #include "math/vector/vec2.h"
@@ -239,29 +240,35 @@ namespace astro::numeric
     template<math::floating_point real>
     constexpr real degrees_to_radians(real degrees)
     {
-        return degrees * (std::numbers::pi_v<real> / real{180});
+        return degrees * astro::detail::angle_factor<angle_unit::degree, angle_unit::radian, real>;
     }
 
     /** Degrees = radians × 180 / π. */
     template<math::floating_point real>
     constexpr real radians_to_degrees(real radians)
     {
-        return radians * (real{180} / std::numbers::pi_v<real>);
+        return radians * astro::detail::angle_factor<angle_unit::radian, angle_unit::degree, real>;
+    }
+
+    /** Wrap a coordinate into the positive interval [0, full_turn). */
+    template<math::floating_point real>
+    constexpr real wrap_positive_turn(real value, real full_turn)
+    {
+        real wrapped { std::fmod(value, full_turn) };
+        if (less_than(wrapped, real{0}))
+            wrapped += full_turn;
+
+        if (equal_to(wrapped, full_turn) || zero(wrapped))
+            return real{0};
+
+        return wrapped;
     }
 
     /** Wrap radians into [0, 2π). */
     template<math::floating_point real>
     constexpr real wrap_angle(real radians)
     {
-        real full_turn { real{2} * std::numbers::pi_v<real> };
-        real wrapped { std::fmod(radians, full_turn) };
-        if (less_than(wrapped, real{0}))
-            wrapped += full_turn;
-
-        if (equal_to(wrapped, full_turn))
-            return real{0};
-
-        return wrapped;
+        return wrap_positive_turn(radians, real{2} * std::numbers::pi_v<real>);
     }
 
     /** Linear interpolation, a + t(b − a). */

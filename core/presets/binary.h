@@ -8,7 +8,7 @@ namespace astro::presets
     [[nodiscard]] inline particle::particle_batch<> binary(
         const particle::body_properties& first = {"A", 0.5},
         const particle::body_properties& second = {"B", 0.5},
-        const math::orbit::orbital_elements<double, length_input>& orbit = {.semi_major_axis = 1},
+        const math::orbit::orbital_input<double>& orbit = {.semi_major_axis = 1},
         unit_system scales = units::normalized())
     {
         particle::particle_batch<> system(scales);

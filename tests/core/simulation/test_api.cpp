@@ -96,6 +96,17 @@ namespace
                                                .save_times = {days(1)}}), std::invalid_argument);
     }
 
+    TEST(Api, ChronoAndPhysicalTimesShareOneScale)
+    {
+        particle_batch bodies(units::si, {"Star", 1});
+        auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), std::chrono::milliseconds{125});
+        sim.step(seconds(0.25));
+        sim.solve(std::chrono::milliseconds{250});
+        EXPECT_EQ(sim.time(), 0.5);
+        auto history = sim.record(seconds(1), {.save_interval = std::chrono::milliseconds{250}});
+        EXPECT_EQ(history.frame_count(), 5u);
+    }
+
     TEST(Api, CustomUnitsAndSolverFamilies)
     {
         constexpr unit_system scales{units::kilometer, units::earth_mass, units::day};

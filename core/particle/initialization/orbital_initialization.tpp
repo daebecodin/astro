@@ -3,7 +3,7 @@
 #include "core/particle/particle_batch.h"
 #include "core/physics/mechanics/mechanics.h"
 #include "core/physics/gravity/grav.h"
-#include "core/units/quantity/quantity.h"
+#include "core/units/quantity/quantity_input.h"
 
 #include <cmath>
 #include <limits>
@@ -28,23 +28,12 @@ namespace astro::particle
             return {x + dx, y + dy, z + dz};
         }
 
-        /** A recovered bound orbit carries both values. Keep its axis if they agree. */
-        template<math::floating_point real, typename Period>
-        real resolve_axis(real axis, const std::optional<Period>& period, real mu,
-                          const unit_system& scales)
+        /** Preserve recovered geometry, including parabolas, in the destination units. */
+        template<math::floating_point real, math::floating_point R>
+        auto relative_state(const physical_orbital_elements<R>& orbit, real mu, const unit_system& scales)
         {
-            if (!period)
-                return axis;
-
-            const auto time = astro::resolve<real>(*period, scales);
-            const auto derived = math::orbit::semi_major_axis_from_period(time, mu);
-            if (numeric::zero(axis))
-                return derived;
-
-            const auto tolerance = 16 * std::numeric_limits<real>::epsilon() * derived;
-            if (!numeric::less_than_or_equal(std::abs(axis - derived), tolerance))
-                throw std::invalid_argument("Semi-major axis and orbital period disagree");
-            return axis;
+            const auto p = scales.convert<real>(orbit.semi_latus_rectum);
+            return astro::detail::recovered_state(orbit, p, mu);
         }
 
         /** Convert the relative orbit using the combined gravitational parameter. */
@@ -55,18 +44,11 @@ namespace astro::particle
             const auto& [semi_major_axis, eccentricity, inclination, ascending_node,
                          periapsis, true_anomaly, period] = orbit;
             const auto length = astro::resolve<real>(semi_major_axis, scales);
-            const auto axis = resolve_axis(length, period, mu, scales);
+            const auto axis = astro::detail::resolve_axis(length, period, mu, scales);
             return math::orbit::keplerian_to_cartesian(
-                axis, eccentricity, inclination, ascending_node, periapsis, true_anomaly, mu);
+                axis, eccentricity, static_cast<real>(inclination), static_cast<real>(ascending_node),
+                static_cast<real>(periapsis), static_cast<real>(true_anomaly), mu);
         }
-    }
-
-    template<math::floating_point real>
-    particle<real> particle_batch<real>::resolve(const body_properties& body) const
-    {
-        const auto& [name, mass, radius] = body;
-        const auto scales = units_.value_or(astro::units::si);
-        return {name, mass.resolve<real>(scales), radius.resolve<real>(scales)};
     }
 
     template<math::floating_point real>
@@ -105,14 +87,13 @@ namespace astro::particle
 
     /** Convert the relative orbit using μ = G(M + m), then restore the primary's motion. */
     template<math::floating_point real>
-    template<typename Axis>
-    auto particle_batch<real>::orbital_state(
-        particle_id primary, real mass, const math::orbit::orbital_elements<real, Axis>& orbit) const
+    template<typename Orbit>
+    auto particle_batch<real>::orbital_state(particle_id primary, real mass, const Orbit& orbit) const
     {
         const auto slot = slot_for(primary);
         detail::check_primary(masses_[slot]);
-        const auto scales = units_.value_or(astro::units::si);
-        const auto mu = math::grav::gravitational_parameter(masses_[slot], mass, scales.G());
+        const auto scales = resolved_units();
+        const auto mu = math::grav::gravitational_parameter(masses_[slot], mass, scales.template G<math::grav::constant_type<real>>());
         const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
 
         const auto& [pos, vel] = initial_state_;
@@ -124,6 +105,30 @@ namespace astro::particle
     template<typename Axis>
     particle_id particle_batch<real>::add(particle_id primary, const body_properties& body,
                                          const math::orbit::orbital_elements<real, Axis>& orbit)
+    {
+        return add_orbit(primary, body, orbit);
+    }
+
+    template<math::floating_point real>
+    template<math::floating_point R>
+    particle_id particle_batch<real>::add(const body_properties& body, const physical_orbital_elements<R>& orbit)
+    {
+        if (!primary_)
+            throw std::invalid_argument("Orbital initialization requires a primary");
+        return add_orbit(*primary_, body, orbit);
+    }
+
+    template<math::floating_point real>
+    template<math::floating_point R>
+    particle_id particle_batch<real>::add(particle_id primary, const body_properties& body,
+                                         const physical_orbital_elements<R>& orbit)
+    {
+        return add_orbit(primary, body, orbit);
+    }
+
+    template<math::floating_point real>
+    template<typename Orbit>
+    particle_id particle_batch<real>::add_orbit(particle_id primary, const body_properties& body, const Orbit& orbit)
     {
         auto result = resolve(body);
         std::tie(result.position, result.velocity) = orbital_state(primary, result.mass, orbit);
@@ -139,8 +144,8 @@ namespace astro::particle
     {
         auto a = resolve(first);
         auto b = resolve(second);
-        const auto scales = units_.value_or(astro::units::si);
-        const auto mu = math::grav::gravitational_parameter(a.mass, b.mass, scales.G());
+        const auto scales = resolved_units();
+        const auto mu = math::grav::gravitational_parameter(a.mass, b.mass, scales.template G<math::grav::constant_type<real>>());
         const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
 
         std::tie(a.position, b.position) = math::mech::barycentric_pair(position, a.mass, b.mass);

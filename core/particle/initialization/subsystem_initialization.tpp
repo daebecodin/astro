@@ -26,23 +26,24 @@ namespace astro::particle
     {
         if (this == &subsystem)
             throw std::invalid_argument("Cannot insert a batch into itself");
-        if (units_.value_or(units::si) != subsystem.units_.value_or(units::si))
-            throw std::invalid_argument("Subsystem and destination units must match");
+        const auto scales = subsystem.resolved_units().conversion_to(resolved_units());
 
         const auto masses = subsystem.masses();
         const auto& [pos, vel] = subsystem.initial_state();
         const auto [x, y, z] = math::mech::center_of_mass(masses, pos);
         const auto [vx, vy, vz] = math::mech::center_of_mass_velocity(masses, vel);
         const auto total = std::accumulate(masses.begin(), masses.end(), real{});
-        const auto [center, drift] = orbital_state(primary, total, orbit);
+        const auto [center, drift] = orbital_state(primary, scales.mass(total), orbit);
 
         return add_many(subsystem.size(), [&](auto i)
         {
             auto body = get_particle(subsystem, subsystem.ids_[i]);
             const auto offset = detail::translate(body.position, {-x, -y, -z});
             const auto motion = detail::translate(body.velocity, {-vx, -vy, -vz});
-            body.position = detail::translate(offset, center);
-            body.velocity = detail::translate(motion, drift);
+            body.mass = scales.mass(body.mass);
+            body.radius = scales.length(body.radius);
+            body.position = detail::translate(scales.position(offset), center);
+            body.velocity = detail::translate(scales.velocity(motion), drift);
             return add(body);
         });
     }

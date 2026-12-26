@@ -84,6 +84,8 @@ namespace astro::nbody::detail
     {
         if (!valid_config(settings.gravity) || settings.system_size < settings.particles.size())
             throw std::invalid_argument("Invalid recorded system");
+        if (settings.references)
+            (void)settings.references->system();
         constexpr auto valid_particle = [](const auto& body)
         {
             return math::physical::valid_mass(body.mass) &&

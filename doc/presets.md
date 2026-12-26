@@ -2,7 +2,7 @@
 
 Include `astro.h` and use `astro::presets`. Each call builds a fresh batch. The
 astronomical presets default to `units::astronomical` and accept any named physical
-unit system. Use the same units for a subsystem and its destination.
+unit system. Astro converts subsystems between physical unit systems during insertion.
 
 ```cpp
 using namespace astro;

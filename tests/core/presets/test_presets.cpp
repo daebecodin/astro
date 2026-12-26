@@ -26,7 +26,7 @@ namespace
         EXPECT_NEAR(custom.initial_state().pos.x[1], 1.5, 1e-14);
         const auto stars = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)},
             {.semi_major_axis = au(2)}, units::si);
-        EXPECT_DOUBLE_EQ(stars.initial_state().pos.x[1], constants::au);
+        EXPECT_DOUBLE_EQ(stars.initial_state().pos.x[1], constants::au.si());
     }
 
     TEST(Presets, PlanetarySystemsKeepTheirPrimary)

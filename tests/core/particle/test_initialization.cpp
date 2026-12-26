@@ -179,6 +179,24 @@ namespace
         EXPECT_NEAR(get_particle(group, ids[1]).position.x, 5.5, tolerance);
     }
 
+    TYPED_TEST(InitializationTest, TaggedAnglesMatchRawRadians)
+    {
+        using T = TypeParam;
+        particle::particle_batch<T> bodies(units::normalized(), {"Star", 1});
+        const auto tagged = bodies.add({"A", 0}, {.semi_major_axis = 1, .inclination = degrees(90),
+            .longitude_of_ascending_node = arcminutes(1800), .argument_of_periapsis = degrees(-45),
+            .true_anomaly = arcseconds(216000)});
+        constexpr auto pi = std::numbers::pi_v<T>;
+        const auto raw = bodies.add({"B", 0}, {.semi_major_axis = 1, .inclination = pi / 2,
+            .longitude_of_ascending_node = pi / 6, .argument_of_periapsis = -pi / 4,
+            .true_anomaly = pi / 3});
+        const auto a = get_particle(bodies, tagged);
+        const auto b = get_particle(bodies, raw);
+        const auto tolerance = 16 * std::numeric_limits<T>::epsilon();
+        EXPECT_NEAR(math::vec::distance(a.position, b.position), 0, tolerance);
+        EXPECT_NEAR(math::vec::distance(a.velocity, b.velocity), 0, tolerance);
+    }
+
     TEST(Initialization, PhysicalPeriodAndRecoveredElements)
     {
         particle_batch bodies(units::astronomical, {"Sun", 1});

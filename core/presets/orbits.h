@@ -1,25 +1,24 @@
 #pragma once
 
 #include "core/physics/orbit/orbit.h"
-#include "core/units/quantity/quantity.h"
+#include "core/units/quantity/quantity_input.h"
 
 namespace astro::presets::orbits
 {
     /** JPL Horizons, JD 2451545.0 TDB, J2000 ecliptic. Distances in km and angles in degrees. */
     namespace detail
     {
-        constexpr math::orbit::orbital_elements<double, length_input> elements(
+        constexpr math::orbit::orbital_input<double> elements(
             double axis, double eccentricity, double tilt, double node, double periapsis,
             double anomaly)
         {
-            using numeric::degrees_to_radians;
             return {
                 .semi_major_axis = kilometers(axis),
                 .eccentricity = eccentricity,
-                .inclination = degrees_to_radians(tilt),
-                .longitude_of_ascending_node = degrees_to_radians(node),
-                .argument_of_periapsis = degrees_to_radians(periapsis),
-                .true_anomaly = degrees_to_radians(anomaly)
+                .inclination = degrees(tilt),
+                .longitude_of_ascending_node = degrees(node),
+                .argument_of_periapsis = degrees(periapsis),
+                .true_anomaly = degrees(anomaly)
             };
         }
     }

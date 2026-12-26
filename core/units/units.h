@@ -1,8 +1,9 @@
 #pragma once
 
 #include "core/units/time/astro_time.h"
-#include "constants.h"
+#include "constant_values.h"
 #include "math/numeric/numerical.h"
+#include "core/units/dimension/unit.h"
 
 #include <stdexcept>
 #include <string_view>
@@ -12,127 +13,157 @@ namespace astro::units
     /** Unit descriptors use static symbols. Mass scales store GM in m³/s². */
     struct length
     {
-        double meters;
+        using dimension_type = dimensions::length;
+        long double meters;
         std::string_view symbol;
+        [[nodiscard]] constexpr long double si_scale() const { return meters; }
         constexpr bool operator==(const length&) const = default;
     };
 
     struct mass
     {
-        double gm;
+        using dimension_type = dimensions::mass;
+        long double gm;
         std::string_view symbol;
+        /** Mass in kilograms, \f$M = \mu/G\f$. */
+        [[nodiscard]] constexpr long double si_scale() const { return gm / astro::detail::constant_values::G; }
         constexpr bool operator==(const mass&) const = default;
     };
 
     struct time
     {
-        double seconds;
+        using dimension_type = dimensions::time;
+        long double seconds;
         std::string_view symbol;
+        [[nodiscard]] constexpr long double si_scale() const { return seconds; }
         constexpr bool operator==(const time&) const = default;
     };
 
+    /** Preserve nominal mass ratios directly, \f$M_A/M_B = \mu_A/\mu_B\f$. */
+    [[nodiscard]] constexpr long double conversion_factor(mass from, mass to)
+    {
+        if (!physical_unit(from) || !physical_unit(to))
+            throw std::invalid_argument("Conversion requires named, positive finite mass scales");
+        return detail::checked_factor(from.gm / to.gm);
+    }
+
+    template<typename U>
+    concept named_mass = detail::named_unit<U> &&
+        std::same_as<std::remove_cvref_t<decltype(U::descriptor)>, mass>;
+
     inline constexpr length meter{1, "m"};
     inline constexpr length kilometer{1000, "km"};
-    inline constexpr length au{constants::au, "AU"};
-    inline constexpr length parsec{constants::parsec, "pc"};
-    inline constexpr length kiloparsec{1e3 * constants::parsec, "kpc"};
-    inline constexpr length megaparsec{1e6 * constants::parsec, "Mpc"};
+    inline constexpr length au{astro::detail::constant_values::au, "AU"};
+    inline constexpr length parsec{astro::detail::constant_values::parsec, "pc"};
+    inline constexpr length kiloparsec{1e3L * astro::detail::constant_values::parsec, "kpc"};
+    inline constexpr length megaparsec{1e6L * astro::detail::constant_values::parsec, "Mpc"};
 
-    inline constexpr mass kilogram{constants::G, "kg"};
-    inline constexpr mass earth_mass{constants::earth_gm, "Mearth"};
-    inline constexpr mass jupiter_mass{constants::jupiter_gm, "Mjup"};
-    inline constexpr mass solar_mass{constants::solar_gm, "Msun"};
+    inline constexpr mass kilogram{astro::detail::constant_values::G, "kg"};
+    inline constexpr mass earth_mass{astro::detail::constant_values::earth_gm, "Mearth"};
+    inline constexpr mass jupiter_mass{astro::detail::constant_values::jupiter_gm, "Mjup"};
+    inline constexpr mass solar_mass{astro::detail::constant_values::solar_gm, "Msun"};
 
     inline constexpr time second{1, "s"};
-    inline constexpr time minute{duration(minutes(1)).count(), "min"};
-    inline constexpr time hour{duration(hours(1)).count(), "h"};
-    inline constexpr time day{duration(days(1)).count(), "day"};
-    inline constexpr time year{duration(years(1)).count(), "yr"};
-    inline constexpr time megayear{year.seconds * 1e6, "Myr"};
-    inline constexpr time gigayear{year.seconds * 1e9, "Gyr"};
-}
+    inline constexpr time minute{std::chrono::minutes::period::num, "min"};
+    inline constexpr time hour{std::chrono::hours::period::num, "h"};
+    inline constexpr time day{std::chrono::days::period::num, "day"};
+    inline constexpr time year{julian_years::period::num, "yr"};
+    inline constexpr time megayear{year.seconds * 1e6L, "Myr"};
+    inline constexpr time gigayear{year.seconds * 1e9L, "Gyr"};
+    inline constexpr length light_year{astro::detail::constant_values::c * year.seconds, "ly"};
 
-namespace astro
-{
-    /** Resolve physical inputs once before passing plain numbers to the solver. */
-    struct unit_system
+    using meter_t = unit<meter>;
+    using kilometer_t = unit<kilometer>;
+    using au_t = unit<au>;
+    using parsec_t = unit<parsec>;
+    using kiloparsec_t = unit<kiloparsec>;
+    using megaparsec_t = unit<megaparsec>;
+    using light_year_t = unit<light_year>;
+    using kilogram_t = unit<kilogram>;
+    using earth_mass_t = unit<earth_mass>;
+    using jupiter_mass_t = unit<jupiter_mass>;
+    using solar_mass_t = unit<solar_mass>;
+    using second_t = unit<second>;
+    using minute_t = unit<minute>;
+    using hour_t = unit<hour>;
+    using day_t = unit<day>;
+    using year_t = unit<year>;
+    using megayear_t = unit<megayear>;
+    using gigayear_t = unit<gigayear>;
+
+    using hertz = inverse<second_t>;
+    using linear_momentum_si = product_unit<kilogram_t, quotient_unit<meter_t, second_t>>;
+    using specific_angular_momentum_si = quotient_unit<squared<meter_t>, second_t>;
+    using angular_momentum_si = product_unit<kilogram_t, specific_angular_momentum_si>;
+
+    // Orbital velocity and acceleration
+
+    struct meter_per_second : quotient_unit<meter_t, second_t>
     {
-        units::length length = units::meter;
-        units::mass mass = units::kilogram;
-        units::time time = units::second;
-
-        constexpr bool operator==(const unit_system&) const = default;
-
-        [[nodiscard]] constexpr bool is_normalized() const
-        {
-            return length.symbol.empty() && mass.symbol.empty() && time.symbol.empty();
-        }
-
-        /** G = GM of one mass unit multiplied by T² / L³. */
-        [[nodiscard]] constexpr double G() const
-        {
-            if (is_normalized())
-            {
-                check_scale(mass.gm);
-                return mass.gm;
-            }
-            require_physical();
-            const double L = length.meters;
-            const double T = time.seconds;
-            const double value = mass.gm * T * T / (L * L * L);
-            check_scale(value);
-            return value;
-        }
-
-        [[nodiscard]] constexpr double convert(duration value) const
-        {
-            require_physical();
-            return value.count() / time.seconds;
-        }
-
-        [[nodiscard]] constexpr double convert(double value, units::length source) const
-        {
-            require_physical();
-            check_scale(source.meters);
-            return value * source.meters / length.meters;
-        }
-
-        [[nodiscard]] constexpr double convert(double value, units::mass source) const
-        {
-            require_physical();
-            check_scale(source.gm);
-            return value * (source.gm / mass.gm);
-        }
-
-    private:
-        static constexpr void check_scale(double value)
-        {
-            if (!numeric::positive_finite(value))
-                throw std::invalid_argument("Unit scales and G must be finite and positive");
-        }
-
-        constexpr void require_physical() const
-        {
-            if (length.symbol.empty() || mass.symbol.empty() || time.symbol.empty())
-                throw std::invalid_argument("Physical inputs require named units");
-            check_scale(length.meters);
-            check_scale(time.seconds);
-            check_scale(mass.gm);
-        }
+        static constexpr std::string_view symbol = "m/s";
     };
-}
 
-namespace astro::units
-{
-    inline constexpr unit_system si{};
-    inline constexpr unit_system astronomical{au, solar_mass, year};
-    inline constexpr unit_system galactic{kiloparsec, solar_mass, megayear};
-
-    /** Dimensionless coordinates use numerical masses, distances and times. */
-    [[nodiscard]] constexpr unit_system normalized(double G = 1)
+    struct kilometer_per_second : quotient_unit<kilometer_t, second_t>
     {
-        if (!numeric::positive_finite(G))
-            throw std::invalid_argument("Normalized G must be finite and positive");
-        return {{1, {}}, {G, {}}, {1, {}}};
-    }
+        static constexpr std::string_view symbol = "km/s";
+    };
+
+    struct au_per_year : quotient_unit<unit<au>, unit<year>>
+    {
+        static constexpr std::string_view symbol = "AU/yr";
+    };
+
+    struct meter_per_second_squared : quotient_unit<meter_t, squared<second_t>>
+    {
+        static constexpr std::string_view symbol = "m/s²";
+    };
+
+    struct kilometer_per_second_squared : quotient_unit<kilometer_t, squared<second_t>>
+    {
+        static constexpr std::string_view symbol = "km/s²";
+    };
+
+    // Gravitational parameter
+
+    struct meter_cubed_per_second_squared : quotient_unit<cubed<meter_t>, squared<second_t>>
+    {
+        static constexpr std::string_view symbol = "m³/s²";
+    };
+
+    struct kilometer_cubed_per_second_squared : quotient_unit<cubed<kilometer_t>, squared<second_t>>
+    {
+        static constexpr std::string_view symbol = "km³/s²";
+    };
+
+    struct au_cubed_per_year_squared : quotient_unit<cubed<unit<au>>, squared<unit<year>>>
+    {
+        static constexpr std::string_view symbol = "AU³/yr²";
+    };
+
+    struct gravitational_constant_si : quotient_unit<meter_cubed_per_second_squared, kilogram_t>
+    {
+        static constexpr std::string_view symbol = "m³/(kg·s²)";
+    };
+
+    // Energy and SPH fluid quantities
+
+    struct joule_per_kilogram : squared<meter_per_second>
+    {
+        static constexpr std::string_view symbol = "J/kg";
+    };
+
+    struct joule : product_unit<kilogram_t, joule_per_kilogram>
+    {
+        static constexpr std::string_view symbol = "J";
+    };
+
+    struct kilogram_per_cubic_meter : quotient_unit<kilogram_t, cubed<meter_t>>
+    {
+        static constexpr std::string_view symbol = "kg/m³";
+    };
+
+    struct pascal : quotient_unit<joule, cubed<meter_t>>
+    {
+        static constexpr std::string_view symbol = "Pa";
+    };
 }

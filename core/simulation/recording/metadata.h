@@ -47,6 +47,23 @@ namespace astro::nbody
         bool operator==(const diagnostic_options&) const = default;
     };
 
+    /** Physical references for interpreting recorded coordinates independently of labels. */
+    struct physical_scales
+    {
+        long double meters, gm, seconds;
+        unit_system_mode mode;
+
+        /** Labels are display metadata. Only stored reference values define the conversion. */
+        [[nodiscard]] constexpr unit_system system() const
+        {
+            if (mode != unit_system_mode::physical && mode != unit_system_mode::normalized_physical)
+                throw std::invalid_argument("Invalid physical unit mode");
+            const unit_system result{{meters, "L0"}, {gm, "M0"}, {seconds, "T0"}, mode};
+            (void)result.G<long double>();
+            return result;
+        }
+    };
+
     /** Immutable settings shared by a recorder and its output without retaining the system. */
     template<math::floating_point real>
     struct run_settings
@@ -56,6 +73,7 @@ namespace astro::nbody
         std::optional<adaptive_settings<real>> adaptive;
         system_config<real> gravity;
         unit_labels units;
+        std::optional<physical_scales> references{};
         std::size_t system_size;
         std::vector<recorded_particle<real>> particles;
         std::size_t save_every;
@@ -133,14 +151,22 @@ namespace astro::nbody
             return result;
         }
 
+        inline std::optional<physical_scales> recording_scales(const unit_system& scales)
+        {
+            if (!scales.has_physical_scale())
+                return std::nullopt;
+            const auto& [length, mass, time, mode] = scales;
+            return physical_scales{length.meters, mass.gm, time.seconds, mode};
+        }
+
         /** A label override must agree with the physical units used to compute gravity. */
         inline unit_labels recording_units(std::optional<astro::unit_system> units,
                                            const unit_labels& labels)
         {
-            if (!units || units->is_normalized())
+            if (!units || !units->has_physical_scale())
                 return labels;
 
-            const auto& [length, mass, time] = *units;
+            const auto& [length, mass, time, mode] = *units;
             unit_labels result{std::string(length.symbol), std::string(mass.symbol),
                                std::string(time.symbol)};
             if (labels != unit_labels{} && labels != result)
@@ -160,6 +186,7 @@ namespace astro::nbody
                 .adaptive = make_adaptive_settings<real>(solver),
                 .gravity = system.config(),
                 .units = recording_units(bodies.units(), options.units),
+                .references = recording_scales(system.units()),
                 .system_size = bodies.size(),
                 .particles = recorded_particles(bodies, recorder.ids()),
                 .save_every = options.save_every,

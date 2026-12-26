@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/units/time/astro_time.h"
+#include "core/units/quantity/quantity_input.h"
 #include "diagnostics.h"
 #include "metadata.h"
 #include "time_sampler.h"

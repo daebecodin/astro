@@ -1,9 +1,10 @@
 /** @file */
 #pragma once
 
+#include "particle_input.h"
 #include "particle_validation.h"
-#include "core/units/units.h"
-#include "core/physics/orbit/orbit.h"
+#include "core/units/system/unit_system.h"
+#include "core/physics/orbit/physical_elements.h"
 #include "particle_id.h"
 #include "core/ode/base/ode_state.h"
 
@@ -27,7 +28,7 @@ namespace astro::particle
         public:
             particle_batch() = default;
 
-            /** Inputs already use these units. Omitted units imply SI. */
+            /** Raw inputs use batch units. Tagged inputs convert on insertion. Omitted units imply SI. */
             explicit particle_batch(astro::unit_system units) : units_(units) {}
 
             particle_batch(astro::unit_system scales, const body_properties& primary)
@@ -37,12 +38,32 @@ namespace astro::particle
             }
 
             [[nodiscard]] auto units() const noexcept { return units_; }
+            [[nodiscard]] unit_system resolved_units() const noexcept
+            {
+                return units_.value_or(astro::units::si);
+            }
 
             /**
              * Append with a fresh ID that this batch never reuses. Failure preserves particles and
              * IDs, but an allocation attempt can invalidate borrowed views.
              */
             particle_id add(const particle<real>& particle);
+
+            /** Numerical vectors use batch units. Physical coordinates are converted independently. */
+            template<typename P, typename V>
+                requires cartesian_pair<P, V>
+            particle_id add(const body_properties& body, const P& position, const V& velocity);
+
+            template<typename P, typename V>
+                requires cartesian_pair<P, V>
+            particle_id set_primary(const body_properties& body, const P& position, const V& velocity);
+
+            // Deduction keeps existing braced numerical particle initializers unambiguous.
+            template<std::same_as<cartesian_body> Input>
+            particle_id add(const Input& input);
+
+            template<std::same_as<cartesian_body> Input>
+            particle_id set_primary(const Input& input);
 
             /** Select an existing particle or insert a new primary once. */
             particle_id set_primary(particle_id id);
@@ -61,6 +82,14 @@ namespace astro::particle
             particle_id add(particle_id primary, const body_properties& body,
                             const math::orbit::orbital_elements<real, Axis>& orbit);
 
+            /** Place a recovered conic with the destination pair's combined gravity. */
+            template<math::floating_point R>
+            particle_id add(const body_properties& body, const physical_orbital_elements<R>& orbit);
+
+            template<math::floating_point R>
+            particle_id add(particle_id primary, const body_properties& body,
+                            const physical_orbital_elements<R>& orbit);
+
             /** The relative orbit describes the second body as seen from the first. */
             template<typename Axis = length_input>
             std::pair<particle_id, particle_id> add_binary(
@@ -69,17 +98,19 @@ namespace astro::particle
 
             /** Insert in input order. A failure preserves all existing bodies and IDs. */
             std::vector<particle_id> add(std::span<const particle<real>> bodies);
+            std::vector<particle_id> add(std::span<const cartesian_body> bodies);
             std::vector<particle_id> add(std::span<const orbital_body<real>> bodies);
             std::vector<particle_id> add(particle_id primary,
                                          std::span<const orbital_body<real>> bodies);
             std::vector<particle_id> add(
                 particle_id primary, std::span<const body_properties> bodies,
-                std::span<const math::orbit::orbital_elements<real, length_input>> orbits);
+                std::span<const math::orbit::orbital_input<real>> orbits);
 
             /**
              * Copy the subsystem into this batch with its barycenter on the supplied orbit.
              * The hierarchy exists only during initialization. All particles then participate
-             * in the same N-body gravity calculation.
+             * in the same N-body gravity calculation. Physical systems convert automatically.
+             * Pure numerical systems must match.
              */
             template<typename Axis = length_input>
             std::vector<particle_id> add(const particle_batch& subsystem,
@@ -128,10 +159,17 @@ namespace astro::particle
             std::optional<astro::unit_system> units_;
             std::optional<particle_id> primary_;
             particle<real> resolve(const body_properties& body) const;
+            particle<real> resolve(const cartesian_body& input) const;
 
-            template<typename Axis>
-            auto orbital_state(particle_id primary, real mass,
-                               const math::orbit::orbital_elements<real, Axis>& orbit) const;
+            template<typename P, typename V>
+                requires cartesian_pair<P, V>
+            particle<real> resolve(const body_properties& body, const P& position, const V& velocity) const;
+
+            template<typename Orbit>
+            auto orbital_state(particle_id primary, real mass, const Orbit& orbit) const;
+
+            template<typename Orbit>
+            particle_id add_orbit(particle_id primary, const body_properties& body, const Orbit& orbit);
 
             /* Insertion and rollback keep every particle field at the same length. */
             auto insert_group(auto insert);
@@ -172,5 +210,6 @@ namespace astro::particle
 
 #include "particle_batch.tpp"
 #include "core/particle/initialization/collection_initialization.tpp"
+#include "core/particle/initialization/cartesian_initialization.tpp"
 #include "core/particle/initialization/orbital_initialization.tpp"
 #include "core/particle/initialization/subsystem_initialization.tpp"

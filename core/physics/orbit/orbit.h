@@ -2,7 +2,8 @@
 /* Use positions and velocities relative to the primary, μ = G(m₁ + m₂), and angles in radians. */
 #pragma once
 
-#include "core/units/time/astro_time.h"
+#include "core/units/angle/angle.h"
+#include "core/units/quantity/quantity_input.h"
 #include "core/physics/physical_validation.h"
 
 #include "math/concepts.h"
@@ -27,16 +28,21 @@ namespace astro::math::orbit
     template<math::floating_point real, typename Axis = real>
     struct orbital_elements
     {
+        using angle_type = std::conditional_t<math::floating_point<Axis>, real, angle_input<real>>;
         Axis semi_major_axis{};
         real eccentricity{};
-        real inclination{};
-        real longitude_of_ascending_node{};
-        real argument_of_periapsis{};
-        real true_anomaly{};
+        angle_type inclination{};
+        angle_type longitude_of_ascending_node{};
+        angle_type argument_of_periapsis{};
+        angle_type true_anomaly{};
         /* Recovered elements remain numeric. Unit-aware inputs also accept durations. */
         using period_type = std::conditional_t<math::floating_point<Axis>, real, time_input>;
         std::optional<period_type> orbital_period{};
     };
+
+    /** Insertion elements accept physical lengths, angles and periods or frame coordinates. */
+    template<math::floating_point R = double>
+    using orbital_input = orbital_elements<R, length_input>;
 
     namespace detail
     {
@@ -363,28 +369,22 @@ namespace astro::math::orbit
             x * pz + y * qz};
     }
 
-    /**
-     * Return relative position and velocity for an ellipse or hyperbola.
-     * Rotate both perifocal vectors by the same Rz(Ω) Rx(i) Rz(ω) basis.
-     */
+    /** All nondegenerate conics admit p > 0, including parabolic trajectories. */
     template<math::floating_point real>
-    constexpr std::pair<vec3<real>, vec3<real>> keplerian_to_cartesian(
-            real a, real e, real inclination, real ascending_node,
+    constexpr std::pair<vec3<real>, vec3<real>> cartesian_from_latus_rectum(
+            real p, real e, real inclination, real ascending_node,
             real periapsis, real true_anomaly, real mu)
     {
-        /* 1. Compute the semi-latus rectum. */
-        real p { semi_latus_rectum(a, e) };
-
-        /* 2. Compute the orbital radius. */
+        /* 1. Compute the orbital radius. */
         real radius { orbital_radius(p, e, true_anomaly) };
 
-        /* 3. Calculate position and velocity in the perifocal plane. */
+        /* 2. Calculate position and velocity in the perifocal plane. */
         auto [position_pf, velocity_pf] = perifocal_state(p, radius, e, true_anomaly, mu);
 
-        /* 4. Determine the orientation of the orbital plane. */
+        /* 3. Determine the orientation of the orbital plane. */
         auto [p_axis, q_axis] = perifocal_basis(inclination, ascending_node, periapsis);
 
-        /* 5. Transform both perifocal vectors into Cartesian coordinates. */
+        /* 4. Transform both perifocal vectors into Cartesian coordinates. */
         vec3<real> position { perifocal_to_cartesian(position_pf, p_axis, q_axis) };
         vec3<real> velocity { perifocal_to_cartesian(velocity_pf, p_axis, q_axis) };
         return {position, velocity};
@@ -463,6 +463,19 @@ namespace astro::math::orbit
         const auto& [rx, ry, rz] = position;
         const auto& [vx, vy, vz] = velocity;
         return specific_orbital_energy(rx, ry, rz, vx, vy, vz, mu);
+    }
+
+    /**
+     * Return relative position and velocity for an ellipse or hyperbola.
+     * Rotate both perifocal vectors by the same Rz(Ω) Rx(i) Rz(ω) basis.
+     */
+    template<math::floating_point real>
+    constexpr std::pair<vec3<real>, vec3<real>> keplerian_to_cartesian(
+            real a, real e, real inclination, real ascending_node,
+            real periapsis, real true_anomaly, real mu)
+    {
+        return cartesian_from_latus_rectum(semi_latus_rectum(a, e), e, inclination,
+                                            ascending_node, periapsis, true_anomaly, mu);
     }
 
     /** Rotate position and velocity by the periapsis angle measured from +x. */

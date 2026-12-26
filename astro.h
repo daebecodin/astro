@@ -2,7 +2,23 @@
 
 #include "core/analysis/system/conservation.h"
 #include "core/analysis/orbit/orbital.h"
+#include "core/units/angle/angle.h"
+#include "core/units/angle/angle_math.h"
+#include "core/units/angle/angular_rate.h"
+#include "core/physics/orbit/physical_elements.h"
+#include "core/units/quantity/quantity_concepts.h"
+#include "core/units/time/chrono_conversion.h"
+#include "core/units/constants.h"
+#include "core/units/dimension/dimension.h"
+#include "core/units/quantity/quantity.h"
+#include "core/units/quantity/quantity_factories.h"
+#include "core/physics/gravity/quantity_gravity.h"
+#include "core/units/quantity/quantity_math.h"
+#include "core/units/quantity/quantity_vector_math.h"
+#include "core/units/quantity/quantity_input.h"
 #include "core/units/units.h"
+#include "core/units/system/unit_system.h"
+#include "core/units/system/normalization.h"
 #include "core/ode/ode.h"
 #include "core/presets/presets.h"
 #include "core/simulation/simulation.h"
@@ -16,9 +32,10 @@ namespace astro
     using embedded = ode::embedded<real>;
 
     using particle::body_properties;
+    using particle::cartesian_body;
     using particle::particle_id;
     using body = particle::particle<real>;
-    using orbital_elements = math::orbit::orbital_elements<real, length_input>;
+    using orbital_elements = math::orbit::orbital_input<real>;
     using orbital_body = particle::orbital_body<real>;
     using particle_batch = particle::particle_batch<real>;
     using recorder = nbody::recorder<real>;

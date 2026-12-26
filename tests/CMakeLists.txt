@@ -19,6 +19,7 @@ add_executable(ode_tests
     math/statistics/test_distribution.cpp
     core/physics/gravity/test_gravity.cpp
     core/units/test_units.cpp
+    core/units/quantity/test_quantity_vector.cpp
     core/physics/mechanics/test_mechanics.cpp
     core/analysis/system/test_conservation.cpp
     core/analysis/system/test_measurements.cpp
@@ -28,6 +29,7 @@ add_executable(ode_tests
     core/physics/orbit/test_orbital_drift.cpp
     core/particle/test_particle_batch.cpp
     core/particle/test_initialization.cpp
+    core/particle/test_physical_initialization.cpp
     core/presets/test_presets.cpp
     core/system/gravity/test_direct_gravity.cpp
     core/system/gravity/test_barnes_hut.cpp

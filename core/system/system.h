@@ -32,13 +32,13 @@ namespace astro::nbody
 
             [[nodiscard]] astro::unit_system units() const noexcept
             {
-                return particles_.units().value_or(astro::units::si);
+                return particles_.resolved_units();
             }
 
             /** Reject overflow and underflow before narrowing to the solver precision. */
-            [[nodiscard]] real time_value(astro::duration input) const
+            [[nodiscard]] real time_value(astro::time_input input) const
             {
-                return numeric::checked_cast<real>(units().convert(input));
+                return astro::resolve<real>(input, units());
             }
 
             /** Borrow the particle properties and original storage order. */

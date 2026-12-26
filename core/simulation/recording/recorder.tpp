@@ -2,7 +2,7 @@
 
 #include "recorder.h"
 #include "math/numeric/numerical.h"
-#include "core/units/quantity/quantity.h"
+#include "core/units/quantity/quantity_input.h"
 #include "record_validation.h"
 
 #include <algorithm>
