@@ -2,19 +2,21 @@
 
 ## Handoff for the next chat
 
-Work in `/path/to/astro`. This plan was checked against commit `261d23f`. Read the current files and local instructions before editing. The user has approved the three workflows below, optional console output and the use of ImPlot for 2D and ImPlot3D for 3D. This document is a plan. The rendering code, `sim.run()`, benchmarks and plot functions still need implementation.
-
-**Start with Stage 19.1.** Show the proposed public API, implementation outline, design decisions and tests for the first checkpoint. Respect the user's approval workflow. Do not reopen approved decisions. Wait for an explicit implementation request before editing. Do not commit or push unless requested. Keep the README short. Detailed guides belong in the documentation site.
+The [standalone plotting guide](plotting.md) defines the current API and mathematical
+reading convention. Build and test generic numerical figures independently first.
+Then implement the run contract and Astro adapters. Stage numbers below identify
+work packages. The generic part of 19.2 precedes Astro integration. Keep the user's
+review workflow for subsequent code changes.
 
 The goal is to run a gravitational system and see useful figures without writing recording, conversion, analysis or GUI boilerplate. Advanced users retain direct access to every layer. Keep C++23, existing namespaces, structured bindings, checked conversions, lazy views, and the current structure-of-arrays storage. Keep GUI libraries optional.
 
 ## Approved user workflows
 
-Each example starts from a fresh simulation. These are target APIs. The present library supports the setup and `record` calls.
+Each example starts from a fresh simulation. These are target APIs. The present library supports setup and `record`. The adapter header and scientific calls are planned.
 
 ```cpp
 #include "astro.h"
-#include "plot/plot.h"
+#include "plot/astro.h"
 
 using namespace astro;
 
@@ -30,9 +32,9 @@ int main()
     auto sim = make_simulation<fixed::leapfrog>(std::move(stars), hours(6));
     auto run = sim.run(years(5));
 
-    plot::system(run);
-    plot::energy(run);
-    plot::momentum(run);
+    plots::system(run);
+    plots::energy(run);
+    plots::momentum(run);
 }
 ```
 
@@ -44,13 +46,13 @@ auto run = sim.run(years(5), {
     .console = true
 });
 
-plot::system(run);
+plots::system(run);
 ```
 
 **One-call convenience**
 
 ```cpp
-plot::system(sim, years(5));
+plots::system(sim, years(5));
 ```
 
 **Explicit recording**
@@ -61,8 +63,8 @@ auto history = sim.record(years(5), {
     .velocities = true
 });
 
-plot::system(history);
-plot::energy(history);
+plots::system(history);
+plots::energy(history);
 ```
 
 Calling a duration overload advances the supplied simulation once from its current epoch. A second such call advances another interval. Calling a plot with an existing run or history must never advance the solver. Prefer the reusable run workflow for multiple figures. A plot redraw, zoom, resize or change of units must never run the simulation again.
@@ -99,25 +101,14 @@ The following implementation choices are recommendations to review.
 
 ## Stage 19.2 — Plot architecture and ownership
 
-Suggested structure. Add files only as needed.
+The numerical API in `plot/plot.h` builds figures and pane grids. The optional
+`plot/render.h` API provides standalone windows and embedded playback. Run the
+standalone tests in `plot/tests/` before adding any Astro adapters. Future scientific
+figures, including benchmark charts, all feed `plots::pane::grid`. Use the legend
+and endpoint hover for details. Focus is chosen at configuration time.
 
-```text
-core/simulation/             run options and shared execution
-core/analysis/               scientific reductions and derived observables
-benchmarks/                  headless comparison runner and result records
-plot/
-    plot.h                    optional public entry point
-    figure.h                  plot specifications, axes and series
-    options.h                 presentation and display units
-    data/                     typed adapters, selections and display buffers
-    scientific/               system, energy, momentum, orbit, diagnostics, comparison
-    backend/                  Dear ImGui host, ImPlot and ImPlot3D rendering
-tests/plot/                   headless data tests and optional rendering smoke tests
-```
-
-- Add an opt-in CMake target such as `astro_plot` behind `ASTRO_PLOT=OFF`. Keep `astro.h`, the existing `astro` target, solvers, units, analysis and HDF5 independent of GUI dependencies. Run headless builds without installations of ImGui, ImPlot or ImPlot3D.
-- Verify compatible pinned versions and licenses before choosing dependencies. Propose a macOS-capable window/input and renderer pair and an explicit context lifetime. Do not assume that an ImGui renderer or platform backend is already present. Keep any platform-specific source inside the optional target.
-- Decide window behavior explicitly. Recommended first implementation: standalone calls display a blocking window until closed, then return. Repeated calls display sequentially. Offer a separate figure/session API for simultaneously visible panels and embedding in an existing ImGui loop. Keep the approved short calls functional without a hidden final `show()` requirement.
+- The optional GUI target uses a private SDL3 renderer with Conan packages for SDL3, ImGui, ImPlot and ImPlot3D. Keep platform-specific code inside that target.
+- Window behavior for the generic renderer is established. Standalone calls display a blocking window until closed, then return. Repeated calls display sequentially. Offer a separate figure/session API for simultaneously visible panels and embedding in an existing ImGui loop. Keep the approved short calls functional without a hidden final `show()` requirement.
 - The standalone host owns its contexts and tears them down in reverse order. Embedded mode borrows the caller's contexts. Begin/end each successful plot correctly. Never launch another event loop inside a host frame. No GUI calls from solver threads.
 - Keep a backend-neutral data layer. A series carries a stable ID, label, dimensions, units, reference frame, axes, validity gaps and data ownership. Cache prepared data per source revision and display settings. Do not retain a borrowed view after the source dies. For a temporary one-call run, retain ownership until rendering completes. A persistent figure must own buffers or share a lifetime-safe source.
 - A trajectory stores separate coordinate arrays per chunk. Use structured bindings and existing mdspan views where appropriate. Avoid assumptions of contiguous data across chunks. Preserve frame order and ID mapping. Reuse dense renderer buffers across frames. Keep core precision, convert once at the renderer boundary, check count narrowing and use local origins for large coordinates.
@@ -275,27 +266,19 @@ ctest --test-dir build/stage19 --output-on-failure
 
 The previous Stage 18B verification reported 546 default and 621 HDF5-enabled tests. Recheck the current baseline before changing anything. Never treat a prior count as a substitute for running the current suite.
 
-## First response requested from the next chat
-
-Read the current simulation, recording, trajectory and analysis interfaces. Show a compact Stage 19.1 proposal for `sim.run()`, the console summary and data requirements of the three approved plots. Explain ownership, default velocity storage and how one execution supplies all three figures. Identify only genuinely unresolved decisions. Keep the GUI and benchmark work separate from the first implementation checkpoint.
-
 ## Copy-ready prompt for a new chat
 
 ```text
-We are working in /path/to/astro. Read doc/stage-19-plotting.md in full
-and inspect the current code before proposing changes. Stage 18B is complete.
-Stage 19 is designed but implementation has not started.
+Read doc/stage-19-plotting.md and doc/plotting.md in full. Inspect the current
+sources before proposing changes. The generic numerical builder lives in plot/
+and has its own CMake project and tests. Keep it independent of Astro.
+Use astro, plots and units. Put future Astro plotting functions in an adapter.
 
-Begin at 19.1 with the run API and optional console reporting. I approved
-sim.run(duration), sim.run(duration, {.save_interval = days(2), .console = true}),
-plot::system(sim, duration), plotting a reusable run and plotting an explicit
-sim.record(...) history. One run must supply system, energy and momentum plots
-without rerunning the solver. Keep physical conversions inside Astro.
+Review the 19.1 run and reporting contract before connecting recorded data.
+One owning trajectory should supply system, energy and momentum figures.
+Reuse the pane grid for benchmark figures. Preserve energy vs measured elapsed
+runtime and error vs runtime at a fixed physical horizon.
 
-Use ImPlot for 2D and ImPlot3D for 3D. Keep plotting optional. Retain both
-energy vs measured elapsed runtime and energy error vs runtime at a fixed
-physical horizon in the integrator comparison plan.
-
-Show me the first checkpoint's public API, proposed code, files and tests
-before editing. Ask only about unresolved design choices. Do not commit or push.
+Show the proposed API, files and tests before editing. Wait for an explicit
+implementation request. Do not commit or push unless asked.
 ```

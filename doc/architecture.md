@@ -2,6 +2,34 @@
 
 These decisions can evolve. Ask the project owner for approval before changing them.
 
+## C++ programming principles
+
+- Use C++23 and the existing namespaces. Keep public APIs small, use RAII for
+  resources and make ownership, borrowing and view lifetimes explicit.
+- Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
+  non-member, non-friend helpers when public access suffices. Keep declarations
+  in `.h` files and move longer template definitions into matching `.tpp` files.
+- Use structured bindings for grouped results, named predicates for validation
+  and `constexpr` where appropriate. Check dimensions, numerical conversions
+  and size narrowing before use.
+- Document public interfaces with Doxygen. For scientific calculations, state
+  the equation, units, assumptions and any significant order of operations.
+  Keep reusable calculations independent of plotting and presentation.
+- Prefer lazy views and `std::span` for borrowed ranges. Keep ownership alive
+  for persistent views. Share immutable buffers when several consumers need
+  the same samples. Keep metadata separate from numerical arrays.
+- Write SIMD-friendly C++ from the start. Preserve structure-of-arrays storage,
+  traverse contiguous ranges and keep independent loop iterations simple.
+  Hoist invariant work and avoid allocations in hot loops. Respect chunk
+  boundaries, strides, aliasing and floating-point accuracy.
+- Keep allocation details private. Use natural alignment by default. Before
+  introducing stronger alignment or explicit SIMD, profile representative
+  optimized builds and inspect compiler vectorization reports. Verify alignment
+  for each accessed slice before assuming it. Test tails and unaligned inputs.
+- Use GoogleTest for correctness and regressions. Exercise both float and double
+  for generic numerical code. Test the plotting library independently of Astro.
+  Study reference implementations and implement the algorithms in project style.
+
 ## Simulation ownership
 
 Two simulations can share one physical system while advancing independently.
