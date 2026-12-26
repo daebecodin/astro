@@ -14,8 +14,15 @@
 #include <string_view>
 #include <type_traits>
 
-namespace astro::units
+namespace units {}
+namespace astro { namespace units = ::units; }
+
+namespace units
 {
+    namespace dimensions = astro::dimensions;
+    namespace numeric = astro::numeric;
+    namespace math = astro::math;
+
     /** A runtime measurement scale with a non-owning symbol and an SI equivalent. */
     template<typename T>
     concept unit_descriptor = dimensions::has_dimension<T> && requires(const T& value) {

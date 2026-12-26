@@ -2,7 +2,7 @@
 
 #include "unit_system.h"
 
-namespace astro::units
+namespace units
 {
     /** SI energies and angular momenta can exceed float even for ordinary stellar orbits. */
     template<typename R>
@@ -15,10 +15,10 @@ namespace astro::units
     }
 
     template<units::unit_type U, math::floating_point R>
-    constexpr auto restore(const unit_system& scales, const vec3<R>& v)
+    constexpr auto restore(const unit_system& scales, const astro::vec3<R>& v)
     {
         if constexpr (std::same_as<R, float>)
-            return scales.restore<U>(vec3<double>{v.x, v.y, v.z});
+            return scales.restore<U>(astro::vec3<double>{v.x, v.y, v.z});
         else
             return scales.restore<U>(v);
     }

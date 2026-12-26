@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace astro::units
+namespace units
 {
     /** Unit descriptors use static symbols. Mass scales store GM in m³/s². */
     struct length
@@ -67,7 +67,7 @@ namespace astro::units
     inline constexpr time minute{std::chrono::minutes::period::num, "min"};
     inline constexpr time hour{std::chrono::hours::period::num, "h"};
     inline constexpr time day{std::chrono::days::period::num, "day"};
-    inline constexpr time year{julian_years::period::num, "yr"};
+    inline constexpr time year{astro::julian_years::period::num, "yr"};
     inline constexpr time megayear{year.seconds * 1e6L, "Myr"};
     inline constexpr time gigayear{year.seconds * 1e9L, "Gyr"};
     inline constexpr length light_year{astro::detail::constant_values::c * year.seconds, "ly"};

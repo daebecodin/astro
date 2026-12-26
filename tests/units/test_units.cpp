@@ -8,6 +8,9 @@
 
 namespace
 {
+    static_assert(std::same_as<::units::meter_t, astro::units::meter_t>);
+    static_assert(::units::astronomical.length.meters == ::units::au.meters);
+
     using namespace astro;
 
     static_assert(std::same_as<dimensions::dimension<>, dimensions::dimensionless>);

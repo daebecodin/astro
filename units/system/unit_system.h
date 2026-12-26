@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace astro::units::detail
+namespace units::detail
 {
     /** Reference magnitude \f$L_0^a M_0^b T_0^c\f$, keeping exponents separate. */
     template<dimensions::dimension_type D>
@@ -286,8 +286,11 @@ namespace astro
     };
 }
 
-namespace astro::units
+namespace units
 {
+    using astro::unit_system;
+    using astro::unit_system_mode;
+
     inline constexpr unit_system si{};
     inline constexpr unit_system astronomical{au, solar_mass, year};
     inline constexpr unit_system galactic{kiloparsec, solar_mass, megayear};

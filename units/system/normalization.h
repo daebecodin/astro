@@ -3,8 +3,11 @@
 #include "units/quantity/mass_conversion.h"
 #include "unit_system.h"
 
-namespace astro::units
+namespace units
 {
+    using astro::gravity_source;
+    using astro::quantity_of;
+
     namespace detail
     {
         template<quantity_of<dimensions::length> Length>
