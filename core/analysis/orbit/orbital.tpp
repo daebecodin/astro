@@ -127,11 +127,15 @@ namespace astro::analysis::detail
                     return;
 
                 const auto& bodies = run->settings->particles;
-                if (bodies.size() != history.particle_count() ||
-                    bodies[first_].id != reference || bodies[second_].id != target)
+                if (bodies.size() != history.particle_count())
+                    return;
+
+                const auto& [first_id, first_name, first_mass, first_radius] = bodies[first_];
+                const auto& [second_id, second_name, second_mass, second_radius] = bodies[second_];
+                if (first_id != reference || second_id != target)
                     return;
                 mu_ = math::grav::gravitational_parameter(
-                    bodies[first_].mass, bodies[second_].mass, run->settings->gravity.G);
+                    first_mass, second_mass, run->settings->gravity.G);
             }
 
             pair_view<real> at(std::size_t index) const

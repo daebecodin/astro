@@ -118,15 +118,16 @@ namespace astro::analysis::physical
 
     inline constexpr auto measure = detail::physical_function<analysis::detail::measurement_function>(
         [](const unit_system& scales, const auto& frame) {
-            const auto m = frame.measure();
-            return measurements<detail::output_real<decltype(m.time)>>{
-                detail::restore<units::second_t>(scales, m.time),
-                detail::restore<units::joule>(scales, m.kinetic),
-                detail::restore<units::joule>(scales, m.potential),
-                detail::restore<units::linear_momentum_si>(scales, m.momentum),
-                detail::restore<units::angular_momentum_si>(scales, m.angular_momentum),
-                detail::restore<units::meter_t>(scales, m.center),
-                detail::restore<units::meter_per_second>(scales, m.center_velocity)};
+            const auto [time, kinetic, potential, momentum, angular_momentum, center, center_velocity]
+                = frame.measure();
+            return measurements<detail::output_real<decltype(time)>>{
+                detail::restore<units::second_t>(scales, time),
+                detail::restore<units::joule>(scales, kinetic),
+                detail::restore<units::joule>(scales, potential),
+                detail::restore<units::linear_momentum_si>(scales, momentum),
+                detail::restore<units::angular_momentum_si>(scales, angular_momentum),
+                detail::restore<units::meter_t>(scales, center),
+                detail::restore<units::meter_per_second>(scales, center_velocity)};
         });
 
     template<math::floating_point R>
@@ -146,13 +147,15 @@ namespace astro::analysis::physical
         const auto scales = detail::references(history);
         using real = detail::output_real<R>;
         return analysis::detail::conservation_series(history, [&](const auto& drift) {
+            const auto& [time, energy_error, relative_energy_error, momentum_drift,
+                         angular_momentum_drift, center_of_mass_drift] = drift;
             return conservation_error<real>{
-                detail::restore<units::second_t>(scales, drift.time),
-                detail::restore<units::joule>(scales, drift.energy_error),
-                drift.relative_energy_error.transform([](auto x) { return dimensionless<real>{x}; }),
-                detail::restore<units::linear_momentum_si>(scales, drift.momentum_drift),
-                detail::restore<units::angular_momentum_si>(scales, drift.angular_momentum_drift),
-                detail::restore<units::meter_t>(scales, drift.center_of_mass_drift)};
+                detail::restore<units::second_t>(scales, time),
+                detail::restore<units::joule>(scales, energy_error),
+                relative_energy_error.transform([](auto x) { return dimensionless<real>{x}; }),
+                detail::restore<units::linear_momentum_si>(scales, momentum_drift),
+                detail::restore<units::angular_momentum_si>(scales, angular_momentum_drift),
+                detail::restore<units::meter_t>(scales, center_of_mass_drift)};
         });
     }
 }

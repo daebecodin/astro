@@ -135,13 +135,14 @@ namespace astro::analysis::detail
             return result;
 
         const Source source(history, args...);
-        result.times.reserve(count);
-        result.values.reserve(count);
+        auto& [times, values] = result;
+        times.reserve(count);
+        values.reserve(count);
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto frame = source.at(i);
-            result.times.push_back(timestamp(frame.time));
-            result.values.push_back(evaluate(frame));
+            times.push_back(timestamp(frame.time));
+            values.push_back(evaluate(frame));
         }
         return result;
     }
