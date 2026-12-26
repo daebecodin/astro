@@ -1,15 +1,21 @@
 #pragma once
 
+#include "core/simulation/views/access.h"
+#include "core/simulation/views/physical_simulation.h"
+
 #include "core/simulation/recording/recorder.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "core/ode/base/ode_fixed.h"
 #include "core/system/system.h"
+
+#include "simulation_options.h"
 
 #include <atomic>
 #include <concepts>
 #include <cstdint>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -122,6 +128,52 @@ namespace astro::nbody
             /** Restore the starting time, initial timestep and particles, and clear counters. */
             void reset();
 
+            using physical_view = physical_simulation<simulation>;
+
+            [[nodiscard]] physical_view physical() const &
+            {
+                if (!has_physical_units())
+                    throw std::invalid_argument("Physical access requires reference scales");
+                return physical_view{*this};
+            }
+            physical_view physical() const && = delete;
+
+            [[nodiscard]] std::optional<physical_view> try_physical() const &
+            {
+                if (!has_physical_units())
+                    return std::nullopt;
+                return physical();
+            }
+            auto try_physical() const && = delete;
+
+            [[nodiscard]] unit_system units() const { return system().units(); }
+            [[nodiscard]] bool has_physical_units() const { return units().has_physical_scale(); }
+            [[nodiscard]] real timestep() const { return solver_.get_dt(); }
+            [[nodiscard]] real softening() const { return system().config().softening; }
+            [[nodiscard]] vec3<real> position(particle::particle_id id) const
+            {
+                return state().pos.at(system().particles().slot_for(id));
+            }
+            [[nodiscard]] vec3<real> velocity(particle::particle_id id) const
+            {
+                return state().vel.at(system().particles().slot_for(id));
+            }
+            [[nodiscard]] real mass(particle::particle_id id) const
+            {
+                const auto& bodies = system().particles();
+                return bodies.masses()[bodies.slot_for(id)];
+            }
+            [[nodiscard]] real radius(particle::particle_id id) const
+            {
+                const auto& bodies = system().particles();
+                return bodies.radii()[bodies.slot_for(id)];
+            }
+            [[nodiscard]] auto mu(particle::particle_id id) const
+            {
+                return math::grav::gravitational_parameter(static_cast<units::output_real<real>>(mass(id)),
+                                                           system().config().G);
+            }
+
             /** Borrow the live solution. Copy it to retain a snapshot across steps. */
             [[nodiscard]] const ode::state<real>& state() const noexcept
             {
@@ -161,20 +213,37 @@ namespace astro::nbody
                             auto&& run);
     };
 
-    /** Resolve physical steps at construction. Standalone solvers still take numerical steps. */
-    template<typename Solver, math::floating_point real>
-    auto make_simulation(std::shared_ptr<const system<real>> source, std::type_identity_t<real> dt)
-    {
-        return simulation(std::move(source), Solver(dt));
-    }
-
-    template<typename Solver, math::floating_point real>
-    auto make_simulation(std::shared_ptr<const system<real>> source, time_input dt)
+    /** A shared system already owns its gravity configuration. Only the epoch varies per run. */
+    template<typename Solver, math::floating_point R>
+    auto make_simulation(std::shared_ptr<const system<R>> source, time_input dt, time_input initial_time = 0)
     {
         if (!source)
             throw std::invalid_argument("Simulation requires a system");
-        const real step = source->time_value(dt);
-        return make_simulation<Solver>(std::move(source), step);
+        const auto step = source->time_value(dt);
+        const auto epoch = source->time_value(initial_time);
+        return simulation(std::move(source), Solver(step), epoch);
+    }
+
+    /** Validate time inputs before consuming an rvalue. Lvalues are copied by the system. */
+    template<typename Solver, math::floating_point R>
+    auto make_simulation(particle::particle_batch<R>&& bodies, time_input dt,
+                         std::type_identity_t<simulation_options<R>> options = {})
+    {
+        const auto& [initial_time, settings] = options;
+        const auto scales = bodies.resolved_units();
+        const auto step = astro::resolve<R>(dt, scales);
+        const auto epoch = astro::resolve<R>(initial_time, scales);
+        if (!numeric::finite(epoch))
+            throw std::invalid_argument("Initial time must be finite");
+        Solver solver(step);
+        return simulation(make_system(bodies, settings), std::move(solver), epoch);
+    }
+
+    template<typename Solver, math::floating_point R>
+    auto make_simulation(const particle::particle_batch<R>& bodies, time_input dt,
+                         std::type_identity_t<simulation_options<R>> options = {})
+    {
+        return make_simulation<Solver>(particle::particle_batch<R>{bodies}, dt, options);
     }
 }
 

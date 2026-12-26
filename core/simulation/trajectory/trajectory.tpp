@@ -113,12 +113,12 @@ namespace astro::nbody
         if (index >= frame_count_)
             throw std::out_of_range("Unknown trajectory frame");
 
-        const auto& [times, pos, vel] = chunks_[index / frames_per_chunk_];
+        const auto& chunk = chunks_[index / frames_per_chunk_];
+        const auto& [times, pos, vel] = chunk;
         const auto local = index % frames_per_chunk_;
-        const auto offset = local * particle_count();
-        frame_type result{times[local], pos.view(offset, particle_count()), {}};
+        frame_type result{times[local], chunk.grid(pos, particle_count()).row(local), {}};
         if (record_velocities_)
-            result.velocities = vel.view(offset, particle_count());
+            result.velocities = chunk.grid(vel, particle_count()).row(local);
         return result;
     }
 
@@ -132,7 +132,7 @@ namespace astro::nbody
     vec3<real> trajectory<real>::position(std::size_t index, particle::particle_id id) const
     {
         const auto slot = slot_for(id);
-        return frame(index).positions.at(slot);
+        return coordinate(index, slot, false);
     }
 
     template<math::floating_point real>
@@ -141,7 +141,7 @@ namespace astro::nbody
         if (!record_velocities_)
             throw std::logic_error("Trajectory velocities were not recorded");
         const auto slot = slot_for(id);
-        return frame(index).velocities->at(slot);
+        return coordinate(index, slot, true);
     }
 
     /** Resolve the ID once and visit the same slot across all chunks. */
@@ -152,7 +152,7 @@ namespace astro::nbody
         return std::views::iota(std::size_t{0}, frame_count_)
              | std::views::transform([this, slot](std::size_t index)
                {
-                   return frame(index).positions.at(slot);
+                   return coordinate(index, slot, false);
                });
     }
 }

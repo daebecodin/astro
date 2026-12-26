@@ -1,5 +1,8 @@
 #pragma once
 
+#include "core/simulation/views/access.h"
+#include "core/simulation/views/physical_trajectory.h"
+
 #include "chunk.h"
 #include "core/simulation/recording/diagnostics.h"
 #include "core/simulation/recording/metadata.h"
@@ -21,6 +24,46 @@ namespace astro::nbody
     class trajectory
     {
         public:
+            using physical_view = physical_trajectory<trajectory>;
+
+            [[nodiscard]] physical_view physical() const &
+            {
+                if (!has_physical_units())
+                    throw std::invalid_argument("Physical access requires reference scales");
+                return physical_view{*this};
+            }
+            physical_view physical() const && = delete;
+
+            [[nodiscard]] std::optional<physical_view> try_physical() const &
+            {
+                if (!has_physical_units())
+                    return std::nullopt;
+                return physical();
+            }
+            auto try_physical() const && = delete;
+
+            [[nodiscard]] bool has_physical_units() const noexcept
+            {
+                return metadata_ && metadata_->settings && metadata_->settings->references.has_value();
+            }
+
+            /** Restore numerical reference scales. Original display labels live in metadata. */
+            [[nodiscard]] unit_system units() const
+            {
+                if (!has_physical_units())
+                    throw std::invalid_argument("Missing trajectory reference scales");
+                return metadata_->settings->references->system();
+            }
+
+            [[nodiscard]] real mass(particle::particle_id id) const { return body(id).mass; }
+            [[nodiscard]] real radius(particle::particle_id id) const { return body(id).radius; }
+            [[nodiscard]] auto mu(particle::particle_id id) const
+            {
+                const auto m = mass(id);
+                return math::grav::gravitational_parameter(static_cast<units::output_real<real>>(m),
+                                                           metadata_->settings->gravity.G);
+            }
+
             using coordinates_type = vec3_soa_view<real>;
 
             /** Borrow one frame without copying its coordinate arrays. */
@@ -71,6 +114,13 @@ namespace astro::nbody
             /** Supply the recorded particles in ids() order at strictly increasing times. */
             void append(real time, const ode::state<real>& state);
 
+            [[nodiscard]] real time(std::size_t index) const
+            {
+                if (index >= frame_count_)
+                    throw std::out_of_range("Unknown trajectory frame");
+                return chunks_[index / frames_per_chunk_].times[index % frames_per_chunk_];
+            }
+
             [[nodiscard]] frame_type frame(std::size_t index) const;
             [[nodiscard]] vec3<real> position(std::size_t index, particle::particle_id id) const;
             [[nodiscard]] vec3<real> velocity(std::size_t index, particle::particle_id id) const;
@@ -81,6 +131,18 @@ namespace astro::nbody
 
         private:
             friend struct detail::trajectory_access;
+            friend physical_view;
+
+            const recorded_particle<real>& body(particle::particle_id id) const
+            {
+                const auto slot = slot_for(id);
+                if (!metadata_ || !metadata_->settings)
+                    throw std::invalid_argument("Missing recorded particle properties");
+                const auto& bodies = metadata_->settings->particles;
+                if (slot >= bodies.size() || bodies[slot].id != id)
+                    throw std::invalid_argument("Recorded particle order mismatch");
+                return bodies[slot];
+            }
             using chunk_type = detail::chunk_type<real>;
 
             void append(chunk_type&& chunk);
@@ -94,6 +156,15 @@ namespace astro::nbody
             std::size_t frame_count_{};
             std::size_t frames_per_chunk_{};
             bool record_velocities_;
+
+            [[nodiscard]] vec3<real> coordinate(std::size_t index, std::size_t slot, bool velocity) const
+            {
+                if (index >= frame_count_)
+                    throw std::out_of_range("Unknown trajectory frame");
+                const auto& chunk = chunks_[index / frames_per_chunk_];
+                const auto& field = velocity ? chunk.velocities : chunk.positions;
+                return chunk.grid(field, particle_count()).at(index % frames_per_chunk_, slot);
+            }
 
             [[nodiscard]] std::size_t slot_for(particle::particle_id id) const;
             void check_sample(real time, const ode::state<real>& state) const;

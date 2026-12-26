@@ -37,6 +37,7 @@ add_executable(ode_tests
     core/system/test_system.cpp
     core/simulation/test_simulation.cpp
     core/simulation/test_api.cpp
+    core/simulation/views/test_views.cpp
     core/simulation/recording/test_recorder.cpp
     core/simulation/trajectory/test_trajectory.cpp
 )

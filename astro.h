@@ -18,6 +18,7 @@
 #include "core/units/quantity/quantity_factories.h"
 #include "core/physics/gravity/quantity_gravity.h"
 #include "core/units/quantity/quantity_math.h"
+#include "core/units/quantity/quantity_range.h"
 #include "core/units/quantity/quantity_vector_math.h"
 #include "core/units/quantity/quantity_input.h"
 #include "core/units/units.h"
@@ -52,5 +53,6 @@ namespace astro
     using nbody::simulation;
     using nbody::make_simulation;
     using nbody::make_system;
+    using simulation_options = nbody::simulation_options<real>;
     using system_options = nbody::system_options<real>;
 }
