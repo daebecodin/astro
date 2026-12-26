@@ -5,10 +5,12 @@ from conan.tools.cmake import CMake, CMakeDeps, CMakeToolchain, cmake_layout
 class Astro(ConanFile):
     name = "astro"
     settings = "os", "compiler", "build_type", "arch"
-    options = {"with_tests": [True, False], "with_hdf5": [True, False]}
+    options = {"with_tests": [True, False], "with_hdf5": [True, False],
+               "with_plots": [True, False]}
     default_options = {
         "with_tests": True,
         "with_hdf5": False,
+        "with_plots": False,
         "highfive/*:with_eigen": False,
         "highfive/*:with_xtensor": False,
         "hdf5/*:enable_cxx": False,
@@ -19,6 +21,11 @@ class Astro(ConanFile):
     def requirements(self):
         if self.options.with_tests:
             self.test_requires("gtest/1.17.0")
+        if self.options.with_plots:
+            self.requires("imgui/1.92.9b")
+            self.requires("implot/1.1")
+            self.requires("implot3d/0.5")
+            self.requires("sdl/3.4.16")
         if self.options.with_hdf5:
             self.requires("highfive/3.1.1")
             # HighFive's Conan recipe pins 1.14.3. Keep Astro on 1.14.6.
@@ -31,6 +38,8 @@ class Astro(ConanFile):
         toolchain = CMakeToolchain(self)
         toolchain.cache_variables["BUILD_TESTING"] = bool(self.options.with_tests)
         toolchain.cache_variables["ASTRO_HDF5"] = bool(self.options.with_hdf5)
+        toolchain.cache_variables["ASTRO_PLOT"] = bool(self.options.with_plots)
+        toolchain.cache_variables["PLOTS_GUI"] = bool(self.options.with_plots)
         toolchain.generate()
         CMakeDeps(self).generate()
 

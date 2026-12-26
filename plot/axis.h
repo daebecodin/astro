@@ -1,0 +1,93 @@
+#pragma once
+
+#include "data/series.h"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <stdexcept>
+
+namespace plots
+{
+    enum class scale { linear, logarithmic };
+
+    struct limits
+    {
+        double lower, upper;
+    };
+
+    /** Resolved settings consumed directly by either backend. */
+    struct axis
+    {
+        std::string label;
+        std::optional<limits> range{};
+        scale scaling = scale::linear;
+    };
+
+    namespace detail
+    {
+        /** Resolve labels when building a figure so redraws never inspect series metadata. */
+        struct axis_state
+        {
+            explicit axis_state(std::string fallback)
+                : display{fallback}, fallback(std::move(fallback)) {}
+
+            axis display;
+            std::string fallback, name, unit;
+            bool manual{}, grouped{}, mixed{};
+
+            void inherit(const series& source, const std::string& group_name = {})
+            {
+                if (display.scaling == scale::logarithmic) check_positive(source.values());
+                if (!unit.empty() && !source.unit().empty() && unit != source.unit())
+                    throw std::invalid_argument("Convert series to the same unit before overlaying them");
+                if (unit.empty()) unit = source.unit();
+                merge_name(source.name(), group_name);
+                if (!manual) display.label = automatic_label();
+            }
+
+            void merge_name(const std::string& series_name, const std::string& group_name)
+            {
+                if (!group_name.empty() && !grouped)
+                {
+                    grouped = true;
+                    mixed = false;
+                    name = group_name;
+                    return;
+                }
+                if (grouped && group_name.empty()) return;
+                const auto& candidate = grouped ? group_name : series_name;
+                if (candidate.empty() || mixed) return;
+                if (!name.empty() && name != candidate) mixed = true;
+                name = mixed ? "" : candidate;
+            }
+
+            [[nodiscard]] std::string automatic_label() const
+            {
+                if (name.empty()) return unit.empty() ? fallback : unit;
+                return unit.empty() ? name : name + " (" + unit + ")";
+            }
+
+            void set_label(std::string text)
+            {
+                display.label = std::move(text);
+                manual = true;
+            }
+
+            void set_limits(double lower, double upper)
+            {
+                const bool valid = std::isfinite(lower) && std::isfinite(upper) && lower < upper;
+                if (!valid || (display.scaling == scale::logarithmic && lower <= 0))
+                    throw std::invalid_argument("Expected finite increasing limits, positive for log axes");
+                display.range = limits{lower, upper};
+            }
+
+            static void check_positive(samples values)
+            {
+                const auto positive = [](double x) { return std::isfinite(x) && x > 0; };
+                if (!std::ranges::all_of(values, positive))
+                    throw std::invalid_argument("Log axes require finite positive samples");
+            }
+        };
+    }
+}

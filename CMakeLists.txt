@@ -5,6 +5,11 @@ add_library(astro INTERFACE)
 target_compile_features(astro INTERFACE cxx_std_23)
 target_include_directories(astro INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 
+option(ASTRO_PLOT "Build standalone numerical plots" OFF)
+if(ASTRO_PLOT)
+    add_subdirectory(plot)
+endif()
+
 option(ASTRO_HDF5 "Enable HDF5 storage support" OFF)
 if(ASTRO_HDF5)
     enable_language(C)
