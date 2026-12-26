@@ -58,7 +58,7 @@ auto pair = presets::binary(
 
 ## Data and limits
 
-The fixed [orbital elements](../presets/orbits.h) use the
+The fixed [orbital elements](../core/presets/orbits.h) use the
 [JPL Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) at JD 2451545.0
 TDB, in the ecliptic of J2000. The queries use ELEMENTS, KM-S and geometric
 coordinates. Astro converts the inclination, ascending node, argument of periapsis
@@ -70,7 +70,7 @@ center of their planet. For example, compare the
 [Moon relative to Earth](https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=301&CENTER=500%40399&EPHEM_TYPE=ELEMENTS&TLIST=2451545&CSV_FORMAT=YES)
 and the [Earth–Moon barycenter relative to the Sun](https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=3&CENTER=500%4010&EPHEM_TYPE=ELEMENTS&TLIST=2451545&CSV_FORMAT=YES).
 
-The [body catalog](../presets/bodies.h) uses gravitational parameters and radii
+The [body catalog](../core/presets/bodies.h) uses gravitational parameters and radii
 from Horizons physical summaries, [JPL satellite data](https://ssd.jpl.nasa.gov/sats/phys_par/)
 and [JPL gravitational parameters](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/gm_de440.tpc).
 Astro converts GM to the selected mass scale. Nereid is a massless tracer.

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "analysis/conservation.h"
-#include "analysis/orbital.h"
-#include "math/units.h"
-#include "ode/ode.h"
-#include "presets/presets.h"
-#include "simulation/simulation.h"
+#include "core/analysis/system/conservation.h"
+#include "core/analysis/orbit/orbital.h"
+#include "core/units/units.h"
+#include "core/ode/ode.h"
+#include "core/presets/presets.h"
+#include "core/simulation/simulation.h"
 
 /** Double-precision defaults for applications. The underlying templates remain available. */
 namespace astro

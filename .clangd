@@ -1,5 +1,5 @@
 # The optional HighFive include paths are in the Conan Release build.
 If:
-  PathMatch: (tests/)?io/.*
+  PathMatch: (tests/)?core/io/.*
 CompileFlags:
   CompilationDatabase: build/Release

@@ -18,11 +18,11 @@ flowchart TD
 
 Examples assume `using namespace astro;` for the public API. Each simulation holds a `std::shared_ptr<const system<real>>` and selects its integrator at compile time. The system stays alive until the last shared owner releases it. Keep any mutable aliases read-only during runs.
 
-Each integrator starts with a copy of the initial state. The [simulation](../simulation/simulation.h) passes the system to the integrator for derivative evaluations. It requires no plotting backend and stores no trajectory history.
+Each integrator starts with a copy of the initial state. The [simulation](../core/simulation/simulation.h) passes the system to the integrator for derivative evaluations. It requires no plotting backend and stores no trajectory history.
 
 ```cpp
-#include "ode/ode.h"
-#include "simulation/simulation.h"
+#include "core/ode/ode.h"
+#include "core/simulation/simulation.h"
 
 /* Inside a function with a populated double-precision batch and system options. */
 auto system = nbody::make_system(bodies, options);
@@ -128,7 +128,7 @@ The default `gravity_solver::direct` updates both particles in each unordered pa
 `gravity_solver::barnes_hut` evaluates each target independently. The approximation can
 produce a net force on an isolated system, so check momentum drift for long integrations.
 
-Each simulation owns a reusable [tree](../system/barnes_hut.h). Every force evaluation rebuilds
+Each simulation owns a reusable [tree](../core/system/gravity/barnes_hut.h). Every force evaluation rebuilds
 it from the current stage, including trial stages that the integrator may reject. Standalone
 callers can reuse a tree or call `nbody::barnes_hut_acceleration` for a single evaluation.
 Use separate workspaces for concurrent evaluations.
@@ -142,8 +142,8 @@ self-interactions. Coincident massive sources require positive softening.
 An internal cell of width $s$ at distance $d$ from its center of mass to the target is
 approximated by a single point mass when $s/d < \theta$ and the target lies outside the cell.
 The opening test uses geometric distance. Direct interactions and accepted cells use the
-same softened force law. See [octree geometry](../math/octree.h) and
-[mass aggregation](../math/barnes_hut.h).
+same softened force law. See [octree geometry](../math/spatial/octree.h) and
+[mass aggregation](../core/physics/gravity/monopole.h).
 
 
 ## Solver callbacks
@@ -152,7 +152,7 @@ The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_s
 
 ## Recording trajectories
 
-[Recorder](../simulation/recorder.h) samples the solution after each accepted step. [Trajectory](../simulation/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../simulation/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
+[Recorder](../core/simulation/recording/recorder.h) samples the solution after each accepted step. [Trajectory](../core/simulation/trajectory/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../core/simulation/trajectory/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
 
 | `record_options` field | Default | Behavior |
 |---|---|---|
@@ -196,7 +196,7 @@ const auto& run = data.metadata().value();
 const auto& settings = *run.settings;
 ```
 
-The [time sampler](../simulation/time_sampler.h) computes targets from the first time plus an integer multiple of the interval. Consecutive calls with the same destination share that grid. Advancing without recording starts a new grid on resumption. Skipped intervals produce no samples.
+The [time sampler](../core/simulation/recording/time_sampler.h) computes targets from the first time plus an integer multiple of the interval. Consecutive calls with the same destination share that grid. Advancing without recording starts a new grid on resumption. Skipped intervals produce no samples.
 
 At a step boundary the sampler stores the accepted solution and merges roundoff-sized timestamp differences. Inside a step it uses a cubic Hermite polynomial matching position and velocity at both ends. Its derivative supplies the sampled velocity. Even position-only recording needs endpoint velocities for interpolation. The sampler retains the previous selected state and reuses a temporary output buffer.
 
@@ -218,7 +218,7 @@ Starting at zero, the first call saves 0.1 and 0.35. The second saves 1.0. The s
 
 ### Run metadata
 
-[RunMetadata](../simulation/metadata.h) stores the first and last recording times, successful samples and counts of accepted steps, rejected attempts and force evaluations. Counters exclude work before recording and between recording calls. The time bounds include the endpoints even when neither endpoint is saved.
+[RunMetadata](../core/simulation/recording/metadata.h) stores the first and last recording times, successful samples and counts of accepted steps, rejected attempts and force evaluations. Counters exclude work before recording and between recording calls. The time bounds include the endpoints even when neither endpoint is saved.
 
 The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Labels are supplied by the caller. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
 
@@ -245,9 +245,9 @@ The all-particle path forwards the live state. For selected particles the record
 
 ### HDF5 output
 
-[HDF5Writer](../io/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `trajectory`. Both use [Chunk::capacity](../simulation/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::trajectory_access` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
+[HDF5Writer](../core/io/hdf5/hdf5_writer.h) creates one file per recording. It accepts the same ordered selection and optional velocities as `trajectory`. Both use [Chunk::capacity](../core/simulation/trajectory/chunk.h) to target 8 MiB per buffer, capped at 4,096 frames. A larger single frame occupies its own buffer. The writer copies borrowed coordinates before returning from `append()` and reuses the buffer after writing each batch. When exporting an existing trajectory, `write(history)` writes its chunks directly without allocating a second frame buffer. Storage backends use the internal `nbody::detail::trajectory_access` helper to borrow or transfer chunks. Application code uses the frame, path and sample APIs.
 
-The reader and writer share [schema paths and dataset handles](../io/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
+The reader and writer share [schema paths and dataset handles](../core/io/hdf5/hdf5_schema.h). The root attribute `schema_version` is 1. Dataset dimensions below use F for saved frames and N for selected particles. Times and coordinates retain the simulation scalar type.
 
 | Path | Contents |
 |---|---|
@@ -287,7 +287,7 @@ Use `flush()` for intermediate manual output and `close()` to report pending wri
 
 ### HDF5 input
 
-[HDF5Reader](../io/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
+[HDF5Reader](../core/io/hdf5/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.
 
 `read()` transfers validated chunks into a trajectory without a second coordinate copy. `read(offset, count)` uses the same chunk budget for selected rows. The range overload always omits run metadata and diagnostics, even if the range covers every frame. The original counters remain available through `reader.metadata()`. Empty ranges at the end of the file are valid.
 
@@ -330,18 +330,18 @@ flowchart TD
     E --> N["OdeRKF45 · OdeRKF78<br/>OdeDoPri54 · OdeVern65"]
 ```
 
-- [OdeBase](../ode/core/ode_base.h) owns the current [State](../ode/core/ode_state.h), time, timestep and counters. `derivative` holds velocities and accelerations.
+- [OdeBase](../core/ode/base/ode_base.h) owns the current [State](../core/ode/base/ode_state.h), time, timestep and counters. `derivative` holds velocities and accelerations.
 - `ode_euler`, `ode_euler_cromer` and `ode_leapfrog` privately inherit `ode_rk`. `ode_rk4` and all four embedded methods privately inherit both `ode_rk` and `ode_erk`.
-- The base supports initialization and validation. Each method fixes its stage count internally. [OdeRK](../ode/util/ode_rk.h) reuses one derivative buffer per stage and resizes it when the particle count changes. Forward Euler and Euler–Cromer each evaluate the derivatives once per step. Forward Euler advances position with the initial velocity. Euler–Cromer uses the updated velocity.
-- [Leapfrog](../ode/fixed/ode_leapfrog.h) uses two acceleration evaluations and one derivative buffer. It applies a half kick, a full drift and a second half kick to a trial state. The solver swaps in that state only after both evaluations succeed. Use this method for accelerations independent of velocity.
+- The base supports initialization and validation. Each method fixes its stage count internally. [OdeRK](../core/ode/util/ode_rk.h) reuses one derivative buffer per stage and resizes it when the particle count changes. Forward Euler and Euler–Cromer each evaluate the derivatives once per step. Forward Euler advances position with the initial velocity. Euler–Cromer uses the updated velocity.
+- [Leapfrog](../core/ode/fixed/ode_leapfrog.h) uses two acceleration evaluations and one derivative buffer. It applies a half kick, a full drift and a second half kick to a trial state. The solver swaps in that state only after both evaluations succeed. Use this method for accelerations independent of velocity.
 
 ## Adaptive integration
 
-[OdeAdaptive](../ode/core/ode_adaptive.h) owns timestep bounds, tolerances and retry limits. The [coefficient headers](../ode/util/coefficients/) contain the immutable method tables. Each solver owns its working storage.
+[OdeAdaptive](../core/ode/base/ode_adaptive.h) owns timestep bounds, tolerances and retry limits. The [coefficient headers](../core/ode/util/coefficients/) contain the immutable method tables. Each solver owns its working storage.
 
 ### Gauss–Radau 15
 
-[OdeGR15](../ode/adaptive/ode_gr_15.tpp) solves $r'=v$ and $v'=a(t,r,v)$. Supply the usual system callback. GR15 uses its `dvdt` field and integrates the acceleration polynomial once for velocity and twice for position. Forces may depend on velocity.
+[OdeGR15](../core/ode/adaptive/ode_gr_15.tpp) solves $r'=v$ and $v'=a(t,r,v)$. Supply the usual system callback. GR15 uses its `dvdt` field and integrates the acceleration polynomial once for velocity and twice for position. Forces may depend on velocity.
 
 ```cpp
 ode::ode_gr15<double> solver(0.01);
@@ -350,7 +350,7 @@ solver.set_tolerances(1e-14, 1e-9);
 solver.solve(system, 10.0);
 ```
 
-The solver samples the initial acceleration once per attempt. Each correction sweep visits the seven remaining [Radau nodes](../ode/util/coefficients/gr_15.h). A Newton correction changes the polynomial at the current node while preserving its values at earlier nodes. The sweep converges when all acceleration residuals reach the rounding scale of the polynomial evaluation. After 12 unsuccessful sweeps the solver requests half the timestep.
+The solver samples the initial acceleration once per attempt. Each correction sweep visits the seven remaining [Radau nodes](../co../core/ode/util/coefficients/gr_15.h). A Newton correction changes the polynomial at the current node while preserving its values at earlier nodes. The sweep converges when all acceleration residuals reach the rounding scale of the polynomial evaluation. After 12 unsuccessful sweeps the solver requests half the timestep.
 
 #### Choosing a controller
 
@@ -401,7 +401,7 @@ Rejected attempts and failed callbacks leave the accepted history intact. A rese
 
 ## Fixed-step integration
 
-[OdeFixed](../ode/core/ode_fixed.h) continues from the current state. Each call preserves the configured timestep and accumulates step and evaluation counts.
+[OdeFixed](../core/ode/base/ode_fixed.h) continues from the current state. Each call preserves the configured timestep and accumulates step and evaluation counts.
 
 **The default can take zero steps.** `solve` uses `fixed_step_nearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `endpoint_policy::exact` when reaching the requested time matters.
 
@@ -417,7 +417,7 @@ Only `exact` can shorten the last step. Use `fixed_step_before` to stay at or be
 
 ### Classical Runge–Kutta (RK4)
 
-[OdeRK4](../ode/fixed/ode_rk_4.tpp) stores four slopes in `ode_rk<real, 4>`. [OdeERK](../ode/util/ode_erk.h) reuses one trial state. Each trial starts from the same particle positions and velocities $y_n=(\mathbf r_n,\mathbf v_n)$. The callback supplies both derivatives $f=(\dot{\mathbf r},\dot{\mathbf v})$.
+[OdeRK4](../core/ode/fixed/ode_rk_4.tpp) stores four slopes in `ode_rk<real, 4>`. [OdeERK](../core/ode/util/ode_erk.h) reuses one trial state. Each trial starts from the same particle positions and velocities $y_n=(\mathbf r_n,\mathbf v_n)$. The callback supplies both derivatives $f=(\dot{\mathbf r},\dot{\mathbf v})$.
 
 $$
 \begin{aligned}
@@ -433,7 +433,7 @@ RK4 swaps in the weighted solution after all four evaluations succeed. If a call
 
 ### Adams–Bashforth (AB4)
 
-[OdeAdamsBashforth](../ode/fixed/ode_adams_bashforth.tpp) starts with three RK4 steps, saving the first slope of each. With equally spaced samples $f_i=f(t_i,y_i)$, each subsequent step needs just one new evaluation.
+[OdeAdamsBashforth](../core/ode/fixed/ode_adams_bashforth.tpp) starts with three RK4 steps, saving the first slope of each. With equally spaced samples $f_i=f(t_i,y_i)$, each subsequent step needs just one new evaluation.
 
 $$
 y_{n+1}=y_n+\frac{h}{24}(55f_n-59f_{n-1}+37f_{n-2}-9f_{n-3})
@@ -453,7 +453,7 @@ flowchart TD
     N --> A["vec.h<br/>Vector algebra"]
     N --> D["distribution.h<br/>Sampling and statistics"]
     N --> S3["vec3_soa.h<br/>Vec3SoA"]
-    S3 --> O["ode/core/ode_state.h<br/>State · Derivative"]
+    S3 --> O["core/ode/base/ode_state.h<br/>State · Derivative"]
     A --> P["grav.h · mechanics.h<br/>Gravity, energy and momentum"]
     A --> K["orbit.h<br/>Keplerian orbital elements"]
     A --> U["kepler.h<br/>Two-body propagation"]
@@ -461,16 +461,16 @@ flowchart TD
     A --> E["error.h<br/>Absolute, relative and scaled errors"]
 ```
 
-[Vec3SoA](../math/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. [Vec2SoA](../math/vec2_soa.h) currently holds exactly three 2D vectors.
+[Vec3SoA](../math/storage/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. [Vec2SoA](../math/storage/vec2_soa.h) currently holds exactly three 2D vectors.
 
-`math/ode.h` is an empty placeholder. The solver classes live in [ode/](../ode/ode.h).
+The solver classes live in [ode/](../core/ode/ode.h).
 
 ### Synchronized WHFast
 
-[JacobiTransform](../math/jacobi.h) takes an ordered mass span and the gravitational constant in matching units. Apply the same transform to positions and velocities. Slot zero represents the system barycenter and drifts freely. Each other slot describes a body relative to the center of mass of the preceding bodies.
+[JacobiTransform](../core/physics/orbit/jacobi.h) takes an ordered mass span and the gravitational constant in matching units. Apply the same transform to positions and velocities. Slot zero represents the system barycenter and drifts freely. Each other slot describes a body relative to the center of mass of the preceding bodies.
 
-[The Kepler solver](../math/kepler.h) advances one relative orbit with `propagate_kepler(position, velocity, mu, dt)`. Supply `transform.gravitational_parameter(i)` for that orbit.
+[The Kepler solver](../core/physics/orbit/kepler.h) advances one relative orbit with `propagate_kepler(position, velocity, mu, dt)`. Supply `transform.gravitational_parameter(i)` for that orbit.
 
-[OdeWHFast](../ode/fixed/ode_whfast.tpp) performs a Kepler half drift, one midpoint interaction kick and a second half drift. It returns synchronized Cartesian coordinates after each step. The callback supplies full accelerations. The kick converts them to Jacobi coordinates and removes the Kepler acceleration already integrated by the drifts.
+[OdeWHFast](../core/ode/fixed/ode_whfast.tpp) performs a Kepler half drift, one midpoint interaction kick and a second half drift. It returns synchronized Cartesian coordinates after each step. The callback supplies full accelerations. The kick converts them to Jacobi coordinates and removes the Kepler acceleration already integrated by the drifts.
 
 Place a positive-mass primary first, then order bodies from inner to outer. Use a constant step for long runs and avoid close encounters. The baseline method is second order without symplectic correctors.

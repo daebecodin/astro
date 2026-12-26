@@ -1,6 +1,6 @@
 PROJECT_NAME       = "Astro"
 OUTPUT_DIRECTORY   = build/docs
-INPUT              = astro.h math ode particle system simulation analysis io
+INPUT              = astro.h math core
 RECURSIVE          = YES
 FILE_PATTERNS      = *.h *.tpp
 EXTENSION_MAPPING  = tpp=C++

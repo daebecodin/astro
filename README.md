@@ -124,23 +124,23 @@ which can use significant memory. For continued recording into one destination, 
 
 ## Building and testing
 
-The header-only `astro` target requires C++20. Conan 2 can supply GoogleTest and optional HDF5 dependencies. The [recipe](conanfile.py) adapts the [Engine3D Conan starter](https://github.com/engine3d-dev/conan-starter) for a library. Use a Conan profile with C++20 or newer and a local CMake installation.
+The header-only `astro` target requires C++23. Conan 2 can supply GoogleTest and optional HDF5 dependencies. The [recipe](conanfile.py) adapts the [Engine3D Conan starter](https://github.com/engine3d-dev/conan-starter) for a library. Use a Conan profile with C++23 or newer and a local CMake installation.
 
-Standalone builds compile the header checks and tests in strict C++20 mode. Applications linking `astro` can use newer standards. The command below also selects C++20 for Conan host dependencies without changing your global profile. The generated presets require CMake 3.23 or newer.
+Standalone builds compile the header checks and tests in strict C++23 mode. Applications linking `astro` can use newer standards. The command below also selects C++23 for Conan host dependencies without changing your global profile. The generated presets require CMake 3.23 or newer.
 
 ```sh
-conan build . --build=missing -s:h compiler.cppstd=20
+conan build . --build=missing -s:h compiler.cppstd=23
 ctest --preset conan-release --output-on-failure
 ```
 
 To enable the optional `astro_hdf5` target and its file round-trip test, run
 
 ```sh
-conan build . --build=missing -s:h compiler.cppstd=20 -o '&:with_hdf5=True'
+conan build . --build=missing -s:h compiler.cppstd=23 -o '&:with_hdf5=True'
 ctest --preset conan-release --output-on-failure
 ```
 
-Conan supplies HighFive 3.1.1, HDF5 1.14.6 and zlib. Add `-o '&:with_tests=False'` to omit GoogleTest. The optional target supplies the [writer](io/hdf5_writer.h) and [reader](io/hdf5_reader.h). For `io/` and `tests/io/`, clangd uses the Conan Release compilation database in `build/Release`.
+Conan supplies HighFive 3.1.1, HDF5 1.14.6 and zlib. Add `-o '&:with_tests=False'` to omit GoogleTest. The optional target supplies the [writer](core/io/hdf5/hdf5_writer.h) and [reader](core/io/hdf5/hdf5_reader.h). For `core/io/` and `tests/core/io/`, clangd uses the Conan Release compilation database in `build/Release`.
 
 **Concurrent simulations.** HighFive has [thread-safety limitations](https://highfive-devs.github.io/highfive/) even with a thread-safe HDF5 library. Keep all file operations on one thread per process. See [concurrent output](doc/architecture.md#concurrent-output) for the proposed design.
 
@@ -154,7 +154,7 @@ ctest --test-dir build --output-on-failure
 
 ## Current Development
 
-Astro is a C++20 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct and Barnes–Hut gravity, in-memory trajectories and optional HDF5 storage. Conservation diagnostics work on live simulations and saved trajectories. Plotting is planned.
+Astro is a C++23 library for running and recording N-body simulations without a renderer. It supports fixed and adaptive integration, direct and Barnes–Hut gravity, in-memory trajectories and optional HDF5 storage. Conservation diagnostics work on live simulations and saved trajectories. Plotting is planned.
 
 The mathematical modules provide the following operations.
 
@@ -170,7 +170,7 @@ The mathematical modules provide the following operations.
 
 ## Numerical Integration
 
-Include `ode/ode.h` to select a solver by family or use its class directly.
+Include `core/ode/ode.h` to select a solver by family or use its class directly.
 
 ```cpp
 ode::fixed<double>::rk4 rk(0.01);
@@ -217,11 +217,11 @@ Both modes reuse the previous prediction error to improve the next initial guess
 
 Build the initial conditions with `particle::particle_batch`. Each particle has a stable ID, name, mass, radius, position and velocity. Removing a particle preserves the IDs of the remaining particles. A zero mass represents a tracer.
 
-Use `nbody::make_system(bodies, options)` to validate the batch and transfer ownership to a shared system. The system evaluates gravity at the positions supplied by each solver stage. [Direct summation](system/direct_gravity.tpp) is the default. Set the gravitational scale on the batch with `units::normalized(G)` or choose physical units. Pass softening and force settings through `system_options`. Each simulation owns its solver and tracks its own time.
+Use `nbody::make_system(bodies, options)` to validate the batch and transfer ownership to a shared system. The system evaluates gravity at the positions supplied by each solver stage. [Direct summation](core/system/gravity/direct_gravity.tpp) is the default. Set the gravitational scale on the batch with `units::normalized(G)` or choose physical units. Pass softening and force settings through `system_options`. Each simulation owns its solver and tracks its own time.
 
 ### Barnes–Hut gravity
 
-For larger particle batches, select [Barnes–Hut](system/barnes_hut.h) when building the system.
+For larger particle batches, select [Barnes–Hut](core/system/gravity/barnes_hut.h) when building the system.
 
 ```cpp
 auto system = nbody::make_system(bodies, {
@@ -251,8 +251,8 @@ tree(positions, masses, acceleration, 1.0, 0.001, 0.5);
 Use `record(duration, recorder)` for a simulation duration or `record_steps(count, recorder)` for an accepted-step count. Both return an independent, chunked trajectory. Ordinary `solve` calls allocate no recording buffers.
 
 ```cpp
-#include "simulation/simulation.h"
-#include "ode/ode.h"
+#include "core/simulation/simulation.h"
+#include "core/ode/ode.h"
 
 /* Inside a function with a populated double-precision batch and system options. */
 auto system = nbody::make_system(bodies, options);
@@ -328,7 +328,7 @@ the interval and column selection for subsequent samples.
 
 ## Writing HDF5 trajectories
 
-Link your application to `astro_hdf5` and include `io/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
+Link your application to `astro_hdf5` and include `core/io/hdf5/hdf5_writer.h`. A writer owns one output file. Reuse the same recorder and writer to continue a run.
 
 ```cpp
 nbody::recorder<double> recorder({
@@ -363,7 +363,7 @@ The writer refuses to replace an existing file unless you pass `.overwrite = tru
 
 ## Reading HDF5 trajectories
 
-Include `io/hdf5_reader.h` and link `astro_hdf5`. Open a completed file to inspect its metadata and particle IDs without loading the trajectory arrays.
+Include `core/io/hdf5/hdf5_reader.h` and link `astro_hdf5`. Open a completed file to inspect its metadata and particle IDs without loading the trajectory arrays.
 
 ```cpp
 io::hdf5_reader<double> reader("run.h5");
@@ -400,7 +400,7 @@ See [reader behavior](doc/architecture.md#hdf5-input) for precision and validati
 
 ## Physical measurements and conservation
 
-Use [mechanics](math/mechanics.h) and [gravity](math/grav.h) directly for individual quantities.
+Use [mechanics](core/physics/mechanics/mechanics.h) and [gravity](core/physics/gravity/grav.h) directly for individual quantities.
 The overloads accept vector spans, parallel coordinate arrays and borrowed trajectory frame views.
 
 ```cpp
@@ -414,7 +414,7 @@ auto potential = math::grav::gravitational_potential_energy(
 auto energy = math::mech::total_energy(kinetic, potential);
 ```
 
-Include [analysis/measurements.h](analysis/measurements.h) to request a single quantity.
+Include [core/analysis/system/measurements.h](core/analysis/system/measurements.h) to request a single quantity.
 Each call evaluates only the requested quantity and its dependencies.
 
 ```cpp
@@ -427,7 +427,7 @@ auto momentum_series = analysis::linear_momentum(history);
 auto energy_series = analysis::total_energy(history);
 ```
 
-The trajectory overload returns an owning [TimeSeries](analysis/time_series.h).
+The trajectory overload returns an owning [TimeSeries](core/analysis/time_series.h).
 `times[i]` is the recorded timestamp for `values[i]`, including irregular sampling.
 The series remains usable after the trajectory is destroyed. An empty trajectory yields
 two empty arrays. Nonempty trajectories require run metadata and all particles in the
@@ -443,7 +443,7 @@ recorded order.
 | `center_of_mass` | Vec3 | No | O(N) |
 | `center_of_mass_velocity` | Vec3 | Yes | O(N) |
 
-Include [analysis/conservation.h](analysis/conservation.h) for complete diagnostics.
+Include [core/analysis/system/conservation.h](core/analysis/system/conservation.h) for complete diagnostics.
 Use `measure()` when several quantities are needed together for one state.
 
 ```cpp
@@ -486,7 +486,7 @@ auto series = analysis::eccentricity(history, earth, moon);
 auto elements = analysis::orbital_elements(history, earth, moon);
 ```
 
-All [orbital measurements](analysis/orbital.h) support those three overloads.
+All [orbital measurements](core/analysis/orbit/orbital.h) support those three overloads.
 The trajectory overload returns a time series in recorded order. Relative
 vectors use target minus reference. Positive radial velocity means increasing
 separation. Angles are in radians and other values use the simulation units.
