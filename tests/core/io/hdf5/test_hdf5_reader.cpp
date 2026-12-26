@@ -1,4 +1,6 @@
 #include "core/io/hdf5/hdf5_reader.h"
+#include "core/units/system/normalization.h"
+#include "core/analysis/physical.h"
 #include "core/io/hdf5/hdf5_writer.h"
 #include "core/simulation/simulation.h"
 #include "core/ode/ode.h"
@@ -195,6 +197,17 @@ namespace
         const auto& settings = *reader.metadata()->settings;
         EXPECT_EQ(settings.units, (nbody::unit_labels{"AU", "Msun", "yr"}));
         EXPECT_EQ(settings.gravity.G, units::astronomical.G());
+        ASSERT_TRUE(settings.references);
+        EXPECT_EQ(settings.references->mode, unit_system_mode::physical);
+        const auto history = reader.read();
+        const auto data = physical(history);
+        EXPECT_NEAR(days(data.time(2)).value(), 2., 1e-6);
+        EXPECT_EQ(data.position(0, Id{0}), meters(0, 0, 0));
+        EXPECT_NEAR(solar_masses(data.mass(Id{0})).value(), 1., 1e-6);
+        EXPECT_FALSE(reader.read(0, 1).has_physical_units());
+        const auto centers = analysis::physical::center_of_mass(history);
+        EXPECT_NEAR(days(centers.times.back()).value(), 2., 1e-6);
+        EXPECT_EQ(centers.values.back(), meters(0, 0, 0));
         EXPECT_EQ(settings.save_interval, static_cast<real>(1.0 / 365.25));
         EXPECT_EQ(reader.frame_count(), 3u);
     }
@@ -251,6 +264,34 @@ namespace
         run = Reader(this->file).metadata();
         ASSERT_TRUE(run);
         EXPECT_EQ(run->settings->gravity.gravity, nbody::gravity_solver::direct);
+    }
+
+    TYPED_TEST(ReaderTest, PhysicalReferencesRoundTripAndLegacyFiles)
+    {
+        using real = TypeParam;
+        const auto scales = units::normalized(kilometers(12.5L), seconds(2.75L));
+        particle::particle_batch<real> bodies(scales, {"A", 1});
+        nbody::simulation sim(nbody::make_system(bodies), ode::ode_euler<real>(0.125));
+        nbody::recorder<real> recorder;
+        io::hdf5_writer<real> writer(this->file);
+        sim.record(0.25, recorder, writer);
+        writer.close();
+        using Reader = io::hdf5_reader<real>;
+        {
+            Reader reader(this->file);
+            const auto& refs = reader.metadata()->settings->references;
+            ASSERT_TRUE(refs);
+            EXPECT_EQ(refs->system(), scales);
+        }
+        const auto remove = [&](const char* key) {
+            HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
+            file.getGroup(io::schema::units).deleteAttribute(key);
+        };
+        remove("mode");
+        EXPECT_THROW((void)Reader(this->file), std::invalid_argument);
+        for (const auto* key : {"meters", "gm", "seconds"})
+            remove(key);
+        EXPECT_FALSE(Reader(this->file).metadata()->settings->references);
     }
 
     TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)

@@ -107,6 +107,34 @@ namespace astro::io::detail {
         fields("opening_angle", config.opening_angle);
     }
 
+    /** All four reference attributes are optional as a group for legacy and numerical files. */
+    inline void reference_fields(write_fields fields, const std::optional<nbody::physical_scales>& refs) {
+        if (!refs)
+            return;
+        (void)refs->system();
+        fields("meters", refs->meters);
+        fields("gm", refs->gm);
+        fields("seconds", refs->seconds);
+        fields("mode", std::uint8_t(refs->mode == unit_system_mode::normalized_physical));
+    }
+
+    inline void reference_fields(read_fields fields, std::optional<nbody::physical_scales>& refs) {
+        unsigned count = 0;
+        for (const char* key : {"meters", "gm", "seconds", "mode"})
+            count += fields.group.hasAttribute(key);
+        if (!count)
+            return;
+        if (count != 4)
+            throw std::invalid_argument("Incomplete physical references");
+        auto& scales = refs.emplace();
+        fields("meters", scales.meters);
+        fields("gm", scales.gm);
+        fields("seconds", scales.seconds);
+        bool normalized{};
+        fields("mode", normalized);
+        scales.mode = normalized ? unit_system_mode::normalized_physical : unit_system_mode::physical;
+    }
+
     inline void physical_fields(auto gravity, auto units, auto& settings) {
         gravity("G", settings.gravity.G);
         gravity("softening", settings.gravity.softening);
@@ -114,6 +142,7 @@ namespace astro::io::detail {
         units("length", settings.units.length);
         units("mass", settings.units.mass);
         units("time", settings.units.time);
+        reference_fields(units, settings.references);
     }
 
     template<math::floating_point real>
