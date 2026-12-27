@@ -4,13 +4,15 @@ Astro is a header-only C++23 library for gravitational N-body simulations, orbit
 
 ## Features
 
-- Direct Newtonian and Barnes–Hut gravity
+- Direct Newtonian gravity, vectorized for softened systems, and Barnes–Hut gravity
 - Fixed-step and adaptive integration
 - Dimensionally checked physical quantities and normalized unit systems
 - Cartesian and Keplerian initial conditions
 - Binary, planetary, and Solar System presets
-- Trajectory recording and optional HDF5 storage
+- Trajectory recording, with optional HDF5 files that can be reused and restarted
 - Orbital measurements and conservation diagnostics
+- Runtime and accuracy benchmarks across integrators
+- Optional interactive 2D and 3D plots with synchronized playback and PNG export
 
 ## Quick start
 
@@ -37,6 +39,43 @@ const auto results = analyze(history);
 
 const auto times = days(data.times());
 const auto energy = results.total_energy();
+```
+
+Read one body at one saved time by frame and particle ID.
+
+```cpp
+const auto [position, velocity] = history[0, history.ids().front()];
+```
+
+## Save, reuse and restart
+
+`io::hdf5` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged.
+
+```cpp
+#include "io.h"
+
+const io::hdf5 file("binary.h5");
+const auto reference = file.record(stars, fixed::leapfrog(days(1)), years(2));
+
+auto precise = make_sim(file, adaptive::dopri54(days(1)));
+const auto comparison = precise.run(years(2), {.save_interval = days(10)});
+```
+
+## Compare and plot
+
+`astro::bench` measures runtime and error for each combination of integrator, timestep and tolerance. `plots` draws recordings and benchmark results.
+
+```cpp
+#include "plot.h"
+
+using enum integrator;
+constexpr astro::methods methods{integrators{leapfrog, dopri54}, steps{.1, .05}, tolerances{1e-6, 1e-9}};
+
+const auto results = bench(presets::binary(), methods).run(20);
+const plots::comparison compare(results);
+plots::matrix({compare.error_vs_runtime(), compare.cost_vs_error()}).interface().show();
+
+plots::trajectory::xy(history).show();
 ```
 
 ## Physical units
@@ -73,7 +112,12 @@ conan build . --build=missing -s:h compiler.cppstd=23
 ctest --preset conan-release --output-on-failure
 ```
 
-To enable HDF5 storage, add `-o '&:with_hdf5=True'` to the Conan command.
+Add these options to the Conan command for the optional parts.
+
+| Option | Enables |
+|---|---|
+| `-o '&:with_hdf5=True'` | HDF5 storage |
+| `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
 
 ## Documentation
 
@@ -81,3 +125,4 @@ To enable HDF5 storage, add `-o '&:with_hdf5=True'` to the Conan command.
 - [Astronomical presets](doc/presets.md)
 - [Scientific plotting](doc/plotting.md)
 - [Intended research](doc/research.md)
+- [Planned work](doc/todo.md)

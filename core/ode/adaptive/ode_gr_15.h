@@ -18,7 +18,13 @@ template <math::floating_point real = double> class ode_gr15 : public ode_adapti
     friend base_type;
 
   public:
-    /** PRS23 resolves individual dynamical timescales. Global tracks the highest coefficient. */
+    /**
+     * PRS23 resolves individual dynamical timescales. Global tracks the highest coefficient.
+     *
+     * Use global with double. In float, rounding noise can dominate that coefficient. A smaller
+     * step does not reduce the noise, so the step can shrink until it no longer advances time
+     * and the run throws std::range_error.
+     */
     enum class controller
     {
         prs23,

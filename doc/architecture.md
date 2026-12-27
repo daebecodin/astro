@@ -35,6 +35,21 @@ These decisions can evolve. Ask the project owner for approval before changing t
   compile-time dimension selection where practical. Keep ImPlot and ImPlot3D
   calls, flags and type conversions at the rendering boundary. Live controls
   edit session settings without modifying scientific samples.
+- Give a repeated or multi-step calculation a named function. Keep a fused
+  expression such as `x + scale * dx` whole inside that function, as
+  [add_scaled](../math/vector/vec.h) does. Splitting it across functions
+  changes the rounding.
+- Put constants shared by several files in [core/settings.h](../core/settings.h),
+  or [plot/config/defaults.h](../plot/config/defaults.h) for plotting, as
+  `inline constexpr`. Keep a constant with one user beside its code.
+- Write a `std::size_t` literal as `0uz` where the type matters, such as in
+  `std::views::iota(0uz, n)` or `std::max(i, 1uz)`. A declaration that already
+  names the type, such as a loop counter, needs no suffix.
+- Convert a project enum to its number with `std::to_underlying`. Third-party
+  flags keep the type their library expects, such as `int` for ImPlot.
+- Write one chained setter with an explicit object parameter instead of a pair
+  of `&` and `&&` overloads, and finish it with
+  [chain](../plot/detail/chain.h).
 - Use named predicates for validation and `constexpr` where appropriate. Check
   dimensions, numerical conversions and size narrowing before use.
 - Document public interfaces with Doxygen. For scientific calculations, state
@@ -96,7 +111,10 @@ const auto& live = radau_run.state();
 numeric, vector, storage, statistics and spatial operations. Physical quantities and
 reference systems live in `units/`. Equations and their typed wrappers live together
 in `core/physics/`. Particle initialization, system construction, integrators, recording,
-analysis, presets and optional HDF5 storage are separate modules under `core/`.
+analysis and presets are separate modules under `core/`. Reports and optional HDF5 storage
+live in `io/`, solver comparisons in `benchmark/` and the standalone plotting library in
+`plot/`. [core/settings.h](../core/settings.h) lists the numerical settings shared by several
+modules, such as rounding allowances and recording batch sizes.
 
 ## Simulation and trajectory views
 
@@ -104,6 +122,11 @@ analysis, presets and optional HDF5 storage are separate modules under `core/`.
 explicit rvalue. Use `options.initial_time` for a signed starting epoch and
 `options.system` for gravity settings. The shared-system overload accepts the initial
 time as its third argument. Reset restores the initial epoch and timestep.
+
+`history[frame, id]` returns one particle's position and, when recorded, its velocity:
+`const auto [position, velocity] = history[frame, id];`. The velocity is a `std::optional`.
+Inside a macro such as `EXPECT_EQ`, wrap the subscript in parentheses, because the
+preprocessor reads its comma as an argument separator.
 
 `physical(sim)` borrows the evolving solution. `physical(history)` borrows recorded
 frames. The member spelling is `.physical()`. Use `has_physical_units()` or
@@ -219,6 +242,12 @@ the same gravity calculation as the other particles. No hierarchy persists.
 ## Gravity evaluation
 
 The default `gravity_solver::direct` updates both particles in each unordered pair.
+With softening above zero and at least eight bodies, it evaluates several pairs at once
+with SIMD. This changes the order of the sum on each body, and `float` rounds that sum
+once instead of once per pair, so results can differ from one-pair-at-a-time summation
+in the last bits. Adaptive solvers can then choose different steps. Unsoftened systems
+and smaller softened systems visit one pair at a time. Zero softening keeps the check for
+coincident bodies on every pair.
 `gravity_solver::barnes_hut` evaluates each target independently. The approximation can
 produce a net force on an isolated system, so check momentum drift for long integrations.
 
@@ -269,6 +298,10 @@ Set `.progress = false` to suppress progress or `.output = &stream` to redirect 
 `io::print` also accepts batches, initial conditions, live simulations, trajectories
 and benchmark results. See [the headless example](../examples/simulation.cpp).
 
+A custom reporter provides `begin(run, target)`, `update(time)` and `end(run)`. Its `begin`
+can take the resolved endpoint policy as a third argument. `io::console` uses it to round
+the estimated step count the way the solver will.
+
 Fixed methods target the nearest full step by default. Use `ode::endpoint_policy::exact`
 to permit a shortened final step. Adaptive methods always target the requested endpoint.
 `run_options::save_velocities` defaults to true. Disabling it omits velocity samples from
@@ -302,7 +335,7 @@ sim.record_steps(4, selected, history);
 auto orbit = history.path(ids.front());
 ```
 
-The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps.
+The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps. Every duration-based `record` overload accepts an endpoint policy as its last argument, as in `sim.record(0.4, {}, ode::endpoint_policy::exact)`.
 
 ### Physical-time sampling
 
@@ -355,6 +388,15 @@ manual recordings or older files without references, use `analysis` in simulatio
 [RunMetadata](../core/simulation/recording/metadata.h) stores the first and last recording times, successful samples and counts of accepted steps, rejected attempts and force evaluations. Counters exclude work before recording and between recording calls. The time bounds include the endpoints even when neither endpoint is saved.
 
 The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Physical batches record numerical length, GM and time references and their unit system mode.
+
+Four accessors on `run_settings` borrow related fields: `solver()`, `source()`, `cadence()` and `contents()`. Unpack only the group you need:
+
+```cpp
+const auto &[name, method, dt, adaptive] = history.metadata()->settings->solver();
+```
+
+Settings, physical scales, recorded particles and gravity configurations compare exactly with `==`. `run_counts` supports `+=` to combine segments and `-` for the work between two readings of the same counters.
+
 Display labels alone never establish physical scales. Metadata describes a run and does not contain restartable solver state or the initial conditions of omitted bodies.
 
 After recording, use `history.metadata()` or `recorder.metadata()`. A manually populated trajectory can have no metadata. Resetting the recorder leaves existing history intact.
@@ -477,13 +519,19 @@ auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 conditions. If the path is missing, it integrates to the requested endpoint with
 the exact endpoint policy and saves every accepted step with velocities. It returns
 the complete trajectory in memory. For large runs, use the streaming
-`io::record(path, sim, duration, sampling)` overload.
+`io::record(path, sim, duration, sampling)` overload. It also ends at the requested
+time by default. Pass an endpoint policy as the last argument to keep full steps:
+`io::record(path, sim, duration, {}, {}, ode::endpoint_policy::fixed_step_nearest)`.
 
 For an existing file, the wrapper checks the system, particle order and initial
 state, units, gravity, solver settings, recording cadence and time bounds. It
 compares the recorded endpoint with the requested target using the solver's
-roundoff tolerance. It reuses a matching trajectory without integrating again.
-An incomplete or conflicting recording raises an exception and remains untouched.
+roundoff tolerance, scaled by the last recorded step. It reuses a matching
+trajectory without integrating again. An incomplete or conflicting recording
+raises an exception and remains untouched.
+
+For a new recording, the wrapper checks that the file can be created before it
+integrates. If writing fails, it removes the partial file and rethrows the error.
 
 Use `file.write(data)`, `file.read()`, `file.load()`, `file.initial()` and
 `file.frame(index)` for the corresponding path-based operations below.
@@ -582,6 +630,8 @@ $$
 
 Both maxima cover all bodies and axes. Global accepts $E \le 1$ and proposes a step factor of $0.9 E^{-1/7}$ limited to $[0.25,4]$. A zero seventh coefficient allows fourfold growth. Use positive absolute tolerance if acceleration can vanish.
 
+Use Global with `double`. In `float`, rounding noise can dominate $b_6$, and a smaller step does not reduce that noise. Step counts then depend on the last digits of the input, and the step can shrink until the run throws `std::range_error` with "Timestep must advance time to a finite value".
+
 Both modes default to zero absolute tolerance and relative tolerance `1e-9` for double or `1e-3` for float. Both obey the configured timestep bounds and retry limit. Prefer double for orbital accuracy studies.
 
 #### Prediction error correction
@@ -657,6 +707,16 @@ flowchart TD
 [Vec3SoA](../math/storage/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. [Vec2SoA](../math/storage/vec2_soa.h) currently holds exactly three 2D vectors.
 
 The solver classes live in [ode/](../core/ode/ode.h).
+
+- [vec.h](../math/vector/vec.h) provides `add_scaled(start, direction, scale)` and
+  `weighted_sum(a, p, b, q)`. Each component stays one fused expression.
+- [numerical.h](../math/numeric/numerical.h) provides `roundoff(count)` and
+  `relative_roundoff(a, b, count)` for tolerances in multiples of machine epsilon.
+- [distribution.h](../math/statistics/distribution.h) provides `quantile` and `quantiles`,
+  which interpolate between sorted values. `quartile<double>::ranks` names the three quartiles.
+- [conservation.h](../core/analysis/system/conservation.h) provides
+  `analysis::relative_change(value, initial)`, the signed $(E-E_0)/|E_0|$. It is empty when
+  the initial value is zero.
 
 ### Synchronized WHFast
 

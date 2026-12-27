@@ -60,7 +60,9 @@ describes the input and does not convert it.
 
 `kinetic.name()` and `kinetic.unit()` return strings by reference.
 `kinetic.values()` borrows a read-only span. Keep a series owner alive for its
-lifetime. Follow the [C++ programming principles](architecture.md#c-programming-principles)
+lifetime. Pass a finished `std::vector<double>` with `std::move` to hand over its buffer
+without copying the samples: `plots::series("Energy", std::move(values), "J")`.
+Follow the [C++ programming principles](architecture.md#c-programming-principles)
 when adding new storage or transformations.
 
 ## Reusable styles
@@ -286,7 +288,7 @@ auto dashboard = plots::matrix({
 ```
 
 For a fixed grid, specify the rows and columns. The following leaves one
-empty cell at the bottom right. Use `.at(row, column)` for zero-based lookup.
+empty cell at the bottom right. Use `.at(row, column)` or `[row, column]` for zero-based lookup.
 
 ```cpp
 auto dashboard = plots::matrix(2, 2);
@@ -357,6 +359,8 @@ contexts can retain a `plots::playback` and call `draw()` inside an ImGui window
   hover shows the current endpoint. The connected overlay inspects all visible samples.
 - `matrix(rows, columns, figures)` places figures from left to right, then
   top to bottom. Figures share immutable coordinate buffers.
+- `layout[row, column]` borrows a figure from a named matrix, like
+  `layout.at(row, column)`. Both throw `std::out_of_range` for an empty cell.
 
 ### P4.9.7 — 3D view controls
 
@@ -741,7 +745,9 @@ Pass any number of trajectory variables, a stable range of trajectories, or use
 `plots::comparison compare;` and `compare.add("Leapfrog", lf).add("DOPRI54", dp);`.
 Keep the borrowed recordings alive and unchanged while constructing figures.
 Overlay plots retain independent sample grids in compatible units. Synchronized
-trajectory playback needs matching epochs. `compare.reference(lf).position_error()`
+trajectory playback needs matching epochs. Timestamps match for display when they differ
+only by single-precision roundoff, and by at most a tenth of the local sample spacing.
+`compare.reference(lf).position_error()`
 and `compare.velocity_error()` plot the maximum error over matching particle IDs at
 each common epoch. Mismatched grids are rejected. No interpolation is performed.
 
@@ -826,7 +832,8 @@ use every initial step and tolerance pair. A scalar in `tolerances` changes only
 relative tolerance. The pair order is relative then absolute. Omitting the whole
 array preserves solver defaults. For a physical system use typed steps and durations.
 
-For individual settings the same registration path supports a builder.
+For individual settings the same registration path supports a builder. Leave out the
+tolerances to use the solver's defaults, as in `selection.against<adaptive::dopri54>(steps{.1, .05})`.
 
 ```cpp
 bench selection(source);
