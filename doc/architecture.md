@@ -45,6 +45,12 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Write a `std::size_t` literal as `0uz` where the type matters, such as in
   `std::views::iota(0uz, n)` or `std::max(i, 1uz)`. A declaration that already
   names the type, such as a loop counter, needs no suffix.
+- When a loop needs both an element and its position, use `enumerate` from
+  [core/range_views.h](../core/range_views.h). Step through every nth index with
+  `strided_indices` from
+  [plot/detail/range_views.h](../plot/detail/range_views.h). The standard views
+  are missing from some supported compilers. Keep plain index loops in force and
+  integrator kernels.
 - Convert a project enum to its number with `std::to_underlying`. Third-party
   flags keep the type their library expects, such as `int` for ImPlot.
 - Write one chained setter with an explicit object parameter instead of a pair

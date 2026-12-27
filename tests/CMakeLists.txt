@@ -13,6 +13,7 @@ add_executable(ode_tests
     core/ode/test_rk_4.cpp
     core/ode/test_rkf_45.cpp
     core/test_cleanup.cpp
+    core/test_range_views.cpp
     core/ode/test_dopri_54.cpp
     core/ode/test_high_order.cpp
     core/ode/test_gr_15.cpp

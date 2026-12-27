@@ -9,6 +9,7 @@
 #include "config/legend.h"
 #include "data/group.h"
 #include "detail/cleanup.h"
+#include "detail/range_views.h"
 #include "primitives/annotation.h"
 #include "primitives/line.h"
 #include "primitives/reference.h"
@@ -319,14 +320,13 @@ class figure : public detail::displayable<figure>
     void apply_cycle(const theme &preset)
     {
         const auto &cycle = preset.series_colors();
-        std::size_t i = 0;
-        for (auto &[kind, ink, mapped] : styles_)
+        for (const auto &[i, settings] : detail::enumerate(styles_))
         {
+            auto &[kind, ink, mapped] = settings;
             if (!ink.color())
             {
                 ink.color(cycle[i % cycle.size()]);
             }
-            ++i;
         }
     }
     /// Initialize a figure for the selected number of coordinates.

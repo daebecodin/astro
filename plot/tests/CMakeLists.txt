@@ -11,6 +11,7 @@ add_executable(plots_tests
     test_style.cpp
     test_primitives.cpp
     test_stroke.cpp
+    test_range_views.cpp
 )
 target_link_libraries(plots_tests PRIVATE plots GTest::gtest_main)
 if(PLOTS_GUI)

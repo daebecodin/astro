@@ -2,6 +2,7 @@
  * Draw reference geometry, scalar scales and the nearest visible sample overlay.
  */
 #include "colors.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 #include "stroke.h"
 #include <cstdio>
@@ -130,7 +131,7 @@ void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, st
     {
         ImPlot::PushPlotClipRect();
     }
-    for (std::size_t i = 0; i < fig.guides().size(); ++i)
+    for (const auto &[i, guide] : enumerate(fig.guides()))
     {
         if (hidden[fig.lines().size() + i])
         {
@@ -138,11 +139,11 @@ void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, st
         }
         if (fig.spatial())
         {
-            plane(fig.guides()[i], bounds);
+            plane(guide, bounds);
         }
         else
         {
-            reference_line(fig.guides()[i], rect);
+            reference_line(guide, rect);
         }
     }
     if (!fig.spatial())
@@ -190,7 +191,7 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
         }
         const auto first = markers_only ? ink.marker_offset().value_or(0) : 0;
         const auto stride = markers_only ? ink.marker_every().value_or(1) : 1;
-        for (std::size_t j = first; j < (count ? count : x.size()); j += stride)
+        for (const auto j : strided_indices(first, count ? count : x.size(), stride))
         {
             if (!opacity.empty() && opacity[j] == 0)
             {

@@ -2,6 +2,7 @@
  * Map marker presets to native symbols and render custom 2D glyphs in screen pixels.
  */
 #include "colors.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 
 #include <numbers>
@@ -109,12 +110,6 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
 
 namespace
 {
-/** Number of samples from start up to, but not including, end when taking every stride-th one. */
-constexpr int stride_count(int start, int end, int stride) noexcept
-{
-    return 1 + (end - 1 - start) / stride;
-}
-
 /// Resolve the marker style at a given sample index.
 style point_ink(const item_appearance &appearance, std::size_t i)
 {
@@ -155,7 +150,7 @@ void symbols_2d(const drawing &item, marker shape, std::size_t start, std::size_
     {
         list.PushClipRect(rect.origin, rect.end(), true);
     }
-    for (std::size_t i = start; i < static_cast<std::size_t>(count); i += stride)
+    for (const auto i : strided_indices(start, count, stride))
     {
         const auto center = ImPlot::PlotToPixels(x[i], y[i]);
         if (!rect.contains(center))
@@ -204,14 +199,15 @@ void draw_markers(const drawing &item, batch &scratch)
     auto *xs = x.data() + start;
     auto *ys = y.data() + start;
     auto *zs = fig.spatial() ? z.data() + start : nullptr;
-    const int n = stride_count(start, count, stride);
+    const auto selected = strided_indices(start, count, stride);
+    const int n = static_cast<int>(std::ranges::size(selected));
     const bool custom = appearance.points() || (colors && appearance.marker_opacity());
     scratch.clear();
     auto &[sx, sy, sz, ink, fills, edges, sizes] = scratch;
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, true));
     if (stride != 1 || custom)
     {
-        for (std::size_t i = start; i < static_cast<std::size_t>(count); i += stride)
+        for (const auto i : selected)
         {
             if (stride != 1)
             {

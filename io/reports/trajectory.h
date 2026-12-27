@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "core/range_views.h"
 #include "particles.h"
 #include "simulation.h"
 
@@ -47,9 +48,8 @@ inline void print_frame(const auto &history, std::size_t index, const format &fm
     columns(out, velocities.has_value());
     const auto ids = history.ids();
     const auto &metadata = history.metadata();
-    for (std::size_t i = 0; i < ids.size(); ++i)
+    for (const auto &[i, id] : astro::detail::enumerate(ids))
     {
-        const auto id = ids[i];
         /* Select one body from the velocity columns, or stay empty for position-only recordings. */
         const auto velocity = velocities.transform([&](const auto &columns) { return columns.at(i); });
         if (metadata)

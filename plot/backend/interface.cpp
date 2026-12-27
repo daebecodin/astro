@@ -2,6 +2,7 @@
  * Edit session-local plotting options without changing the source figures.
  */
 #include "colors.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 
 #include <utility>
@@ -241,7 +242,7 @@ class controls
         }
         if (ImGui::CollapsingHeader("Datasets"))
         {
-            for (std::size_t i = 0; i < datasets.size(); ++i)
+            for (const auto &[i, dataset] : enumerate(datasets))
             {
                 ImGui::PushID(static_cast<int>(i));
                 bool shown = !hidden[i];
@@ -252,7 +253,7 @@ class controls
                 ImGui::SameLine();
                 if (ImGui::TreeNode("series", "%s", entry_name(fig, i).data()))
                 {
-                    if (dataset_controls(datasets[i]))
+                    if (dataset_controls(dataset))
                     {
                         buffers.clear();
                     }

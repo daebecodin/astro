@@ -2,6 +2,7 @@
  * Draw interactive legend entries and map shared labels to pane-local visibility flags.
  */
 #include "colors.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 #include "stroke.h"
 
@@ -129,9 +130,9 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
     const int flags = ImGuiWindowFlags_NoSavedSettings | (across ? ImGuiWindowFlags_HorizontalScrollbar : 0);
     if (ImGui::BeginChild("##legend", {w, h}, ImGuiChildFlags_Borders, flags))
     {
-        for (std::size_t i = 0; i < rows.size(); ++i)
+        for (const auto &[i, entries] : enumerate(rows))
         {
-            const auto [pane, item] = rows[i].front();
+            const auto [pane, item] = entries.front();
             const auto &fig = layout.figures()[pane];
             const auto &[scale, buffers, hidden, camera, labels, extent] = caches[pane];
             const auto label = entry_name(fig, item);
@@ -147,7 +148,7 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
             if (ImGui::IsItemClicked() && options.is_interactive())
             {
                 const bool hide = !hidden[item];
-                for (const auto &[target, series] : rows[i])
+                for (const auto &[target, series] : entries)
                 {
                     auto &[range, paints, visibility, view, notes, bounds] = caches[target];
                     visibility[series] = hide;

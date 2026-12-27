@@ -2,6 +2,7 @@
  * Project and draw time-filtered labels, leader arrows and rotated text.
  */
 #include "colors.h"
+#include "detail/range_views.h"
 #include "drawing.h"
 
 namespace plots::detail
@@ -134,10 +135,10 @@ void project_notes(const figure &fig, std::size_t count, double elapsed, std::ve
     {
         time = fig.time_at(elapsed / fig.duration());
     }
-    for (std::size_t i = 0; i < notes.size(); ++i)
+    for (const auto &[i, note] : enumerate(notes))
     {
-        const auto &[point, text, style, start, end] = notes[i];
-        if (!notes[i].visible(time) || !inside(fig, point, count) || style.opacity() == 0)
+        const auto &[point, text, style, start, end] = note;
+        if (!note.visible(time) || !inside(fig, point, count) || style.opacity() == 0)
         {
             continue;
         }

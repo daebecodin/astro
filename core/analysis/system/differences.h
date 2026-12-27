@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "core/range_views.h"
 #include "core/settings.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "math/numeric/error.h"
@@ -58,9 +59,8 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
         {
             throw std::invalid_argument("Reference sample times differ");
         }
-        for (std::size_t j = 0; j < slots.size(); ++j)
+        for (const auto &[j, slot] : astro::detail::enumerate(slots))
         {
-            const auto slot = slots[j];
             positions[i] = std::max(positions[i], math::error::absolute_error(pa.at(j), pb.at(slot)));
             if (va && vb)
             {
