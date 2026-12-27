@@ -8,6 +8,7 @@
 #include "config/defaults.h"
 #include "config/legend.h"
 #include "data/group.h"
+#include "detail/cleanup.h"
 #include "primitives/annotation.h"
 #include "primitives/line.h"
 #include "primitives/reference.h"
@@ -390,15 +391,7 @@ class figure : public detail::displayable<figure>
         }
         auto title = resolved_title(next);
         styles_.push_back(std::move(settings));
-        try
-        {
-            lines_.push_back(std::move(data));
-        }
-        catch (...)
-        {
-            styles_.pop_back();
-            throw;
-        }
+        detail::cleanup_on_failure([&] { lines_.push_back(std::move(data)); }, [&] { styles_.pop_back(); });
         last_begin_ = lines_.size() - 1;
         axes_ = std::move(next);
         title_ = std::move(title);

@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/cleanup.h"
 #include "record_validation.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
@@ -57,9 +59,7 @@ template <math::floating_point real> struct diagnostic_history
         }
         detail::check_diagnostic_counts(counts, last_counts(), options);
 
-        /* Roll back partially appended columns if a vector allocation fails. */
-        try
-        {
+        const auto append_columns = [&] {
             if (options.timesteps)
             {
                 timesteps.push_back(dt);
@@ -73,23 +73,13 @@ template <math::floating_point real> struct diagnostic_history
                 rejections.push_back(counts.rejected);
             }
             times.push_back(time);
-        }
-        catch (...)
-        {
-            if (timesteps.size() > size)
-            {
-                timesteps.pop_back();
-            }
-            if (evaluations.size() > size)
-            {
-                evaluations.pop_back();
-            }
-            if (rejections.size() > size)
-            {
-                rejections.pop_back();
-            }
-            throw;
-        }
+        };
+        /* An allocation can fail after some columns grew. Unused columns stay empty. */
+        const auto restore_columns = [&] {
+            const auto shorten = [size](auto &...columns) { (columns.resize(std::min(columns.size(), size)), ...); };
+            shorten(timesteps, evaluations, rejections);
+        };
+        astro::detail::cleanup_on_failure(append_columns, restore_columns);
     }
 };
 } // namespace astro::nbody

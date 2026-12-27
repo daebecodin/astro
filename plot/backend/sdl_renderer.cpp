@@ -1,5 +1,7 @@
 #include "sdl_renderer.h"
 
+#include "detail/cleanup.h"
+
 #include <SDL3/SDL.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
@@ -22,8 +24,7 @@ void check(bool ok, const char *operation)
 sdl_renderer::sdl_renderer()
 {
     check(SDL_InitSubSystem(SDL_INIT_VIDEO), "SDL video initialization");
-    try
-    {
+    const auto open = [&] {
         constexpr auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
         window_ = SDL_CreateWindow("Plots", 1100, 720, flags);
         check(window_ != nullptr, "Plot window creation");
@@ -34,12 +35,9 @@ sdl_renderer::sdl_renderer()
         check(platform_ready_, "ImGui SDL3 platform initialization");
         renderer_ready_ = ImGui_ImplSDLRenderer3_Init(renderer_);
         check(renderer_ready_, "ImGui SDL3 renderer initialization");
-    }
-    catch (...)
-    {
-        close();
-        throw;
-    }
+    };
+    /* A constructor that throws never reaches the destructor. */
+    cleanup_on_failure(open, [&] { close(); });
 }
 
 sdl_renderer::~sdl_renderer()

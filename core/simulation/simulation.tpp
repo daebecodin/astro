@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "core/cleanup.h"
 #include "simulation.h"
 
 #include <stdexcept>
@@ -29,8 +30,7 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
     const auto endpoint = detail::resolve_endpoint<real, Solver>(options.endpoint);
     recorder<real> capture(std::move(options).recording());
     auto history = start_recording(capture);
-    try
-    {
+    const auto record_frames = [&] {
         record_run(capture, history, [&](auto &accepted) {
             if constexpr (reporting)
             {
@@ -54,24 +54,18 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
             };
             solve_observed(duration, sample, endpoint);
         });
-    }
-    catch (...)
-    {
+    };
+    /* The observer still learns that an interrupted run ended. */
+    const auto report_interruption = [&] {
         if constexpr (reporting)
         {
-            try
+            if (history.metadata())
             {
-                if (history.metadata())
-                {
-                    reporter.end(*history.metadata());
-                }
-            }
-            catch (...)
-            { /* Never mask a solver or storage failure. */
+                reporter.end(*history.metadata());
             }
         }
-        throw;
-    }
+    };
+    astro::detail::cleanup_on_failure(record_frames, report_interruption);
     if constexpr (reporting)
     {
         reporter.end(*history.metadata());
@@ -184,23 +178,12 @@ void simulation<real, Solver>::record_run(recorder<real> &recorder, recording_st
     recorder.begin_run(source, solver_, identity);
     recorder.initial(time(), state(), storage);
     auto accepted = [&] { recorder.sample(solver_, storage); };
-    try
-    {
+    const auto record_frames = [&] {
         run(accepted);
         recorder.final(time(), state(), storage);
-    }
-    catch (...)
-    {
-        /* Keep accepted samples, without publishing a failed step as a final frame. */
-        try
-        {
-            recorder.end_run(solver_, storage, true);
-        }
-        catch (...)
-        { /* Preserve the original solver or storage exception. */
-        }
-        throw;
-    }
+    };
+    /* Keep accepted samples, without publishing a failed step as a final frame. */
+    astro::detail::cleanup_on_failure(record_frames, [&] { recorder.end_run(solver_, storage, true); });
     recorder.end_run(solver_, storage);
 }
 } // namespace astro::nbody

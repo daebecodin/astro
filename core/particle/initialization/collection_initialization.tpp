@@ -9,16 +9,10 @@ template <math::floating_point real> auto particle_batch<real>::insert_group(aut
 {
     const auto count = size();
     const auto issued = slots_.size();
-    try
-    {
-        return insert();
-    }
-    catch (...)
-    {
+    return astro::detail::cleanup_on_failure(insert, [&] {
         truncate(count);
         slots_.resize(issued);
-        throw;
-    }
+    });
 }
 
 /** Reserve once for the batch and return IDs in the same order as the inputs. */

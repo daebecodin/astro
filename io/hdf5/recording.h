@@ -139,19 +139,17 @@ template <class R> void check_writable(const std::filesystem::path &path)
  */
 template <class R> void write_new(const std::filesystem::path &path, const astro::nbody::trajectory<R> &history)
 {
-    /* Open outside the try block: a file that appeared during the run belongs to someone else. */
+    /* Open before the guarded save: a file that appeared during the run belongs to someone else. */
     auto file = std::make_optional<hdf5_writer<R>>(path);
-    try
-    {
+    const auto save = [&] {
         file->write(history);
         file->close();
-    }
-    catch (...)
-    {
+    };
+    const auto remove_partial_file = [&] {
         file.reset();
         std::error_code ignored;
         std::filesystem::remove(path, ignored);
-        throw;
-    }
+    };
+    astro::detail::cleanup_on_failure(save, remove_partial_file);
 }
 } // namespace io::detail

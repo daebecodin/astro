@@ -1,6 +1,7 @@
 /** @file */
 #pragma once
 
+#include "core/cleanup.h"
 #include "core/ode/base/ode_state.h"
 #include "core/physics/orbit/physical_elements.h"
 #include "particle_id.h"

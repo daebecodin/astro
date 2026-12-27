@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/cleanup.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
 #include <algorithm>
@@ -96,15 +97,7 @@ template <astro::math::floating_point real = double> class hdf5_writer
     /** A partial write cannot be retried. Release all handles if it throws. */
     void commit(std::invocable auto &&operation)
     {
-        try
-        {
-            operation();
-        }
-        catch (...)
-        {
-            output_.reset();
-            throw;
-        }
+        astro::detail::cleanup_on_failure(operation, [&] { output_.reset(); });
     }
 
     void take(hdf5_writer &other) noexcept

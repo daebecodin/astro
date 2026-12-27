@@ -72,17 +72,12 @@ template <math::floating_point real> void particle_batch<real>::reserve(std::siz
 template <math::floating_point real>
 void particle_batch<real>::insert_at(particle_id id, const particle<real> &body, std::size_t slot)
 {
-    try
-    {
+    const auto append_body = [&] {
         append(id, body);
         slots_.push_back(slot);
-    }
-    catch (...)
-    {
-        /* Undo partial appends. The ID mapping is appended last. */
-        truncate(slot);
-        throw;
-    }
+    };
+    /* Undo partial appends. The ID mapping is appended last. */
+    astro::detail::cleanup_on_failure(append_body, [&] { truncate(slot); });
 }
 
 /** Retire the erased ID and repair the reverse lookup for the shifted suffix. */
