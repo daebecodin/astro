@@ -3,6 +3,8 @@
 #include <array>
 #include <gtest/gtest.h>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace
@@ -146,6 +148,61 @@ TYPED_TEST(TrajectoryTest, CopiedPartialChunkGrowsIndependently)
     EXPECT_EQ(original.frame_count(), 1u);
     EXPECT_EQ(copy.frame(0).velocities->at(1).x, 7);
     EXPECT_EQ(copy.frame(1).velocities->at(1).x, 42);
+}
+
+TYPED_TEST(TrajectoryTest, SubscriptMatchesNamedAccessors)
+{
+    using real = TypeParam;
+    nbody::trajectory<real> history(this->ids, true);
+    /* Two particles with velocities fill a chunk after 4096 frames, so this crosses a boundary. */
+    constexpr std::size_t frames = 4100;
+    for (std::size_t i = 0; i < frames; ++i)
+    {
+        this->state.pos.set(1, {static_cast<real>(i), 5, 6});
+        this->state.vel.set(1, {7, static_cast<real>(i), 9});
+        history.append(static_cast<real>(i), this->state);
+    }
+    for (const std::size_t i : {0uz, 4095uz, 4096uz, frames - 1})
+    {
+        for (const auto id : history.ids())
+        {
+            const auto [position, velocity] = history[i, id];
+            EXPECT_EQ(position, history.position(i, id)) << i;
+            ASSERT_TRUE(velocity.has_value());
+            EXPECT_EQ(*velocity, history.velocity(i, id)) << i;
+        }
+    }
+    const auto sample = history[4096, Id{3}];
+    EXPECT_EQ(sample.position, (vec3<real>{4096, 5, 6}));
+    EXPECT_EQ(sample.velocity, (vec3<real>{7, 4096, 9}));
+}
+
+TYPED_TEST(TrajectoryTest, SubscriptHandlesMissingVelocitiesAndBadIndices)
+{
+    nbody::trajectory<TypeParam> history(this->ids);
+    EXPECT_THROW((void)(history[0, Id{3}]), std::out_of_range);
+    history.append(0, this->state);
+    const auto [position, velocity] = history[0, Id{3}];
+    EXPECT_EQ(position, (vec3<TypeParam>{4, 5, 6}));
+    EXPECT_FALSE(velocity.has_value());
+    EXPECT_THROW((void)history.velocity(0, Id{3}), std::logic_error);
+    EXPECT_THROW((void)(history[1, Id{3}]), std::out_of_range);
+
+    /* An unknown particle fails exactly as it does in position(). */
+    const auto message = [](auto read) -> std::string {
+        try
+        {
+            read();
+        }
+        catch (const std::exception &error)
+        {
+            return error.what();
+        }
+        return "no exception";
+    };
+    const auto expected = message([&] { (void)history.position(0, Id{4}); });
+    EXPECT_NE(expected, "no exception");
+    EXPECT_EQ(message([&] { (void)(history[0, Id{4}]); }), expected);
 }
 
 TYPED_TEST(TrajectoryTest, RejectsInvalidSelectionsAndSamples)

@@ -94,6 +94,13 @@ template <math::floating_point real = double> class trajectory
         std::optional<coordinates_type> velocities;
     };
 
+    /** One particle at one recorded time. The velocity is empty when it was not recorded. */
+    struct sample_type
+    {
+        vec3<real> position;
+        std::optional<vec3<real>> velocity;
+    };
+
     explicit trajectory(std::span<const particle::particle_id> ids, bool record_velocities = false);
 
     [[nodiscard]] std::size_t frame_count() const noexcept
@@ -168,6 +175,20 @@ template <math::floating_point real = double> class trajectory
     [[nodiscard]] frame_type frame(std::size_t index) const;
     [[nodiscard]] vec3<real> position(std::size_t index, particle::particle_id id) const;
     [[nodiscard]] vec3<real> velocity(std::size_t index, particle::particle_id id) const;
+
+    /**
+     * Read one particle from one frame, in simulation units.
+     *
+     *   const auto [position, velocity] = history[frame, id];
+     *
+     * The ID is looked up once for both values. A missing velocity is returned empty, whereas
+     * velocity() throws. The values are copies, so they stay valid after the trajectory is gone.
+     *
+     * @param index Recorded frame, from zero to frame_count() - 1.
+     * @param id    Stable particle ID, not its column in ids().
+     * @throws The same exceptions as position() for an unknown particle or frame.
+     */
+    [[nodiscard]] sample_type operator[](std::size_t index, particle::particle_id id) const;
 
     /** Lazy position samples up to the current frame count. Keep the trajectory alive. */
     [[nodiscard]] auto path(particle::particle_id id) const &;

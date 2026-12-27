@@ -17,7 +17,7 @@ namespace detail
 inline std::vector<std::size_t> build_slot_index(std::span<const particle::particle_id> ids)
 {
     std::vector<std::size_t> slots(ids.size());
-    std::iota(slots.begin(), slots.end(), std::size_t{0});
+    std::iota(slots.begin(), slots.end(), 0uz);
     const auto id = [ids](std::size_t slot) { return ids[slot]; };
     std::ranges::sort(slots, {}, id);
     const bool duplicate = std::ranges::adjacent_find(slots, {}, id) != slots.end();
@@ -153,11 +153,24 @@ vec3<real> trajectory<real>::velocity(std::size_t index, particle::particle_id i
     return coordinate(index, slot, true);
 }
 
+/** Resolve the ID once for both fields. */
+template <math::floating_point real>
+auto trajectory<real>::operator[](std::size_t index, particle::particle_id id) const -> sample_type
+{
+    const auto slot = slot_for(id);
+    sample_type sample{coordinate(index, slot, false), {}};
+    if (record_velocities_)
+    {
+        sample.velocity = coordinate(index, slot, true);
+    }
+    return sample;
+}
+
 /** Resolve the ID once and visit the same slot across all chunks. */
 template <math::floating_point real> auto trajectory<real>::path(particle::particle_id id) const &
 {
     const auto slot = slot_for(id);
-    return std::views::iota(std::size_t{0}, frame_count_) |
+    return std::views::iota(0uz, frame_count_) |
            std::views::transform([this, slot](std::size_t index) { return coordinate(index, slot, false); });
 }
 } // namespace astro::nbody
