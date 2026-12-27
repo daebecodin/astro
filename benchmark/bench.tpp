@@ -122,7 +122,9 @@ bench<R> &bench<R>::against(const steps<S> &sizes, const tolerances<T> &errors)
 }
 
 /** Dispatch once per trial. No erased callback runs inside the force loop. */
-template <math::floating_point R> template <class Solver> void bench<R>::add(R step, std::optional<tolerance> error)
+template <math::floating_point R>
+template <class Solver>
+void bench<R>::add(R step, std::optional<tolerance> error)
 {
     using numerical = nbody::solver_for<Solver>;
     numerical prototype(step);
@@ -139,38 +141,40 @@ template <math::floating_point R> template <class Solver> void bench<R>::add(R s
         }
     }
     result entry{prototype.get_method(), step, error};
-    jobs_.emplace_back(std::move(entry),
-                       [initial = system_, options = options_, prototype](result &row, R duration, bool trace) {
-                           nbody::simulation sim(initial, prototype);
-                           if (trace)
-                           {
-                               return profile(row, sim, initial, duration, options);
-                           }
-                           using clock = std::chrono::steady_clock;
-                           const auto start = clock::now();
-                           if constexpr (std::derived_from<numerical, ode::ode_fixed<numerical, R>>)
-                           {
-                               sim.solve(duration, ode::endpoint_policy::exact);
-                           }
-                           else
-                           {
-                               sim.solve(duration);
-                           }
-                           const std::chrono::duration<double> elapsed = clock::now() - start;
-                           if (!ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration))
-                           {
-                               throw std::runtime_error("Incomplete timed solve");
-                           }
-                           ode::check_sol_integrity(sim.state());
-                           row.add_trial(elapsed.count());
-                       });
+    jobs_.emplace_back(
+        std::move(entry), [initial = system_, options = options_, prototype](result &row, R duration, bool trace) {
+            nbody::simulation sim(initial, prototype);
+            if (trace)
+            {
+                return profile(row, sim, initial, duration, options);
+            }
+            using clock = std::chrono::steady_clock;
+            const auto start = clock::now();
+            if constexpr (std::derived_from<numerical, ode::ode_fixed<numerical, R>>)
+            {
+                sim.solve(duration, ode::endpoint_policy::exact);
+            }
+            else
+            {
+                sim.solve(duration);
+            }
+            const std::chrono::duration<double> elapsed = clock::now() - start;
+            if (!ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration))
+            {
+                throw std::runtime_error("Incomplete timed solve");
+            }
+            ode::check_sol_integrity(sim.state());
+            row.add_trial(elapsed.count());
+        }
+    );
 }
 
 /** Inclusive timestamps precede copying. Interpolated samples have no wall clock. */
 template <math::floating_point R>
 template <class Solver>
-void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const source &initial, R duration,
-                       const bench_options &options)
+void bench<R>::profile(
+    result &row, nbody::simulation<R, Solver> &sim, const source &initial, R duration, const bench_options &options
+)
 {
     using clock = std::chrono::steady_clock;
     auto [path, grid, wall] = row.recordings();
@@ -198,7 +202,8 @@ void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const sou
             {
                 sampler->sample(solver, *grid);
             }
-        });
+        }
+    );
     if (wall.size() < path->frame_count())
     {
         wall.push_back(last);
@@ -217,7 +222,8 @@ void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const sou
 }
 
 /// Interleave warmups and trials before recording one separate profile per setting.
-template <math::floating_point R> auto bench<R>::run(time_input span) const -> std::vector<result>
+template <math::floating_point R>
+auto bench<R>::run(time_input span) const -> std::vector<result>
 {
     const R duration = system_->time_value(span);
     ode::detail::target_time(R{}, duration);

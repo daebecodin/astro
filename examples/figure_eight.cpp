@@ -10,6 +10,7 @@
 int main()
 {
     using namespace astro;
+
     particle_batch bodies(units::normalized(solar_masses(1), years(100'000)));
     bodies.add({"A", 1, 0, {.97000436, -.24308753, 0}, {.466203685, .43236573, 0}});
     bodies.add({"B", 1, 0, {-.97000436, .24308753, 0}, {.466203685, .43236573, 0}});
