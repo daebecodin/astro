@@ -28,7 +28,7 @@ TYPED_TEST(ConservationTest, MovingBinaryMatchesReorderedHistory)
     const auto initial = analysis::measure(sim);
     EXPECT_EQ(initial.energy(), 3.75);
     EXPECT_EQ(initial.angular_momentum.z, 1);
-    nbody::recorder<real> recorder({.particles = {{1}, {0}}, .velocities = true});
+    nbody::recorder<real> recorder({.particles = {{1}, {0}}, .save_velocities = true});
     const auto history = sim.record_steps(64, recorder);
     const auto current = analysis::measure(sim);
     const auto last = analysis::measure(history, 64);
@@ -38,36 +38,42 @@ TYPED_TEST(ConservationTest, MovingBinaryMatchesReorderedHistory)
     const auto series = analysis::conservation(history);
     ASSERT_EQ(series.size(), 65u);
     EXPECT_EQ(series.front().energy_error, 0);
-    EXPECT_EQ(series.back().time, sim.time());
-    EXPECT_EQ(series.back().energy_error, drift.energy_error);
-    ASSERT_TRUE(drift.relative_energy_error);
-    EXPECT_LT(*drift.relative_energy_error, 1e-5);
-    EXPECT_LT(drift.angular_momentum_drift, 1e-5);
-    EXPECT_LT(drift.momentum_drift, 1e-5);
-    EXPECT_LT(drift.center_of_mass_drift, 1e-5);
+    const auto &[last_time, last_error, relative, linear, angular, displacement] = series.back();
+    EXPECT_EQ(last_time, sim.time());
+    const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
+                 center_of_mass_drift] = drift;
+    EXPECT_EQ(last_error, energy_error);
+    ASSERT_TRUE(relative_energy_error);
+    EXPECT_LT(*relative_energy_error, 1e-5);
+    EXPECT_LT(angular_momentum_drift, 1e-5);
+    EXPECT_LT(momentum_drift, 1e-5);
+    EXPECT_LT(center_of_mass_drift, 1e-5);
 }
 
 TYPED_TEST(ConservationTest, ZeroBaselineStillReportsAbsoluteErrors)
 {
     analysis::measurements<TypeParam> initial{};
     auto current = initial;
-    current.kinetic = 3;
-    current.momentum = {3, 4, 0};
-    current.angular_momentum = {0, 0, -2};
-    current.center = {0, 1, 0};
+    auto &[epoch, kinetic, potential, momentum, angular_momentum, center, center_velocity] = current;
+    kinetic = 3;
+    momentum = {3, 4, 0};
+    angular_momentum = {0, 0, -2};
+    center = {0, 1, 0};
     const auto drift = analysis::conservation(initial, current);
-    EXPECT_FALSE(drift.relative_energy_error);
-    EXPECT_EQ(drift.energy_error, 3);
-    EXPECT_EQ(drift.momentum_drift, 5);
-    EXPECT_EQ(drift.angular_momentum_drift, 2);
-    EXPECT_EQ(drift.center_of_mass_drift, 1);
+    const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
+                 center_of_mass_drift] = drift;
+    EXPECT_FALSE(relative_energy_error);
+    EXPECT_EQ(energy_error, 3);
+    EXPECT_EQ(momentum_drift, 5);
+    EXPECT_EQ(angular_momentum_drift, 2);
+    EXPECT_EQ(center_of_mass_drift, 1);
 }
 
 TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
 {
     auto sim = this->simulation();
     nbody::recorder<TypeParam> positions;
-    nbody::recorder<TypeParam> subset({.particles = {{0}}, .velocities = true});
+    nbody::recorder<TypeParam> subset({.particles = {{0}}, .save_velocities = true});
     auto history = sim.record_steps(1, positions);
     EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);
     history = sim.record_steps(1, subset);

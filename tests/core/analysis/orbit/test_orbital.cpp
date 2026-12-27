@@ -25,7 +25,7 @@ TEST(PhysicalAnalysis, EquivalentSystemsAndRecordedTimes)
         particle_batch bodies(scales);
         const auto a = bodies.set_primary({.name = "Primary", .mu = mu});
         const auto b = bodies.add({.name = "Tracer"}, kilometers(1, 0, 0), meters_per_second(0, 2, 0));
-        auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), seconds(0.1));
+        auto sim = make_sim<fixed::leapfrog>(make_system(bodies), seconds(0.1));
         EXPECT_NEAR(kilometers(physical::distance(sim, a, b)).value(), 1, 1e-14);
         EXPECT_NEAR(physical::relative_velocity(sim, a, b).y.value(), 2, 1e-14);
         EXPECT_NEAR(physical::specific_orbital_energy(sim, a, b).value(), -2, 1e-13);
@@ -36,17 +36,20 @@ TEST(PhysicalAnalysis, EquivalentSystemsAndRecordedTimes)
         EXPECT_NEAR(physical::eccentricity(sim, a, b).value(), 0, 1e-14);
         EXPECT_EQ(physical::inclination(sim, a, b).value(), 0);
         EXPECT_EQ(physical::measure(sim).energy(), physical::total_energy(sim));
-        auto history = sim.record_steps(2, {.velocities = true});
+        auto history = sim.record_steps(2, {.save_velocities = true});
         const auto series = physical::relative_position(history, a, b);
-        ASSERT_EQ(series.values.size(), 3u);
-        EXPECT_NEAR(series.times.back().value(), 0.2, 1e-14);
-        EXPECT_EQ(series.values.back(), physical::relative_position(history, 2, a, b));
-        EXPECT_EQ(series.values.back(), physical::relative_position(sim, a, b));
+        const auto &[epochs, values] = series;
+        ASSERT_EQ(values.size(), 3u);
+        EXPECT_NEAR(epochs.back().value(), 0.2, 1e-14);
+        EXPECT_EQ(values.back(), physical::relative_position(history, 2, a, b));
+        EXPECT_EQ(values.back(), physical::relative_position(sim, a, b));
         EXPECT_EQ(physical::measure(history).values.back().center, physical::center_of_mass(sim));
         const auto drift = physical::conservation(history);
-        EXPECT_EQ(drift.back().time, series.times.back());
-        EXPECT_EQ(drift.front().energy_error, joules(0));
-        EXPECT_FALSE(drift.front().relative_energy_error);
+        EXPECT_EQ(drift.back().time, epochs.back());
+        const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
+                     center_of_mass_drift] = drift.front();
+        EXPECT_EQ(energy_error, joules(0));
+        EXPECT_FALSE(relative_energy_error);
     }
 }
 
@@ -64,7 +67,7 @@ TEST(PhysicalAnalysis, StellarMomentumExceedsFloatRange)
 TEST(PhysicalAnalysis, RequiresPhysicalReferences)
 {
     particle_batch bodies(units::normalized(), {"A", 1});
-    auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), 0.1);
+    auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.1);
     const auto history = sim.record_steps(1);
     EXPECT_THROW((void)analysis::physical::total_energy(sim), std::invalid_argument);
     EXPECT_THROW((void)analysis::physical::total_energy(history), std::invalid_argument);
@@ -79,7 +82,7 @@ TYPED_TEST(OrbitalTest, ReorderedSubsetMatchesLiveAndFrameMeasurements)
     const auto a = bodies.add({"A", 3, 0, {1, 2, 3}, {1, 1, 1}});
     const auto b = bodies.add({"B", 1, 0, {3, 2, 3}, {1, 3, 1}});
     nbody::simulation sim(nbody::make_system(bodies), ode::ode_rk4<T>(0.125));
-    nbody::recorder<T> recorder({.particles = {b, a}, .velocities = true}, {0.0625, 0.25, 0.375});
+    nbody::recorder<T> recorder({.particles = {b, a}, .save_velocities = true}, {0.0625, 0.25, 0.375});
     const auto history = sim.record_steps(4, recorder);
     ASSERT_EQ(history.particle_count(), 2u);
     EXPECT_THROW((void)analysis::total_energy(history), std::invalid_argument);
@@ -96,14 +99,15 @@ TYPED_TEST(OrbitalTest, ReorderedSubsetMatchesLiveAndFrameMeasurements)
     const auto elements = analysis::orbital_elements(history, a, b);
     const auto compare = [&](auto quantity, auto field) {
         const auto series = quantity(history, a, b);
-        ASSERT_EQ(series.values.size(), history.frame_count());
+        const auto &[epochs, values] = series;
+        ASSERT_EQ(values.size(), history.frame_count());
         for (std::size_t i = 0; i < history.frame_count(); ++i)
         {
-            EXPECT_EQ(series.times[i], history.frame(i).time);
-            EXPECT_EQ(series.values[i], quantity(history, i, a, b));
-            EXPECT_EQ(series.values[i], elements.values[i].*field);
+            EXPECT_EQ(epochs[i], history.frame(i).time);
+            EXPECT_EQ(values[i], quantity(history, i, a, b));
+            EXPECT_EQ(values[i], elements.values[i].*field);
         }
-        EXPECT_EQ(series.values.back(), quantity(sim, a, b));
+        EXPECT_EQ(values.back(), quantity(sim, a, b));
     };
     using Elements = math::orbit::orbital_elements<T>;
     compare(analysis::eccentricity, &Elements::eccentricity);
@@ -120,7 +124,7 @@ TEST(Orbital, PositionOnlyAndMissingMetadata)
     auto bodies = presets::binary();
     const auto a = bodies.ids()[0];
     const auto b = bodies.ids()[1];
-    auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), 0.01);
+    auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.01);
     const auto history = sim.record(0.02, {.particles = {b, a}});
     EXPECT_EQ(analysis::distance(history, a, b).values.front(), 1);
     EXPECT_EQ(analysis::relative_position(history, a, b).values.front().x, 1);
@@ -143,10 +147,10 @@ TEST(Orbital, RecordOnlyEarthAndMoonFromSolarSystem)
     particle_batch bodies(units::astronomical, presets::bodies::sun);
     const auto ids = bodies.add(presets::earth_system(), presets::orbits::earth);
     const auto earth = ids[0], moon = ids[1];
-    auto sim = make_simulation<adaptive::gr15>(make_system(bodies), hours(1));
+    auto sim = make_sim<adaptive::gr15>(make_system(bodies), hours(1));
     const auto initial = analysis::orbital_elements(sim, earth, moon);
     const auto history =
-        sim.record(days(1), {.save_interval = hours(6), .particles = {earth, moon}, .velocities = true});
+        sim.record(days(1), {.save_interval = hours(6), .particles = {earth, moon}, .save_velocities = true});
     ASSERT_EQ(history.particle_count(), 2u);
     const auto series = analysis::eccentricity(history, earth, moon);
     ASSERT_EQ(series.values.size(), 5u);
@@ -167,7 +171,7 @@ TEST(Orbital, InclinedOrbitAndUnboundPeriods)
                                               .true_anomaly = 5.0});
     const auto c = bodies.add({"Parabolic", 0, 0, {1, 0, 0}, {0, 2, 0}});
     const auto d = bodies.add({"Hyperbolic", 0, 0, {1, 0, 0}, {0, 3, 0}});
-    auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), 0.01);
+    auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.01);
     EXPECT_NEAR(analysis::inclination(sim, a, b), 0.4, 1e-14);
     EXPECT_NEAR(analysis::longitude_of_ascending_node(sim, a, b), 0.5, 1e-14);
     EXPECT_NEAR(analysis::argument_of_periapsis(sim, a, b), 0.6, 1e-14);

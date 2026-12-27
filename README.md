@@ -28,12 +28,9 @@ auto stars = presets::binary(
     units::astronomical
 );
 
-auto sim = make_simulation<fixed::leapfrog>(stars, days(1));
+auto sim = make_sim(stars, fixed::leapfrog(days(1)));
 
-const auto history = sim.record(years(2), {
-    .save_interval = days(10),
-    .velocities = true
-});
+const auto history = sim.run(years(2), {.save_interval = days(10)});
 
 const auto data = physical(history);
 const auto results = analyze(history);

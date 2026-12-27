@@ -10,10 +10,11 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
-namespace astro::io
+namespace io
 {
 struct hdf5_options
 {
@@ -25,11 +26,11 @@ struct hdf5_options
 };
 
 /** One recording per file. Keep HighFive operations on one I/O thread. */
-template <math::floating_point real = double> class hdf5_writer
+template <astro::math::floating_point real = double> class hdf5_writer
 {
-    using chunk_type = nbody::detail::chunk_type<real>;
-    using id_type = particle::particle_id;
-    using run_type = nbody::run_metadata<real>;
+    using chunk_type = astro::nbody::detail::chunk_type<real>;
+    using id_type = astro::particle::particle_id;
+    using run_type = astro::nbody::run_metadata<real>;
     using File = HighFive::File;
 
     /** Closing releases all handles and buffers but preserves the recording summary. */
@@ -40,15 +41,37 @@ template <math::floating_point real = double> class hdf5_writer
         detail::datasets_type datasets;
         chunk_type chunk;
         std::optional<detail::diagnostic_datasets> diagnostics;
-        nbody::diagnostic_history<real> pending;
+        astro::nbody::diagnostic_history<real> pending;
         std::size_t diagnostics_written{};
         std::optional<real> last_diagnostic;
-        nbody::run_counts last_counts{};
+        astro::nbody::run_counts last_counts{};
         std::optional<run_type> run;
         std::size_t capacity{};
         real last{};
         std::optional<HighFive::Group> statistics;
         bool dirty{};
+
+        /// Borrow only the fields used for each stage of a buffered write.
+        auto write_settings() noexcept
+        {
+            return std::tie(options, last);
+        }
+        auto frame_buffer() noexcept
+        {
+            return std::tie(chunk, capacity, last, dirty);
+        }
+        auto storage() noexcept
+        {
+            return std::tie(file, options, datasets, capacity);
+        }
+        auto diagnostic_buffer() noexcept
+        {
+            return std::tie(diagnostics, pending, diagnostics_written, last_diagnostic, last_counts, run, dirty);
+        }
+        auto checkpoint() noexcept
+        {
+            return std::tie(file, options, run, statistics, diagnostics, dirty);
+        }
 
         std::size_t diagnostic_count() const noexcept
         {
@@ -86,28 +109,30 @@ template <math::floating_point real = double> class hdf5_writer
 
     void take(hdf5_writer &other) noexcept
     {
-        output_ = std::move(other.output_);
-        ids_ = std::exchange(other.ids_, {});
-        frames_ = std::exchange(other.frames_, 0);
-        velocities_ = std::exchange(other.velocities_, false);
+        auto &[output, ids, frames, velocities] = other;
+        output_ = std::move(output);
+        ids_ = std::exchange(ids, {});
+        frames_ = std::exchange(frames, 0);
+        velocities_ = std::exchange(velocities, false);
     }
 
     void create_datasets(output_state &out);
     void write_batch(const chunk_type &chunk);
     void drain(output_state &out);
-    void create_diagnostics(output_state &out, const nbody::diagnostic_options &options);
-    void prepare_diagnostics(output_state &out, const nbody::diagnostic_options &options);
-    void write_batch(const nbody::diagnostic_history<real> &samples);
+    void create_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options);
+    void prepare_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options);
+    void write_batch(const astro::nbody::diagnostic_history<real> &samples);
     void drain_diagnostics(output_state &out);
 
   public:
     explicit hdf5_writer(const std::filesystem::path &path, hdf5_options options = {})
     {
-        if (options.compression > 9)
+        const auto &[compression, overwrite, flush_on_record] = options;
+        if (compression > 9)
         {
             throw std::invalid_argument("Invalid HDF5 compression level");
         }
-        auto mode = options.overwrite ? File::Overwrite : File::Excl;
+        auto mode = overwrite ? File::Overwrite : File::Excl;
         output_ = std::make_unique<output_state>(File(path.string(), mode), options);
     }
 
@@ -138,9 +163,10 @@ template <math::floating_point real = double> class hdf5_writer
     }
 
     void initialize(std::span<const id_type> ids, bool velocities);
-    void append(real time, const ode::state<real> &state);
-    void append_diagnostic(real time, real dt, nbody::run_counts counts, const nbody::diagnostic_options &options);
-    void write(const nbody::trajectory<real> &history);
+    void append(real time, const astro::ode::state<real> &state);
+    void append_diagnostic(real time, real dt, astro::nbody::run_counts counts,
+                           const astro::nbody::diagnostic_options &options);
+    void write(const astro::nbody::trajectory<real> &history);
     void set_metadata(const run_type &run);
     void flush();
     void close()
@@ -173,6 +199,6 @@ template <math::floating_point real = double> class hdf5_writer
         return ids_;
     }
 };
-} // namespace astro::io
+} // namespace io
 
 #include "hdf5_writer.tpp"

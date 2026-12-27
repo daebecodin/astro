@@ -291,7 +291,7 @@ template <std::size_t... axes> auto project_path(const auto &path, std::size_t c
 
 /// Build equal-scale paths with stable particle colors and optional physical units.
 template <const units::length *Unit, std::size_t... axes, class Builder>
-Builder project(const recording auto &source, Builder fig)
+Builder project(const recording auto &source, Builder fig, std::string_view prefix = {})
 {
     const auto n = source.frame_count();
     if (!n || source.ids().empty())
@@ -338,10 +338,10 @@ Builder project(const recording auto &source, Builder fig)
                 }
             }
         }
-        const auto name = labels.label(body);
+        const auto name = std::string(prefix) + labels.label(body);
         const auto [key] = body;
         const auto &cycle = theme::dark.series_colors();
-        const auto ink = style().color(cycle[key % cycle.size()]);
+        const auto ink = prefix.empty() ? style().color(cycle[key % cycle.size()]) : style{};
         if constexpr (sizeof...(axes) == 2)
         {
             const auto &[x, y] = columns;

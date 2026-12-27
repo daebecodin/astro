@@ -24,7 +24,7 @@ struct record_options
     std::optional<sample_time> save_interval{};
     std::vector<sample_time> save_times{};
     std::vector<particle::particle_id> particles{};
-    bool velocities = false;
+    bool save_velocities = false;
     bool initial = true;
     bool final = true;
     unit_labels units{};

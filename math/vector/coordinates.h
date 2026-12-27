@@ -33,25 +33,24 @@ constexpr void check_size(std::size_t count, std::size_t size)
 template <soa Field> constexpr auto vectors(const Field &field)
 {
     using real = coordinate_type<Field>;
-    const auto &[x, y, z] = field;
-    check_size(x.size(), y.size());
-    if constexpr (requires { z; })
+    const auto indices = [](std::size_t count) { return std::views::iota(std::size_t{0}, count); };
+    if constexpr (requires { field.z; })
     {
+        const auto &[x, y, z] = field;
+        check_size(x.size(), y.size());
         check_size(x.size(), z.size());
-    }
-
-    return std::views::iota(std::size_t{0}, field.x.size()) | std::views::transform([&field](std::size_t i) {
-               if constexpr (requires { field.z; })
-               {
-                   const auto &[x, y, z] = field;
+        return indices(x.size()) | std::views::transform([&x, &y, &z](std::size_t i) {
                    return vec3<real>{x[i], y[i], z[i]};
-               }
-               else
-               {
-                   const auto &[x, y] = field;
+               });
+    }
+    else
+    {
+        const auto &[x, y] = field;
+        check_size(x.size(), y.size());
+        return indices(x.size()) | std::views::transform([&x, &y](std::size_t i) {
                    return vec2<real>{x[i], y[i]};
-               }
-           });
+               });
+    }
 }
 } // namespace detail
 } // namespace astro::math

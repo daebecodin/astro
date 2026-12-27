@@ -60,12 +60,13 @@ TYPED_TEST_SUITE(RecorderTest, Scalars);
 TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
 {
     auto sim = this->fixed();
-    nbody::recorder<TypeParam> recorder({.save_every = 2, .particles = {Id{3}, Id{0}}, .velocities = true});
+    nbody::recorder<TypeParam> recorder({.save_every = 2, .particles = {Id{3}, Id{0}}, .save_velocities = true});
     auto data = sim.record_steps(3, recorder);
     ASSERT_EQ(data.frame_count(), 3u);
     EXPECT_EQ(data.frame(1).time, 0.5);
-    EXPECT_EQ(data.frame(2).time, 0.75);
-    EXPECT_EQ(data.frame(2).positions.y[0], 3);
+    const auto &[time, positions, velocities] = data.frame(2);
+    EXPECT_EQ(time, 0.75);
+    EXPECT_EQ(positions.y[0], 3);
     EXPECT_EQ(data.velocity(1, Id{0}).y, 1);
     EXPECT_EQ(data.ids()[0], Id{3});
     EXPECT_EQ(data.particle_count(), 2u);
@@ -105,7 +106,7 @@ TYPED_TEST(RecorderTest, InitializesStorageOnceBeforeAnyFrames)
 
     auto sim = this->fixed();
     nbody::recorder<TypeParam> recorder(
-        {.particles = {Id{3}, Id{0}}, .velocities = true, .initial = false, .final = false});
+        {.particles = {Id{3}, Id{0}}, .save_velocities = true, .initial = false, .final = false});
     Destination sink;
     sim.record_steps(0, recorder, sink);
     EXPECT_EQ(sink.starts, 1u);
@@ -120,10 +121,11 @@ TYPED_TEST(RecorderTest, DisabledBoundariesAndBorrowedState)
     nbody::recorder<TypeParam> recorder({.save_every = 2, .initial = false, .final = false});
     Sink<TypeParam> sink;
     sim.record_steps(1, recorder, sink);
-    EXPECT_TRUE(sink.times.empty());
+    const auto &[times, source, fail] = sink;
+    EXPECT_TRUE(times.empty());
     sim.record(0.5, recorder, sink);
-    EXPECT_EQ(sink.times, std::vector<TypeParam>{0.5});
-    EXPECT_EQ(sink.source, &sim.state());
+    EXPECT_EQ(times, std::vector<TypeParam>{0.5});
+    EXPECT_EQ(source, &sim.state());
 }
 
 TYPED_TEST(RecorderTest, ZeroStepsAndFreshTrajectories)
@@ -177,8 +179,9 @@ TYPED_TEST(RecorderTest, CleanupFailurePreservesOriginalException)
     BrokenSink sink;
     sink.fail = true;
     EXPECT_THROW(sim.record_steps(1, recorder, sink), std::runtime_error);
-    EXPECT_EQ(recorder.metadata()->counts.accepted, 1u);
-    EXPECT_EQ(recorder.metadata()->samples, 0u);
+    const auto &[settings, start, end, counts, samples, interrupted] = *recorder.metadata();
+    EXPECT_EQ(counts.accepted, 1u);
+    EXPECT_EQ(samples, 0u);
 }
 
 TYPED_TEST(RecorderTest, FailedWriteDoesNotPublishSample)
@@ -239,16 +242,18 @@ TYPED_TEST(RecorderTest, MultipleTimeSamplesPerStepAndOrderedSelection)
 {
     auto sim = this->fixed();
     sim.step();
-    nbody::recorder<TypeParam> recorder({.save_interval = 0.0625, .particles = {Id{3}, Id{0}}, .velocities = true});
+    nbody::recorder<TypeParam> recorder(
+        {.save_interval = 0.0625, .particles = {Id{3}, Id{0}}, .save_velocities = true});
     auto data = sim.record_steps(2, recorder);
     ASSERT_EQ(data.frame_count(), 9u);
     for (std::size_t i = 0; i < data.frame_count(); ++i)
     {
         const auto frame = data.frame(i);
-        EXPECT_EQ(frame.time, 0.25 + i * 0.0625);
-        EXPECT_EQ(frame.positions.y[0], 4 * frame.time);
-        EXPECT_EQ(frame.positions.y[1], frame.time);
-        EXPECT_EQ(frame.velocities->y[0], 4);
+        const auto &[time, positions, velocities] = frame;
+        EXPECT_EQ(time, 0.25 + i * 0.0625);
+        EXPECT_EQ(positions.y[0], 4 * time);
+        EXPECT_EQ(positions.y[1], time);
+        EXPECT_EQ(velocities->y[0], 4);
     }
     EXPECT_EQ(sim.solver().get_nstep(), 3u);
 }
@@ -304,19 +309,23 @@ TYPED_TEST(RecorderTest, MetadataFollowsSelectedColumnsAndOnlyCountsRecordedWork
     recorder.reset();
     ASSERT_TRUE(data.metadata());
     const auto &run = *data.metadata();
-    EXPECT_EQ(run.start_time, 0.25);
-    EXPECT_EQ(run.end_time, 1.25);
-    EXPECT_EQ(run.counts.accepted, 3u);
-    EXPECT_EQ(run.counts.evaluations, 3u);
-    EXPECT_EQ(run.samples, data.frame_count());
-    EXPECT_EQ(run.settings->system_size, 3u);
-    EXPECT_EQ(run.settings->units.length, "km");
-    EXPECT_EQ(run.settings->initial_dt, 0.25);
-    EXPECT_EQ(run.settings->save_interval, 0.125);
-    EXPECT_FALSE(run.settings->adaptive);
-    ASSERT_EQ(run.settings->particles.size(), 2u);
-    EXPECT_EQ(run.settings->particles[0].name, "D");
-    EXPECT_EQ(run.settings->particles[1].id, Id{0});
+    const auto &[settings, start, end, counts, samples, interrupted] = run;
+    EXPECT_EQ(start, 0.25);
+    EXPECT_EQ(end, 1.25);
+    const auto &[accepted, rejected, evaluations] = counts;
+    EXPECT_EQ(accepted, 3u);
+    EXPECT_EQ(evaluations, 3u);
+    EXPECT_EQ(samples, data.frame_count());
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
+                 initial, final, diagnostics] = *settings;
+    EXPECT_EQ(size, 3u);
+    EXPECT_EQ(labels.length, "km");
+    EXPECT_EQ(dt, 0.25);
+    EXPECT_EQ(interval, 0.125);
+    EXPECT_FALSE(adaptive);
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(bodies[0].name, "D");
+    EXPECT_EQ(bodies[1].id, Id{0});
 }
 
 TYPED_TEST(RecorderTest, AdaptiveTimeGridPreservesAcceptedStepsAndCounters)
@@ -330,10 +339,12 @@ TYPED_TEST(RecorderTest, AdaptiveTimeGridPreservesAcceptedStepsAndCounters)
     EXPECT_EQ(data.frame(10).time, sim.time());
     EXPECT_EQ(sim.solver().get_dt(), reference.solver().get_dt());
     EXPECT_EQ(sim.state().pos.y, reference.state().pos.y);
-    ASSERT_TRUE(data.metadata()->settings->adaptive);
-    EXPECT_EQ(data.metadata()->settings->adaptive->controller, "PRS23");
-    EXPECT_EQ(data.metadata()->counts.evaluations, reference.solver().get_neval());
-    EXPECT_EQ(data.metadata()->counts.accepted, reference.solver().get_nstep());
+    const auto &[settings, start, end, counts, samples, interrupted] = *data.metadata();
+    ASSERT_TRUE(settings->adaptive);
+    EXPECT_EQ(settings->adaptive->controller, "PRS23");
+    const auto &[accepted, rejected, evaluations] = counts;
+    EXPECT_EQ(evaluations, reference.solver().get_neval());
+    EXPECT_EQ(accepted, reference.solver().get_nstep());
 }
 
 TYPED_TEST(RecorderTest, IndependentRunsCannotContinueAtMatchingTime)
@@ -400,7 +411,7 @@ TYPED_TEST(RecorderTest, ExplicitTimesContinueAcrossCalls)
     auto sim = this->fixed();
     const std::vector<TypeParam> times{-1, 0, 0.0625, 0.125, 0.5, 0.875, 1};
     nbody::recorder<TypeParam> recorder(
-        {.particles = {Id{3}, Id{0}}, .velocities = true, .initial = false, .final = false}, times);
+        {.particles = {Id{3}, Id{0}}, .save_velocities = true, .initial = false, .final = false}, times);
     auto data = sim.record_steps(2, recorder);
     ASSERT_EQ(data.frame_count(), 4u);
     sim.record(0.75, recorder, data);
@@ -409,9 +420,10 @@ TYPED_TEST(RecorderTest, ExplicitTimesContinueAcrossCalls)
     for (std::size_t i = 0; i < data.frame_count(); ++i)
     {
         const auto frame = data.frame(i);
-        EXPECT_EQ(frame.time, times[i + 1]);
-        EXPECT_EQ(frame.positions.y[0], 4 * frame.time);
-        EXPECT_EQ(frame.velocities->y[0], 4);
+        const auto &[time, positions, velocities] = frame;
+        EXPECT_EQ(time, times[i + 1]);
+        EXPECT_EQ(positions.y[0], 4 * time);
+        EXPECT_EQ(velocities->y[0], 4);
     }
     sim.reset();
     EXPECT_EQ(sim.record_steps(1, recorder).frame_count(), 3u);
@@ -447,12 +459,14 @@ TEST(TimeSamplerTest, CubicMotionAndDerivativeInsideOneStep)
     state.resize(1);
     nbody::detail::time_sampler<double> sampler(0.25);
     sampler.begin(0, state);
-    state.pos.z[0] = 1;
-    state.vel.z[0] = 3;
+    auto &[pos, vel] = state;
+    pos.z[0] = 1;
+    vel.z[0] = 3;
     std::size_t samples = 0;
     sampler.sample(1, state, [&](double t, const auto &sample) {
-        EXPECT_EQ(sample.pos.z[0], t * t * t);
-        EXPECT_EQ(sample.vel.z[0], 3 * t * t);
+        const auto &[position, velocity] = sample;
+        EXPECT_EQ(position.z[0], t * t * t);
+        EXPECT_EQ(velocity.z[0], 3 * t * t);
         ++samples;
     });
     EXPECT_EQ(samples, 4u);
@@ -469,7 +483,7 @@ TEST(TimeSamplerTest, BinaryOrbitSamplingKeepsAdaptiveSolution)
     nbody::simulation simulation(system, solver);
     auto reference = simulation;
     auto irregular = simulation;
-    nbody::recorder<double> recorder({.save_interval = 0.01, .velocities = true});
+    nbody::recorder<double> recorder({.save_interval = 0.01, .save_velocities = true});
     auto data = simulation.record(1, recorder);
     reference.solve(1);
     nbody::recorder<double> requested({.initial = false, .final = false}, {0.013, 0.64});
@@ -486,9 +500,10 @@ TEST(TimeSamplerTest, BinaryOrbitSamplingKeepsAdaptiveSolution)
     for (std::size_t i = 0; i < data.frame_count(); ++i)
     {
         const auto frame = data.frame(i);
-        EXPECT_NEAR(frame.time, i * 0.01, 1e-15);
-        EXPECT_NEAR(frame.positions.x[1], 0.5 * std::cos(frame.time), 2e-8);
-        EXPECT_NEAR(frame.velocities->x[1], -0.5 * std::sin(frame.time), 2e-6);
+        const auto &[time, positions, velocities] = frame;
+        EXPECT_NEAR(time, i * 0.01, 1e-15);
+        EXPECT_NEAR(positions.x[1], 0.5 * std::cos(time), 2e-8);
+        EXPECT_NEAR(velocities->x[1], -0.5 * std::sin(time), 2e-6);
     }
 }
 
@@ -503,10 +518,11 @@ TYPED_TEST(RecorderTest, DiagnosticCadenceContinuesAcrossRecordedSegments)
     sim.record_steps(3, capture, history);
 
     const auto &data = history.diagnostics();
-    EXPECT_EQ(data.times, (std::vector<TypeParam>{0.75, 1.75, 2.25}));
-    EXPECT_EQ(data.timesteps, (std::vector<TypeParam>{0.25, 0.25, 0.25}));
-    EXPECT_EQ(data.evaluations, (std::vector<std::size_t>{2, 4, 6}));
-    EXPECT_EQ(data.rejections, (std::vector<std::size_t>{0, 0, 0}));
+    const auto &[times, timesteps, evaluations, rejections] = data;
+    EXPECT_EQ(times, (std::vector<TypeParam>{0.75, 1.75, 2.25}));
+    EXPECT_EQ(timesteps, (std::vector<TypeParam>{0.25, 0.25, 0.25}));
+    EXPECT_EQ(evaluations, (std::vector<std::size_t>{2, 4, 6}));
+    EXPECT_EQ(rejections, (std::vector<std::size_t>{0, 0, 0}));
     EXPECT_EQ(history.metadata()->counts.evaluations, 6u);
     sim.reset();
     EXPECT_EQ(sim.solver().get_last_dt(), 0);
@@ -527,10 +543,11 @@ TYPED_TEST(RecorderTest, DiagnosticSelectionIgnoresInterpolatedFrameTimes)
     EXPECT_EQ(history.diagnostic_settings(),
               (nbody::diagnostic_options{.save_every = 2, .timesteps = false, .rejections = false}));
     const auto &data = history.diagnostics();
-    EXPECT_EQ(data.times, (std::vector<TypeParam>{0.5, 1}));
-    EXPECT_EQ(data.evaluations, (std::vector<std::size_t>{2, 4}));
-    EXPECT_TRUE(data.timesteps.empty());
-    EXPECT_TRUE(data.rejections.empty());
+    const auto &[times, timesteps, evaluations, rejections] = data;
+    EXPECT_EQ(times, (std::vector<TypeParam>{0.5, 1}));
+    EXPECT_EQ(evaluations, (std::vector<std::size_t>{2, 4}));
+    EXPECT_TRUE(timesteps.empty());
+    EXPECT_TRUE(rejections.empty());
 }
 
 TYPED_TEST(RecorderTest, StorageReceivesResolvedDiagnosticSettings)
@@ -582,15 +599,16 @@ TYPED_TEST(RecorderTest, AdaptiveRetriesNeverProduceSamples)
     reference.solve(1);
     EXPECT_GT(sim.solver().get_nreject(), 0u);
     const auto &diagnostics = data.diagnostics();
-    ASSERT_EQ(diagnostics.times.size(), sim.solver().get_nstep());
-    EXPECT_EQ(diagnostics.rejections.back(), sim.solver().get_nreject());
-    EXPECT_EQ(diagnostics.evaluations.back(), sim.solver().get_neval());
-    EXPECT_EQ(diagnostics.timesteps.back(), sim.solver().get_last_dt());
-    for (std::size_t i = 0; i < diagnostics.times.size(); ++i)
+    const auto &[times, timesteps, evaluations, rejections] = diagnostics;
+    ASSERT_EQ(times.size(), sim.solver().get_nstep());
+    EXPECT_EQ(rejections.back(), sim.solver().get_nreject());
+    EXPECT_EQ(evaluations.back(), sim.solver().get_neval());
+    EXPECT_EQ(timesteps.back(), sim.solver().get_last_dt());
+    for (std::size_t i = 0; i < times.size(); ++i)
     {
-        EXPECT_EQ(diagnostics.times[i], data.frame(i + 1).time);
-        const auto elapsed = diagnostics.times[i] - data.frame(i).time;
-        EXPECT_NEAR(diagnostics.timesteps[i], elapsed, std::numeric_limits<TypeParam>::epsilon());
+        EXPECT_EQ(times[i], data.frame(i + 1).time);
+        const auto elapsed = times[i] - data.frame(i).time;
+        EXPECT_NEAR(timesteps[i], elapsed, std::numeric_limits<TypeParam>::epsilon());
     }
     EXPECT_EQ(data.metadata()->counts.rejected, sim.solver().get_nreject());
     EXPECT_EQ(data.frame_count(), sim.solver().get_nstep() + 1);

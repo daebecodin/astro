@@ -39,9 +39,10 @@ inline void check_diagnostic_options(const diagnostic_options &options)
 
 template <math::floating_point real> void check_diagnostic_count(const run_metadata<real> &run, std::size_t size)
 {
-    const auto every = run.settings->diagnostics.save_every;
-    const auto expected = every ? run.counts.accepted / every : 0;
-    if (size > expected || (!run.interrupted && size != expected))
+    const auto &[settings, start, end, counts, samples, interrupted] = run;
+    const auto every = settings->diagnostics.save_every;
+    const auto expected = every ? counts.accepted / every : 0;
+    if (size > expected || (!interrupted && size != expected))
     {
         throw std::invalid_argument("Diagnostic count differs from accepted-step cadence");
     }
@@ -49,8 +50,10 @@ template <math::floating_point real> void check_diagnostic_count(const run_metad
 
 inline void check_diagnostic_counts(run_counts counts, run_counts previous, const diagnostic_options &options)
 {
-    if ((options.evaluations && counts.evaluations < previous.evaluations) ||
-        (options.rejections && counts.rejected < previous.rejected))
+    const auto &[last_accepted, last_rejected, last_evaluations] = previous;
+    const auto &[accepted, rejected, evaluations] = counts;
+    const auto &[every, steps, check_evaluations, check_rejections] = options;
+    if ((check_evaluations && evaluations < last_evaluations) || (check_rejections && rejected < last_rejected))
     {
         throw std::invalid_argument("Decreasing diagnostic counters");
     }
@@ -58,10 +61,11 @@ inline void check_diagnostic_counts(run_counts counts, run_counts previous, cons
 
 inline void check_diagnostic_columns(const auto &samples, const diagnostic_options &options)
 {
+    const auto &[every, use_steps, use_evaluations, use_rejections] = options;
     const auto &[times, timesteps, evaluations, rejections] = samples;
     const auto size = times.size();
-    if (timesteps.size() != (options.timesteps ? size : 0) || evaluations.size() != (options.evaluations ? size : 0) ||
-        rejections.size() != (options.rejections ? size : 0))
+    if (timesteps.size() != (use_steps ? size : 0) || evaluations.size() != (use_evaluations ? size : 0) ||
+        rejections.size() != (use_rejections ? size : 0))
     {
         throw std::invalid_argument("Diagnostic columns differ from recording settings");
     }
@@ -96,31 +100,43 @@ inline void check_cadence(std::size_t every, const auto &interval, bool schedule
 
 template <math::floating_point real> void check_settings(const run_settings<real> &settings)
 {
-    if (!valid_config(settings.gravity) || settings.system_size < settings.particles.size())
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
+                 initial, final, diagnostics] = settings;
+    if (!valid_config(config) || size < bodies.size())
     {
         throw std::invalid_argument("Invalid recorded system");
     }
-    if (settings.references)
+    if (refs)
     {
-        (void)settings.references->system();
+        (void)refs->system();
     }
     constexpr auto valid_particle = [](const auto &body) {
-        return math::physical::valid_mass(body.mass) && math::physical::valid_radius(body.radius);
+        const auto &[id, label, mass, radius] = body;
+        return math::physical::valid_mass(mass) && math::physical::valid_radius(radius);
     };
-    if (!std::ranges::all_of(settings.particles, valid_particle))
+    if (!std::ranges::all_of(bodies, valid_particle))
     {
         throw std::invalid_argument("Invalid recorded particle");
     }
 
-    check_cadence(settings.save_every, settings.save_interval, !settings.save_times.empty());
-    check_times<real>(settings.save_times);
-    ode::check_timestep(settings.initial_dt);
-    if (settings.adaptive)
+    check_cadence(every, interval, !schedule.empty());
+    check_times<real>(schedule);
+    // A standalone initial state has no solver step or adaptive controller.
+    if (method == "initial_conditions")
     {
-        const auto &a = *settings.adaptive;
-        math::error::check_tolerances(a.atol, a.rtol);
-        ode::check_timestep_bounds(a.min_dt, a.max_dt);
-        if (!numeric::in_closed_range(settings.initial_dt, a.min_dt, a.max_dt))
+        if (dt != 0 || adaptive || !initial || !velocities)
+        {
+            throw std::invalid_argument("Invalid initial state metadata");
+        }
+        return;
+    }
+    ode::check_timestep(dt);
+    if (adaptive)
+    {
+        const auto &[atol, rtol, minimum, maximum, retries, controller] = *adaptive;
+        math::error::check_tolerances(atol, rtol);
+        ode::check_timestep_bounds(minimum, maximum);
+        if (!numeric::in_closed_range(dt, minimum, maximum))
         {
             throw std::invalid_argument("Recorded timestep outside adaptive bounds");
         }
@@ -130,11 +146,22 @@ template <math::floating_point real> void check_settings(const run_settings<real
 /** Empty runs and zero-step recordings can have equal endpoints. */
 template <math::floating_point real> void check_run(const run_metadata<real> &run, std::size_t frames, bool velocities)
 {
-    if (!run.settings || run.samples != frames || run.settings->velocities != velocities)
+    const auto &[settings, start, end, counts, samples, interrupted] = run;
+    if (!settings || samples != frames)
     {
         throw std::invalid_argument("Metadata does not match trajectory dimensions");
     }
-    if (!numeric::finite(run.start_time) || !numeric::finite(run.end_time) || run.end_time < run.start_time)
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule,
+                 has_velocities, initial, final, diagnostics] = *settings;
+    if (has_velocities != velocities)
+    {
+        throw std::invalid_argument("Metadata does not match trajectory dimensions");
+    }
+    if (method == "initial_conditions" && (frames != 1 || start != end || counts != run_counts{} || interrupted))
+    {
+        throw std::invalid_argument("Expected one initial state without integration");
+    }
+    if (!numeric::finite(start) || !numeric::finite(end) || end < start)
     {
         throw std::invalid_argument("Invalid recording time bounds");
     }

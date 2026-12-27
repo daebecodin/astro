@@ -113,6 +113,67 @@ inline void show(figure fig, config settings = {})
     show(std::move(layout), settings);
 }
 
+/** A presentation owns its layout and defers the window loop until show(). */
+class display
+{
+    matrix layout_;
+    config settings_;
+
+  public:
+    /// Retain an entire layout or promote a single figure to one pane.
+    explicit display(matrix layout, config settings = {}) : layout_(std::move(layout)), settings_(std::move(settings)) {}
+    explicit display(figure fig, config settings = {}) : display(matrix(1, 1), std::move(settings))
+    {
+        layout_.add(std::move(fig));
+    }
+
+    /// Enable panel, playback and overlay defaults while respecting individual overrides.
+    display &interface()
+    {
+        settings_.interface = true;
+        return *this;
+    }
+    /// Select the display theme without changing the stored plots.
+    display &theme(plots::theme preset)
+    {
+        settings_.theme = std::move(preset);
+        return *this;
+    }
+    /// Override playback controls independently of the panel.
+    display &playback(bool enabled = true)
+    {
+        settings_.playback = enabled;
+        return *this;
+    }
+    /// Override the point tooltip independently of the panel.
+    display &overlay(bool enabled = true)
+    {
+        settings_.overlay = enabled;
+        return *this;
+    }
+    /// Inspect the effective configuration without opening a window.
+    [[nodiscard]] const config &settings() const & { return settings_; }
+    /// Launch the same backend used by the free show function.
+    void show() const { plots::show(layout_, settings_); }
+};
+
+template <class Plot> display detail::displayable<Plot>::interface() const &
+{
+    return display(static_cast<const Plot &>(*this), {.interface = true});
+}
+template <class Plot> display detail::displayable<Plot>::interface() &&
+{
+    return display(static_cast<Plot &&>(*this), {.interface = true});
+}
+template <class Plot> void detail::displayable<Plot>::show() const &
+{
+    plots::show(static_cast<const Plot &>(*this));
+}
+template <class Plot> void detail::displayable<Plot>::show() &&
+{
+    plots::show(static_cast<Plot &&>(*this));
+}
+
 struct image_options
 {
     int width = 1600, height = 1000;

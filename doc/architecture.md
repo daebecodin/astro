@@ -6,6 +6,9 @@ These decisions can evolve. Ask the project owner for approval before changing t
 
 - Use C++23 and the existing namespaces. Keep public APIs small, use RAII for
   resources and make ownership, borrowing and view lifetimes explicit.
+- Format C++ with clang-format's Microsoft style (`BasedOnStyle: Microsoft`).
+  Use four spaces per indentation level, opening braces on their own lines,
+  braces around control-flow bodies and a 120-column limit.
 - Write examples using public APIs exclusively. Keep reusable calculations,
   data transformations and rendering logic in their respective library
   components. Examples should show how to set up and run a workflow.
@@ -17,8 +20,10 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
   non-member, non-friend helpers when public access suffices. Keep declarations
   in `.h` files and move longer template definitions into matching `.tpp` files.
-- Use structured bindings for all decomposable data-member access, including
-  grouped results and records reached through pointers. Bind with `const auto&`
+- Default to structured bindings when reading or updating multiple fields of
+  the same object, including grouped results and records reached through pointers.
+  Bind once per scope and use the bound names consistently. Direct access is
+  fine for a single field. Bind with `const auto&`
   for reads and `auto&` for updates. Use values for small returned views. Keep
   method calls intact and keep direct access to unions or layout-sensitive
   third-party fields at the library boundary.
@@ -95,7 +100,7 @@ analysis, presets and optional HDF5 storage are separate modules under `core/`.
 
 ## Simulation and trajectory views
 
-`make_simulation<Solver>(bodies, dt, options)` copies an lvalue batch and consumes an
+`make_sim<Solver>(bodies, dt, options)` copies an lvalue batch and consumes an
 explicit rvalue. Use `options.initial_time` for a signed starting epoch and
 `options.system` for gravity settings. The shared-system overload accepts the initial
 time as its third argument. Reset restores the initial epoch and timestep.
@@ -239,6 +244,36 @@ same softened force law. See [octree geometry](../math/spatial/octree.h) and
 
 The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::endpoint_policy::exact)`.
 
+## Creating and reporting a simulation
+
+Include `astro.h` for the solver and `io.h` for optional reports. Bind numerical
+settings to the integrator. `make_sim` copies an lvalue batch, moves a temporary,
+or shares the immutable source from `make_system`. Each simulation has its own solver.
+
+```cpp
+using namespace astro;
+auto sim = make_sim(bodies, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
+const io::console report{.time = units::year};
+const auto history = sim.report(report).run(megayears(2), {
+    .save_interval = years(1'000),
+    .endpoint = ode::endpoint_policy::exact
+});
+io::print(history, 0);
+```
+
+The example assumes a batch with physical scales. See [the figure-eight example](../examples/figure_eight.cpp).
+`sim.run(duration)` is silent. `sim.report(io::console{}).run(duration)` prints
+settings, throttled progress and a summary. A named reporter reuses the same settings
+across simulations. The wrapper borrows the simulation and copies the reporter.
+Set `.progress = false` to suppress progress or `.output = &stream` to redirect it.
+`io::print` also accepts batches, initial conditions, live simulations, trajectories
+and benchmark results. See [the headless example](../examples/simulation.cpp).
+
+Fixed methods target the nearest full step by default. Use `ode::endpoint_policy::exact`
+to permit a shortened final step. Adaptive methods always target the requested endpoint.
+`run_options::save_velocities` defaults to true. Disabling it omits velocity samples from
+the recording. The integrator still evolves the full state.
+
 ## Recording trajectories
 
 [Recorder](../core/simulation/recording/recorder.h) samples the solution after each accepted step. [Trajectory](../core/simulation/trajectory/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../core/simulation/trajectory/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
@@ -250,7 +285,7 @@ The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_s
 | `save_times` | Empty | Strictly increasing absolute times. Use only one cadence |
 | `units` | Empty | Explicit physical units supply labels automatically. Labels alone never rescale values |
 | `particles` | Empty | All particles in system order, or selected IDs in the specified order |
-| `velocities` | `false` | Include velocities alongside positions |
+| `save_velocities` | `false` | Include velocities alongside positions |
 | `initial` | `true` | Save the starting state once per recording |
 | `final` | `true` | Save each call's endpoint if its timestamp has not already been saved |
 
@@ -259,7 +294,7 @@ const auto ids = sim.system().particles().ids();
 nbody::recorder<double> selected({
     .save_every = 3,
     .particles = {ids.back(), ids.front()},  /* Requires at least two bodies. */
-    .velocities = true
+    .save_velocities = true
 });
 
 auto history = sim.record_steps(2, selected);
@@ -276,7 +311,7 @@ Use the same `save_interval` and start time for comparisons across adaptive solv
 ```cpp
 nbody::recorder<double> uniform({
     .save_interval = 0.25,
-    .velocities = true,
+    .save_velocities = true,
     .final = false,
     .units = {.length = "km", .mass = "kg", .time = "s"}
 });
@@ -420,17 +455,41 @@ If asynchronous output becomes necessary, use this design:
 
 This is a design constraint for future I/O. The current build integration introduces no worker threads or synchronization.
 
+## HDF5 initial conditions and restarts
+
+Link `astro_hdf5` to enable the file overloads in `io.h`. Paths accept
+`std::filesystem::path` and compatible strings. The library manages file handles.
+
+```cpp
+using namespace astro;
+io::write("initial.h5", presets::binary());
+io::initial("initial.h5");
+const initial_conditions start = io::load("initial.h5");
+auto lf = make_sim(start, fixed::leapfrog(.01));
+auto dp = make_sim(start, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+io::write("history.h5", lf.run(10));
+const auto restart = io::load("history.h5", 5);
+```
+
+Writing a batch uses epoch zero and default gravity. Write `initial_conditions` to
+supply an epoch and gravity options. Both forms store a single frame with the method
+label `initial_conditions` and zero steps. Files are protected against overwrite by default.
+`io::read` returns the full trajectory. `io::load` reads one complete state including
+IDs, masses, velocities and gravity. A restart creates a fresh solver at the selected
+epoch. It does not restore internal step or controller history.
+
+`io::initial(path)` and unindexed `io::load(path)` verify the first timestamp against
+the recorded start. Use `io::frame(path, 0)` to inspect the first available sample even
+when the start was omitted. Indexed loads use zero-based frame numbers. Subsets and
+position-only files cannot restart a simulation.
+
 ## Future initial-condition files
 
 - [ ] Add `io::load("solar_system.csv")` to construct a particle batch directly
   from initial conditions. Define the CSV columns, units and reference frame.
   Validate particle IDs, masses, positions and velocities before returning the batch.
 - [ ] Demonstrate inspecting the batch with `io::print(particles)` and passing it
-  directly to `astro::make_simulation` without creating a trajectory file.
-- [ ] For recorded trajectories, make `io::initial(path)` verify that a frame exists
-  at the run's initial epoch using the recording metadata and actual timestamp.
-  If the initial state is absent or unverifiable, report that explicitly.
-  Keep `io::frame(path, 0)` available to inspect the first saved sample.
+  directly to `astro::make_sim` without creating a trajectory file.
 
 ## Current ODE class layout
 

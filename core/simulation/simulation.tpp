@@ -10,51 +10,51 @@
 
 namespace astro::nbody
 {
-/// Return a trajectory for one integration with optional console reporting.
+/// Keep ordinary runs free of output and wall-clock measurements.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
 trajectory<real> simulation<real, Solver>::run(time_input span, run_options options)
 {
-    auto &[every, interval, times, ids, velocities, initial, final, units, cadence, diagnostics, console, output] =
-        options;
-    if (console && !output)
-    {
-        throw std::invalid_argument("Missing run output stream");
-    }
-    recorder<real> capture({every, interval, std::move(times), std::move(ids), velocities, initial, final,
-                            std::move(units), cadence, diagnostics});
-    if (!console)
-    {
-        return record(span, capture);
-    }
+    return run_impl(span, std::move(options), nullptr);
+}
 
-    using clock = std::chrono::steady_clock;
+/// Begin after recording settings resolve. Preserve the original exception on interruption.
+template <math::floating_point real, typename Solver>
+    requires std::derived_from<Solver, ode::ode_base<Solver, real>>
+trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options options, auto &&reporter)
+{
     const auto duration = system().time_value(span);
+    constexpr bool reporting = !std::same_as<std::remove_cvref_t<decltype(reporter)>, std::nullptr_t>;
+    constexpr bool fixed_step = std::derived_from<Solver, ode::ode_fixed<Solver, real>>;
+    const auto target = ode::detail::target_time(time(), duration);
+    const auto endpoint = options.endpoint.value_or(fixed_step ? ode::endpoint_policy::fixed_step_nearest
+                                                               : ode::endpoint_policy::exact);
+    if (!fixed_step && endpoint != ode::endpoint_policy::exact)
+        throw std::invalid_argument("Adaptive solvers require the exact endpoint policy");
+    recorder<real> capture(std::move(options).recording());
     auto history = start_recording(capture);
-    const auto start = clock::now();
-    auto summarize = [&] {
-        const std::chrono::duration<double> wall = clock::now() - start;
-        if (history.metadata())
-        {
-            detail::report(*output, *history.metadata(), wall.count());
-        }
-    };
     try
     {
-        record(duration, capture, history);
+        record_run(capture, history, [&](auto &accepted) {
+            if constexpr (reporting) reporter.begin(*capture.metadata(), target);
+            auto sample = [&] {
+                accepted();
+                if constexpr (reporting) reporter.update(time());
+            };
+            if constexpr (fixed_step) solver_.solve(forces_, duration, sample, endpoint);
+            else solver_.solve(forces_, duration, sample);
+        });
     }
     catch (...)
     {
-        try
+        if constexpr (reporting)
         {
-            summarize();
+            try { if (history.metadata()) reporter.end(*history.metadata()); }
+            catch (...) {} // Never mask a solver or storage failure.
         }
-        catch (...)
-        {
-        } // Preserve the integration exception.
         throw;
     }
-    summarize();
+    if constexpr (reporting) reporter.end(*history.metadata());
     return history;
 }
 

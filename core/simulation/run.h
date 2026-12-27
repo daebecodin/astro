@@ -1,11 +1,11 @@
 /** @file
- * Select recorded quantities and write an optional summary after integration.
+ * Configure recording and attach a reporter for a single run.
  */
 #pragma once
 
 #include "recording/recorder.h"
-#include <chrono>
-#include <iostream>
+#include "core/ode/base/ode_fixed.h"
+#include <utility>
 
 namespace astro::nbody
 {
@@ -16,32 +16,41 @@ struct run_options
     std::optional<sample_time> save_interval{};
     std::vector<sample_time> save_times{};
     std::vector<particle::particle_id> particles{};
-    bool velocities = true;
+    bool save_velocities = true;
     bool initial = true;
     bool final = true;
     unit_labels units{};
     std::size_t diagnostics_every = 0;
     diagnostic_options diagnostics{};
-    bool console = false;
-    std::ostream *output = &std::cout;
+    /// Fixed methods default to the nearest full step. Adaptive methods always target the exact horizon.
+    std::optional<ode::endpoint_policy> endpoint{};
+
+    /// Transfer sampling options to a recorder without copying large selections.
+    record_options recording() &&
+    {
+        return {save_every, save_interval, std::move(save_times), std::move(particles), save_velocities,
+                initial,    final,         std::move(units),      diagnostics_every,    diagnostics};
+    }
 };
 
 namespace detail
 {
-/// Write one run summary including endpoint, sample counts and wall time in seconds.
-template <math::floating_point R> void report(std::ostream &out, const run_metadata<R> &run, double wall)
+/// Borrow the simulation and own a reporter for the next call only.
+template <class Simulation, class Reporter> class reported_run
 {
-    const auto &[settings, start, end, counts, frames, interrupted] = run;
-    const auto &[name, method, dt, adaptive, gravity, units, references, size, particles, cadence, interval, times,
-                 velocities, initial, final, diagnostics] = *settings;
-    const auto &[G, softening, solver, opening] = gravity;
-    const auto &[length, mass, time] = units;
-    const auto &[accepted, rejected, evaluations] = counts;
-    out << method << " bodies=" << size << " gravity=" << (solver == gravity_solver::direct ? "direct" : "Barnes-Hut")
-        << " units=" << (references ? "physical" : "numerical") << " [" << length << ',' << mass << ',' << time
-        << "] start=" << start << " end=" << end << " duration=" << end - start << " frames=" << frames
-        << " accepted=" << accepted << " rejected=" << rejected << " evaluations=" << evaluations
-        << " wall_seconds=" << wall << (interrupted ? " interrupted" : " completed") << '\n';
-}
+    Simulation &sim_;
+    Reporter reporter_;
+
+  public:
+    reported_run(Simulation &sim, Reporter reporter) : sim_(sim), reporter_(std::move(reporter))
+    {
+    }
+
+    /// Forward recording settings through the simulation's existing integration loop.
+    [[nodiscard]] auto run(time_input span, run_options options = {})
+    {
+        return sim_.run_impl(span, std::move(options), reporter_);
+    }
+};
 } // namespace detail
 } // namespace astro::nbody

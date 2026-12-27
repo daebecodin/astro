@@ -468,8 +468,9 @@ TEST(UnitsTest, RuntimeConversionFactors)
 {
     const units::length foot{0.3048, "ft"};
     EXPECT_DOUBLE_EQ(units::conversion_factor(foot, units::meter), 0.3048);
-    EXPECT_THROW((void)units::conversion_factor(units::normalized().length, foot), std::invalid_argument);
-    EXPECT_THROW((void)units::conversion_factor(units::normalized().mass, units::kilogram), std::invalid_argument);
+    const auto &[raw_length, raw_mass, raw_time, raw_mode] = units::normalized();
+    EXPECT_THROW((void)units::conversion_factor(raw_length, foot), std::invalid_argument);
+    EXPECT_THROW((void)units::conversion_factor(raw_mass, units::kilogram), std::invalid_argument);
     const units::length large{std::numeric_limits<long double>::max(), "large"};
     const units::length small{std::numeric_limits<long double>::min(), "small"};
     EXPECT_THROW((void)units::conversion_factor(large, small), std::invalid_argument);
@@ -606,17 +607,20 @@ TEST(UnitsTest, NormalizedRecordingReferences)
 {
     const auto scales = units::normalized(au(1), constants::solar_gm);
     particle_batch bodies(scales, {"Star", solar_masses(1)});
-    auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), days(1));
+    auto sim = make_sim<fixed::leapfrog>(make_system(bodies), days(1));
     const auto history = sim.record_steps(1);
     const auto &settings = *history.metadata()->settings;
-    EXPECT_EQ(settings.units, (nbody::unit_labels{"L0", "M0", "T0"}));
-    ASSERT_TRUE(settings.references);
-    EXPECT_EQ(settings.references->meters, constants::au.si());
-    EXPECT_EQ(settings.references->gm, constants::solar_gm.si());
-    EXPECT_EQ(settings.references->seconds, scales.time.seconds);
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, particles, every, interval, schedule,
+                 velocities, initial, final, diagnostics] = settings;
+    EXPECT_EQ(labels, (nbody::unit_labels{"L0", "M0", "T0"}));
+    ASSERT_TRUE(refs);
+    const auto &[meters_per_unit, mass_gm, seconds_per_unit, mode] = *refs;
+    EXPECT_EQ(meters_per_unit, constants::au.si());
+    EXPECT_EQ(mass_gm, constants::solar_gm.si());
+    EXPECT_EQ(seconds_per_unit, scales.time.seconds);
 
     particle_batch numerical(units::normalized(), {"Star", 1});
-    auto raw = make_simulation<fixed::leapfrog>(make_system(numerical), 0.01);
+    auto raw = make_sim<fixed::leapfrog>(make_system(numerical), 0.01);
     const auto raw_history = raw.record_steps(1);
     EXPECT_FALSE(raw_history.metadata()->settings->references);
 }
@@ -659,8 +663,10 @@ TEST(UnitsTest, GravityAndLabelsFollowBatch)
     recorder capture;
     auto history = sim.record_steps(2, capture);
     const auto &settings = *history.metadata()->settings;
-    EXPECT_EQ(settings.units, (nbody::unit_labels{"AU", "Msun", "yr"}));
-    EXPECT_DOUBLE_EQ(settings.initial_dt, 1.0 / 365.25);
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, particles, every, interval, schedule,
+                 velocities, initial, final, diagnostics] = settings;
+    EXPECT_EQ(labels, (nbody::unit_labels{"AU", "Msun", "yr"}));
+    EXPECT_DOUBLE_EQ(dt, 1.0 / 365.25);
 
     recorder wrong({.units = {"m", "kg", "s"}});
     EXPECT_THROW((void)sim.record_steps(1, wrong), std::invalid_argument);

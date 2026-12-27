@@ -4,7 +4,7 @@
 #pragma once
 
 #include "benchmark/results.h"
-#include "measurements.h"
+#include "histories.h"
 #include <format>
 
 namespace plots
@@ -104,7 +104,7 @@ class bench_series
 };
 
 /** Own the projected benchmark series and construct independent comparison figures. */
-class comparison
+template <> class comparison<void>
 {
     std::vector<bench_series> runs_;
     std::vector<std::string> failures_;
@@ -222,7 +222,7 @@ class comparison
         const auto &first = runs_.front().time();
         for (const auto &run : runs_)
         {
-            if (!std::ranges::equal(first.values(), run.time().values(), astro::detail::same_epoch<double>))
+            if (!std::ranges::equal(first.values(), run.time().values(), astro::analysis::same_epoch<double>))
             {
                 throw std::invalid_argument("Different sample clocks. Use per-run time or save_interval");
             }
@@ -242,6 +242,8 @@ class comparison
         return group("Signed relative energy error", std::move(errors));
     }
 };
+/// A benchmark owns projected trial data and supports wall-time plots.
+template <class R> comparison(const std::vector<astro::bench_result<R>> &) -> comparison<void>;
 } // namespace plots
 
 #include "comparison.tpp"

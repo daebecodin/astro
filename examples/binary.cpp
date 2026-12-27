@@ -7,6 +7,7 @@
 /// Advance a circular binary for twenty simulation time units.
 int main()
 {
-    auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
-    plots::system(sim, 20);
+    auto sim = astro::make_sim(astro::presets::binary(), astro::fixed::leapfrog(.01));
+    const auto history = sim.run(20, {.save_velocities = false});
+    plots::trajectory::xy(history).show();
 }

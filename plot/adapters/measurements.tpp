@@ -49,7 +49,7 @@ template <astro::math::floating_point R> const auto &measurements<R>::frames() c
     }
     if (!source_.has_velocities())
     {
-        throw std::invalid_argument("Use sim.run() or record with velocities = true");
+        throw std::invalid_argument("Use sim.run() or record with save_velocities = true");
     }
     const astro::analysis::detail::recorded_system system(source_);
     decltype(frames_) result;

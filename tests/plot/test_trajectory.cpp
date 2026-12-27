@@ -3,6 +3,7 @@
  */
 #include "astro.h"
 #include "plot.h"
+#include "io.h"
 #include <gtest/gtest.h>
 #include <sstream>
 
@@ -81,7 +82,7 @@ TEST(TrajectoryPlots, ProjectionOrderAndOwnedSamples)
 
 TEST(TrajectoryPlots, RecordedNames)
 {
-    auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
+    auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01);
     const auto fig = plots::trajectory::xy(sim.record(.1));
     ASSERT_EQ(fig.lines().size(), 2u);
     const auto &[name, x, y, z] = *fig.lines().front();
@@ -104,16 +105,16 @@ class FileProjection : public testing::Test
 
 TEST_F(FileProjection, ReaderAndMemoryUseSameProjections)
 {
-    astro::io::hdf5_writer<float> writer(file);
+    io::hdf5_writer<float> writer(file);
     writer.initialize(ids, false);
     record_positions(writer);
     writer.close();
-    auto fig = plots::trajectory::xyz(astro::io::hdf5_reader<float>(file));
+    auto fig = plots::trajectory::xyz(io::hdf5_reader<float>(file));
     fig.animate();
     ASSERT_EQ(fig.times().size(), 3u);
     EXPECT_EQ(fig.times().front(), -1);
     check(fig, -1, 9, true);
-    const astro::io::hdf5_reader<float> reader(file);
+    const io::hdf5_reader<float> reader(file);
     check(plots::trajectory::xy(reader), -1, 9);
     check(plots::trajectory::xz(reader), -1, 19);
     check(plots::trajectory::yz(reader), 9, 19);
@@ -123,10 +124,10 @@ TEST_F(FileProjection, ReaderAndMemoryUseSameProjections)
 
 TEST(Stage19, LinkedMeasurements)
 {
-    auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
+    auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
     std::ostringstream out;
-    const auto history = sim.run(.1, {.save_every = 2, .diagnostics_every = 1, .console = true, .output = &out});
-    EXPECT_TRUE(out.str().contains("accepted=10"));
+    const auto history = sim.report(io::console{.output = &out}).run(.1, {.save_every = 2, .diagnostics_every = 1});
+    EXPECT_TRUE(out.str().contains("Accepted steps"));
     plots::measurements data(history);
     const auto time = data.time();
     EXPECT_EQ(time.front(), -1);
@@ -159,7 +160,7 @@ TEST_F(FileProjection, PhysicalReader)
     using namespace astro;
     auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
                                   units::astronomical);
-    auto sim = make_simulation<fixed::leapfrog>(std::move(binary), hours(1));
+    auto sim = make_sim<fixed::leapfrog>(std::move(binary), hours(1));
     io::write(file, sim.run(hours(2)));
     const io::hdf5_reader<> reader(file);
     const auto fig = plots::trajectory::xy<units::kilometer>(reader);
@@ -170,15 +171,15 @@ TEST_F(FileProjection, PhysicalReader)
 
 TEST_F(FileProjection, FileConvenience)
 {
-    auto sim = astro::make_simulation<astro::fixed::rk4>(astro::presets::binary(), .01);
-    astro::io::write(file.string(), sim.run(.1));
-    const auto history = astro::io::read(file);
-    const plots::measurements saved{astro::io::hdf5_reader<>(file)};
+    auto sim = astro::make_sim<astro::fixed::rk4>(astro::presets::binary(), .01);
+    io::write(file.string(), sim.run(.1));
+    const auto history = io::read(file);
+    const plots::measurements saved{io::hdf5_reader<>(file)};
     EXPECT_EQ(saved.total_energy().front(), -.125);
     EXPECT_THROW((void)plots::trajectory::xy<units::au>(history), std::invalid_argument);
     EXPECT_EQ(history.frame_count(), 11u);
-    astro::io::record(file, sim, .1, {.velocities = true}, {.overwrite = true});
-    EXPECT_EQ(astro::io::read(file).time(0), history.time(10));
+    io::record(file, sim, .1, {.save_velocities = true}, {.overwrite = true});
+    EXPECT_EQ(io::read(file).time(0), history.time(10));
 }
 #endif
 
@@ -215,7 +216,7 @@ TEST(Stage19, FramesAndUnits)
     namespace path = plots::trajectory;
     auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
                                   units::astronomical);
-    auto sim = make_simulation<fixed::leapfrog>(std::move(binary), hours(1));
+    auto sim = make_sim<fixed::leapfrog>(std::move(binary), hours(1));
     const auto history = sim.run(hours(5));
     const auto relative = path::frame(history, history.ids()[0]);
     const auto fig = path::xy<units::kilometer>(relative);
@@ -226,4 +227,47 @@ TEST(Stage19, FramesAndUnits)
     EXPECT_EQ(path::xyz(centered).lines().size(), 2u);
     EXPECT_EQ(relative.velocity(0, history.ids()[0]), (astro::vec3<double>{}));
     EXPECT_EQ(sim.solver().get_nstep(), 5u);
+}
+
+TEST(Stage19, OrdinaryComparisonUsesIndependentClocks)
+{
+    using namespace astro;
+    const auto binary = presets::binary();
+    auto lf = make_sim(binary, fixed::leapfrog(.01));
+    auto dp = make_sim(binary, adaptive::dopri54(.02, {.rtol = 1e-10, .atol = 1e-12}));
+    const std::array histories{lf.run(1.), dp.run(1.), lf.run(1.)};
+    plots::comparison compare(histories);
+    const auto paths = compare.xy();
+    const auto energy = compare.energy_error();
+    EXPECT_EQ(paths.lines().size(), 6u);
+    EXPECT_EQ(energy.lines().size(), 3u);
+    const auto &[label, time, values, z] = *energy.lines()[1];
+    EXPECT_EQ(time.size(), histories[1].frame_count());
+    plots::comparison pair(histories[0], histories[1]);
+    EXPECT_THROW((void)pair.reference(histories[0]).position_error(), std::invalid_argument);
+    EXPECT_THROW(pair.xy().animate(), std::invalid_argument);
+    const auto ecc = pair.eccentricity(histories[0].ids()[0], histories[0].ids()[1]);
+    EXPECT_EQ(ecc.lines().size(), 2u);
+    const auto spatial = pair.xyz();
+    EXPECT_EQ(spatial.lines().size(), 4u);
+    plots::comparison named;
+    named.add("First", histories[0]).add("Second", histories[1]);
+    EXPECT_THROW(named.add("First", histories[2]), std::invalid_argument);
+    const auto drift = named.angular_momentum_error();
+    EXPECT_EQ(drift.lines().size(), 2u);
+}
+
+TEST(Stage19, ReferenceComparisonUsesMatchingClocks)
+{
+    using namespace astro;
+    const auto binary = presets::binary();
+    const auto a = make_sim(binary, fixed::leapfrog(.01)).run(1.);
+    const auto b = make_sim(binary, fixed::rk4(.01)).run(1.);
+    plots::comparison pair(a, b);
+    pair.reference(a);
+    const auto error = pair.position_error();
+    EXPECT_EQ(error.lines().size(), 1u);
+    const auto velocity = pair.velocity_error();
+    EXPECT_EQ(velocity.lines().size(), 1u);
+    EXPECT_NO_THROW(pair.xy().animate());
 }

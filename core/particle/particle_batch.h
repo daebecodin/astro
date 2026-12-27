@@ -129,6 +129,25 @@ template <math::floating_point real = double> class particle_batch
     /** Reserve space for n active particles without changing the size. */
     void reserve(std::size_t n);
 
+    /// Restore a saved batch with stable IDs, including gaps from erased bodies.
+    static particle_batch restore(astro::unit_system units, std::span<const particle_id> ids, auto body_at)
+    {
+        particle_batch result(units);
+        result.reserve(ids.size());
+        for (std::size_t i = 0; i < ids.size(); ++i)
+        {
+            const auto [key] = ids[i];
+            if (key >= result.slots_.max_size()) throw std::length_error("Particle ID exceeds slot capacity");
+            if (key >= result.slots_.size()) result.slots_.resize(key + 1, invalid_slot);
+            if (result.slots_[key] != invalid_slot) throw std::invalid_argument("Duplicate particle ID");
+            const auto body = body_at(i);
+            if (!valid_particle(body)) throw std::invalid_argument("Invalid saved particle");
+            result.append(ids[i], body);
+            result.slots_[key] = i;
+        }
+        return result;
+    }
+
     /** Unknown or erased IDs throw std::out_of_range. */
     [[nodiscard]] std::size_t slot_for(particle_id id) const;
 

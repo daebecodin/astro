@@ -668,7 +668,7 @@ For a window, also enable `PLOTS_GUI` and link `plots_gui`. For file input, enab
 #include "astro.h"
 #include "plot.h"
 
-auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
+auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01);
 auto history = sim.record(6.3);
 auto dashboard = plots::matrix({
     plots::trajectory::xy(history),
@@ -678,7 +678,7 @@ auto dashboard = plots::matrix({
 });
 ```
 
-Use the same calls with an open `astro::io::hdf5_reader<double>` from
+Use the same calls with an open `io::hdf5_reader<double>` from
 `io/hdf5/hdf5_reader.h`. Each call materializes the selected projection for all
 recorded bodies and frames, one path at a time. No solver is invoked. The figure
 owns its samples and remains valid after the reader or history is destroyed.
@@ -711,7 +711,7 @@ using namespace astro;
 
 auto stars = presets::binary();
 auto source = make_system(stars);
-auto sim = make_simulation<fixed::leapfrog>(source, .01);
+auto sim = make_sim<fixed::leapfrog>(source, .01);
 auto run = sim.run(20, {.save_interval=.05, .diagnostics_every=2});
 plots::measurements data(run);
 auto energy = plots::figure::xy().line(data.time(), data.total_energy());
@@ -723,10 +723,34 @@ plots::show(dashboard);
 
 `make_system` consumes the batch. Independent simulations can share the immutable
 source. `sim.run` starts at the current epoch and returns an owning trajectory with
-all bodies and velocities by default. Set `.console=true` for one summary and
-`.output=&stream` to redirect it. The lower-level `record` keeps velocities off by
+all bodies and velocities by default. Use `sim.report(io::console{}).run(20)` for console output.
+Set `.save_velocities=false` for positions alone. The lower-level `record` keeps velocities off by
 default. Coordinate storage alone costs about six scalars per body per frame with
 velocities. For large runs consider streaming to disk.
+
+### Comparing recorded simulations
+
+```cpp
+plots::comparison compare(lf, dp);
+auto paths = compare.xy();
+auto drift = compare.energy_error();
+plots::matrix({paths, drift}).interface().show();
+```
+
+Pass any number of trajectory variables, a stable range of trajectories, or use
+`plots::comparison compare;` and `compare.add("Leapfrog", lf).add("DOPRI54", dp);`.
+Keep the borrowed recordings alive and unchanged while constructing figures.
+Overlay plots retain independent sample grids in compatible units. Synchronized
+trajectory playback needs matching epochs. `compare.reference(lf).position_error()`
+and `compare.velocity_error()` plot the maximum error over matching particle IDs at
+each common epoch. Mismatched grids are rejected. No interpolation is performed.
+
+Figures and matrices both support `.show()` for a plain window and
+`.interface().show()` for the research interface. Use
+`plots::display(paths).interface().overlay(false).show()` for explicit overrides.
+All forms use the same renderer.
+
+### Recorded measurements
 
 `plots::measurements` and `plots::trajectory::frame` borrow a history. Keep it alive
 and unchanged. Figures own their projected samples. Energy is evaluated lazily,
@@ -843,9 +867,9 @@ timestamps. `.tooltip(series)` adds one extra value per sample to the overlay.
 ```cpp
 #include "io/hdf5.h"
 
-astro::io::write("binary.h5", run);
-auto restored = astro::io::read("binary.h5");
-astro::io::record("next.h5", sim, 20, {.save_interval=.05, .velocities=true});
+io::write("binary.h5", run);
+auto restored = io::read("binary.h5");
+io::record("next.h5", sim, 20, {.save_interval=.05, .save_velocities=true});
 plots::save(dashboard, "conservation.png", "output", {.width=1920, .height=1080});
 ```
 
@@ -859,13 +883,20 @@ created if missing. A bare filename gains the PNG suffix. Set `.transparent=true
 or `.fraction=.5` for transparency or a playback position. The default is the
 final frame. Export outside an active ImGui host.
 
+The headless [simulation example](../examples/simulation.cpp) builds as
+`astro_simulation` without plotting dependencies. It reports one physical year
+of integration and prints the first recorded frame.
+
 With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following [examples](../examples).
 
-- `astro_binary` displays the default planar binary using `plots::system`.
+- `astro_binary` displays a positions-only recording with `plots::trajectory::xy(history).show()`.
 - `astro_viewer` shows an inclined binary with a shared XY and XYZ playback clock.
 - `astro_hdf5_viewer` requires `ASTRO_HDF5`. It writes a binary trajectory to
-  `binary.h5` in the working directory on the first run, then reads and animates
-  it. Later runs reuse the file without overwriting it.
+  `binary.h5` on the first run. It uses `io::read` for the stored trajectory and
+  `io::load` for the initial conditions of a fresh DOPRI54 run. The dashboard
+  compares the orbits and energy errors. Later runs reuse the file.
+- `astro_figure_eight` compares Leapfrog and DOPRI54 over two million years
+  with a shared reporting configuration and a 1,000-year sampling interval.
 - `astro_bench` displays the binary benchmark. Horizontal intervals show the
   middle half of trial runtimes. Diamonds identify nondominated settings.
 - `astro_export` saves a planar trajectory to `output/binary.png` without

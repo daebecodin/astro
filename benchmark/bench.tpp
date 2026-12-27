@@ -124,7 +124,8 @@ bench<R> &bench<R>::against(const steps<S> &sizes, const tolerances<T> &errors)
 /** Dispatch once per trial. No erased callback runs inside the force loop. */
 template <math::floating_point R> template <class Solver> void bench<R>::add(R step, std::optional<tolerance> error)
 {
-    Solver prototype(step);
+    using numerical = nbody::solver_for<Solver>;
+    numerical prototype(step);
     if (error)
     {
         if constexpr (requires { prototype.get_atol(); })
@@ -147,7 +148,7 @@ template <math::floating_point R> template <class Solver> void bench<R>::add(R s
                            }
                            using clock = std::chrono::steady_clock;
                            const auto start = clock::now();
-                           if constexpr (std::derived_from<Solver, ode::ode_fixed<Solver, R>>)
+                           if constexpr (std::derived_from<numerical, ode::ode_fixed<numerical, R>>)
                            {
                                sim.solve(duration, ode::endpoint_policy::exact);
                            }
@@ -173,36 +174,36 @@ void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const sou
 {
     using clock = std::chrono::steady_clock;
     auto [path, grid, wall] = row.recordings();
+    const auto &solver = sim.solver();
     const auto &[count, warmup, every, interval, diagnostics] = options;
     std::optional<nbody::recorder<R>> sampler;
     if (interval)
     {
-        sampler.emplace(nbody::record_options{.save_interval = interval, .velocities = true});
+        sampler.emplace(nbody::record_options{.save_interval = interval, .save_velocities = true});
         grid.emplace(initial->particles().ids(), true);
-        sampler->begin_run(initial, sim.solver());
+        sampler->begin_run(initial, solver);
         sampler->initial(sim.time(), sim.state(), *grid);
     }
     wall.push_back(0);
     double last{};
     const auto start = clock::now();
-    path = sim.profile(duration,
-                       {.save_every = every, .velocities = true, .diagnostics_every = diagnostics ? every : 0}, [&] {
-                           last = std::chrono::duration<double>(clock::now() - start).count();
-                           if (sim.solver().get_nstep() % every == 0)
-                           {
-                               wall.push_back(last);
-                           }
-                           if (sampler)
-                           {
-                               sampler->sample(sim.solver(), *grid);
-                           }
-                       });
+    path = sim.profile(
+        duration, {.save_every = every, .save_velocities = true, .diagnostics_every = diagnostics ? every : 0}, [&] {
+            last = std::chrono::duration<double>(clock::now() - start).count();
+            if (solver.get_nstep() % every == 0)
+            {
+                wall.push_back(last);
+            }
+            if (sampler)
+            {
+                sampler->sample(solver, *grid);
+            }
+        });
     if (wall.size() < path->frame_count())
     {
         wall.push_back(last);
     }
-    if (wall.size() != path->frame_count() ||
-        !ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration))
+    if (wall.size() != path->frame_count() || !ode::detail::solve_done(sim.time(), solver.get_last_dt(), duration))
     {
         throw std::runtime_error("Incomplete benchmark trace");
     }
@@ -210,7 +211,7 @@ void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const sou
     if (sampler)
     {
         sampler->final(sim.time(), sim.state(), *grid);
-        sampler->end_run(sim.solver(), *grid);
+        sampler->end_run(solver, *grid);
     }
     row.summarize();
 }
@@ -243,21 +244,22 @@ template <math::floating_point R> auto bench<R>::run(time_input span) const -> s
         {
             const auto i = (round + j) % rows.size();
             const auto &[entry, execute] = jobs_[i];
-            auto [times, failure] = rows[i].status();
+            auto &row = rows[i];
+            auto [times, failure] = row.status();
             if (!failure.empty())
             {
                 continue;
             }
             try
             {
-                execute(rows[i], duration, round == warmup + trials);
+                execute(row, duration, round == warmup + trials);
                 if (round < warmup)
                 {
                     times.clear();
                 }
                 if (baseline && round == warmup + trials)
                 {
-                    rows[i].compare(baseline);
+                    row.compare(baseline);
                 }
             }
             catch (const std::exception &error)

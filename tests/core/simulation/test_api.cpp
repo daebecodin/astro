@@ -17,8 +17,9 @@ TEST(Api, OrbitalHierarchy)
     const auto satellite = bodies.add(planet, moon, {.semi_major_axis = 0.5});
     EXPECT_EQ(bodies.primary(), sun);
     EXPECT_EQ(bodies.size(), 3u);
-    EXPECT_DOUBLE_EQ(get_particle(bodies, satellite).position.x, 4.5);
-    EXPECT_DOUBLE_EQ(get_particle(bodies, satellite).velocity.y, 6);
+    const auto &[name, mass, radius, position, velocity] = get_particle(bodies, satellite);
+    EXPECT_DOUBLE_EQ(position.x, 4.5);
+    EXPECT_DOUBLE_EQ(velocity.y, 6);
     EXPECT_THROW(bodies.set_primary(satellite), std::invalid_argument);
     bodies.set_primary(planet);
     EXPECT_EQ(bodies.size(), 3u);
@@ -38,8 +39,9 @@ TEST(Api, BarycentricShiftIsOptionalAndPreservesRelativeMotion)
     bodies.add({"B", 1, 0, {6, 0, 0}, {0, 8, 0}});
     auto original = bodies;
     const auto unchanged = make_system(original);
-    EXPECT_EQ(unchanged->initial_state().pos.x[0], 2);
-    EXPECT_EQ(unchanged->initial_state().vel.y[0], 4);
+    const auto &[original_pos, original_vel] = unchanged->initial_state();
+    EXPECT_EQ(original_pos.x[0], 2);
+    EXPECT_EQ(original_vel.y[0], 4);
 
     const auto shifted = make_system(bodies, {.softening = 0.125,
                                               .gravity = gravity_solver::barnes_hut,
@@ -51,10 +53,11 @@ TEST(Api, BarycentricShiftIsOptionalAndPreservesRelativeMotion)
     EXPECT_EQ(vel.y[0], -1);
     EXPECT_EQ(vel.y[1], 3);
     const auto &config = shifted->config();
-    EXPECT_EQ(config.G, 2);
-    EXPECT_EQ(config.softening, 0.125);
-    EXPECT_EQ(config.gravity, gravity_solver::barnes_hut);
-    EXPECT_EQ(config.opening_angle, 0.25);
+    const auto &[G, softening, gravity, opening_angle] = config;
+    EXPECT_EQ(G, 2);
+    EXPECT_EQ(softening, 0.125);
+    EXPECT_EQ(gravity, gravity_solver::barnes_hut);
+    EXPECT_EQ(opening_angle, 0.25);
 }
 
 TEST(Api, UndefinedBarycenterPreservesBatch)
@@ -63,8 +66,9 @@ TEST(Api, UndefinedBarycenterPreservesBatch)
     bodies.add({"Tracer", 0, 0, {1, 2, 3}, {4, 5, 6}});
     EXPECT_THROW((void)make_system(bodies, {.shift_to_barycentric_frame = true}), std::domain_error);
     ASSERT_EQ(bodies.size(), 1u);
-    EXPECT_EQ(bodies.initial_state().pos.x[0], 1);
-    EXPECT_EQ(bodies.initial_state().vel.z[0], 6);
+    const auto &[pos, vel] = bodies.initial_state();
+    EXPECT_EQ(pos.x[0], 1);
+    EXPECT_EQ(vel.z[0], 6);
     EXPECT_NO_THROW((void)make_system(bodies));
 }
 
@@ -73,8 +77,8 @@ TEST(Api, DurationAndRecording)
     particle_batch bodies(units::astronomical, {.name = "Sun", .mass = 1});
     bodies.add({.name = "Earth", .mass = earth_masses(1)}, {.semi_major_axis = au(1)});
     auto source = make_system(bodies);
-    auto sim = make_simulation<fixed::leapfrog>(source, hours(12));
-    auto history = sim.record(days(3), {.save_interval = days(1), .velocities = true});
+    auto sim = make_sim<fixed::leapfrog>(source, hours(12));
+    auto history = sim.record(days(3), {.save_interval = days(1), .save_velocities = true});
     ASSERT_EQ(history.frame_count(), 4u);
     EXPECT_DOUBLE_EQ(history.frame(1).time, 1.0 / 365.25);
     EXPECT_DOUBLE_EQ(*history.metadata()->settings->save_interval, 1.0 / 365.25);
@@ -94,7 +98,7 @@ TEST(Api, DurationAndRecording)
 TEST(Api, ChronoAndPhysicalTimesShareOneScale)
 {
     particle_batch bodies(units::si, {"Star", 1});
-    auto sim = make_simulation<fixed::leapfrog>(make_system(bodies), std::chrono::milliseconds{125});
+    auto sim = make_sim<fixed::leapfrog>(make_system(bodies), std::chrono::milliseconds{125});
     sim.step(seconds(0.25));
     sim.solve(std::chrono::milliseconds{250});
     EXPECT_EQ(sim.time(), 0.5);
@@ -114,8 +118,8 @@ TEST(Api, CustomUnitsAndSolverFamilies)
     EXPECT_DOUBLE_EQ(bodies.radii()[0], 6371);
     EXPECT_DOUBLE_EQ(bodies.initial_state().pos.x[1], 7000);
     const auto source = make_system(bodies);
-    auto first = make_simulation<adaptive::dopri54>(source, seconds(1));
-    auto second = make_simulation<adaptive::gr15>(source, seconds(1));
+    auto first = make_sim<adaptive::dopri54>(source, seconds(1));
+    auto second = make_sim<adaptive::gr15>(source, seconds(1));
     first.solve(minutes(1));
     second.solve(minutes(1));
     EXPECT_NEAR(first.time(), second.time(), 1e-14);
@@ -128,9 +132,31 @@ TEST(Api, NormalizedUsesNumericTimesOnly)
     EXPECT_THROW(bodies.add({"Test", 0}, {.semi_major_axis = au(1)}), std::invalid_argument);
     auto source = make_system(bodies);
     EXPECT_EQ(source->config().G, 2.5);
-    EXPECT_THROW(make_simulation<adaptive::gr15>(source, days(1)), std::invalid_argument);
-    auto sim = make_simulation<fixed::rk4>(source, 0.01);
+    EXPECT_THROW(make_sim<adaptive::gr15>(source, days(1)), std::invalid_argument);
+    auto sim = make_sim<fixed::rk4>(source, 0.01);
     EXPECT_THROW((void)sim.record(1, {.save_interval = days(1)}), std::invalid_argument);
     EXPECT_EQ(sim.record(0.02).frame_count(), 3u);
 }
 } // namespace
+
+TEST(Api, ConfiguredMethodsResolvePhysicalStepsAndEpoch)
+{
+    using namespace astro;
+    const auto scales = units::normalized(solar_masses(1), years(100'000));
+    particle_batch bodies(scales);
+    bodies.add({"A", 1, 0, {-.5, 0, 0}, {0, -.5, 0}});
+    bodies.add({"B", 1, 0, {.5, 0, 0}, {0, .5, 0}});
+    const initial_conditions initial{std::move(bodies), years(100)};
+    auto lf = make_sim(initial, fixed::leapfrog(years(100)));
+    auto dp =
+        make_sim(initial, adaptive::dopri54(years(100),
+                                            {.rtol = 1e-10, .atol = 1e-12, .max_dt = years(500), .max_retries = 12}));
+    EXPECT_DOUBLE_EQ(lf.time(), .001);
+    EXPECT_DOUBLE_EQ(lf.timestep(), .001);
+    EXPECT_DOUBLE_EQ(dp.solver().get_rtol(), 1e-10);
+    EXPECT_DOUBLE_EQ(dp.solver().get_atol(), 1e-12);
+    EXPECT_DOUBLE_EQ(dp.solver().get_dt_max(), .005);
+    EXPECT_EQ(dp.solver().get_max_retries(), 12u);
+    EXPECT_FALSE(dp.run(years(500), {.save_velocities = false}).has_velocities());
+    EXPECT_TRUE(lf.run(years(500)).has_velocities());
+}

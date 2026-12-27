@@ -3,7 +3,7 @@
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
 
-namespace astro::io::detail
+namespace io::detail
 {
 inline auto read_ids(const File &file)
 {
@@ -32,11 +32,11 @@ inline auto read_ids(const File &file)
     return ids;
 }
 
-template <math::floating_point real>
-vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset, std::size_t rows, std::size_t width,
+template <astro::math::floating_point real>
+astro::vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset, std::size_t rows, std::size_t width,
                            std::size_t slot = 0)
 {
-    vec3_soa<real> data;
+    astro::vec3_soa<real> data;
     data.resize(rows * width);
     auto &[x, y, z] = data;
     real *buffers[] = {x.data(), y.data(), z.data()};
@@ -47,10 +47,10 @@ vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset, std::s
     return data;
 }
 
-template <math::floating_point real>
-std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
+template <astro::math::floating_point real>
+std::optional<astro::nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
                                                        std::size_t frames, bool velocities,
-                                                       nbody::diagnostic_options diagnostics)
+                                                       astro::nbody::diagnostic_options diagnostics)
 {
     if (!file.exist(schema::statistics))
     {
@@ -64,12 +64,12 @@ std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::sp
         }
         return std::nullopt;
     }
-    nbody::run_metadata<real> run{};
+    astro::nbody::run_metadata<real> run{};
     auto settings = read_settings<real>(file, ids);
     settings->diagnostics = diagnostics;
     run.settings = std::move(settings);
     statistics(read_fields{file.getGroup(schema::statistics)}, run);
-    nbody::detail::check_run(run, frames, velocities);
+    astro::nbody::detail::check_run(run, frames, velocities);
     return run;
 }
-} // namespace astro::io::detail
+} // namespace io::detail

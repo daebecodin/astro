@@ -1,0 +1,105 @@
+/** @file
+ * Bind a fixed or adaptive integrator to a simulation's time scale.
+ */
+#pragma once
+
+#include "core/ode/ode.h"
+#include "units/quantity/quantity_input.h"
+#include <optional>
+
+namespace astro
+{
+/** Error tolerances are numerical. Step bounds use the same units as the initial step. */
+struct adaptive_options
+{
+    std::optional<double> rtol{}, atol{};
+    std::optional<time_input> min_dt{}, max_dt{};
+    std::optional<std::size_t> max_retries{};
+};
+
+namespace nbody
+{
+/** A reusable method specification has no evolving solution or controller state. */
+template <class Solver> class method
+{
+    static constexpr bool adaptive = requires(Solver &s) { s.set_tolerances(0., 0.); };
+    struct empty
+    {
+    };
+    time_input step_;
+    [[no_unique_address]] std::conditional_t<adaptive, adaptive_options, empty> options_{};
+
+  public:
+    using solver_type = Solver;
+
+    /// Retain the input units until the initial system is known.
+    constexpr explicit method(time_input step) : step_(step)
+    {
+    }
+
+    /// Only adaptive integrators accept error controls.
+    constexpr method(time_input step, adaptive_options options)
+        requires adaptive
+        : step_(step), options_(options)
+    {
+    }
+
+    /// Construct a fresh numerical solver, resolving physical times exactly once.
+    template <math::floating_point R> Solver bind(const unit_system &units) const
+    {
+        Solver solver(astro::resolve<R>(step_, units));
+        if constexpr (adaptive)
+        {
+            const auto &[relative, absolute, minimum, maximum, retries] = options_;
+            if (absolute || relative)
+            {
+                solver.set_tolerances(absolute ? numeric::checked_cast<R>(*absolute) : solver.get_atol(),
+                                      relative ? numeric::checked_cast<R>(*relative) : solver.get_rtol());
+            }
+            if (minimum || maximum)
+            {
+                solver.set_dt_bounds(minimum ? astro::resolve<R>(*minimum, units) : solver.get_dt_min(),
+                                     maximum ? astro::resolve<R>(*maximum, units) : solver.get_dt_max());
+            }
+            if (retries)
+            {
+                solver.set_max_retries(*retries);
+            }
+        }
+        return solver;
+    }
+};
+
+/// Accept both a public method specification and a low-level ODE type in template APIs.
+template <class S> struct numerical_solver
+{
+    using type = S;
+};
+template <class S> struct numerical_solver<method<S>>
+{
+    using type = S;
+};
+template <class S> using solver_for = typename numerical_solver<S>::type;
+} // namespace nbody
+
+/** Application-level fixed methods accept typed or numerical time steps. */
+struct fixed
+{
+    using euler = nbody::method<ode::fixed<>::euler>;
+    using euler_cromer = nbody::method<ode::fixed<>::euler_cromer>;
+    using leapfrog = nbody::method<ode::fixed<>::leapfrog>;
+    using rk4 = nbody::method<ode::fixed<>::rk4>;
+    using adams_bashforth = nbody::method<ode::fixed<>::adams_bashforth>;
+    using whfast = nbody::method<ode::fixed<>::whfast>;
+};
+
+/** Application-level adaptive methods share named tolerance and timestep settings. */
+struct adaptive
+{
+    using rkf45 = nbody::method<ode::adaptive<>::rkf45>;
+    using dopri54 = nbody::method<ode::adaptive<>::dopri54>;
+    using rkf78 = nbody::method<ode::adaptive<>::rkf78>;
+    using vern65 = nbody::method<ode::adaptive<>::vern65>;
+    using gr15 = nbody::method<ode::adaptive<>::gr15>;
+};
+} // namespace astro

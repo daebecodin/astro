@@ -16,14 +16,16 @@ namespace detail
 /** Validate a sorted copy so the requested output order stays intact. */
 inline void check_record_options(const record_options &options)
 {
+    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
+                 diagnostics] = options;
     std::optional<double> interval;
-    if (options.save_interval)
+    if (spacing)
     {
-        interval = options.save_interval->value;
+        interval = spacing->value;
     }
-    check_cadence(options.save_every, interval, !options.save_times.empty());
+    check_cadence(every, interval, !schedule.empty());
 
-    if (options.diagnostics_every && options.diagnostics.save_every)
+    if (cadence && diagnostics.save_every)
     {
         throw std::invalid_argument("Select one diagnostic interval");
     }
@@ -32,7 +34,7 @@ inline void check_record_options(const record_options &options)
         check_diagnostic_options(options.resolved_diagnostics());
     }
 
-    auto sorted = options.particles;
+    auto sorted = selected;
     std::ranges::sort(sorted);
     const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
     if (duplicate)
@@ -78,16 +80,22 @@ void check_destination(const auto &storage, std::span<const particle::particle_i
 template <math::floating_point real> recorder<real>::recorder(record_options options) : options_(std::move(options))
 {
     detail::check_record_options(options_);
-    if (options_.save_interval && !options_.save_interval->physical)
+    if (options_.save_interval)
     {
-        sampler_.emplace(numeric::checked_cast<real>(options_.save_interval->value));
+        const auto &[value, physical] = *options_.save_interval;
+        if (!physical)
+        {
+            sampler_.emplace(numeric::checked_cast<real>(value));
+        }
     }
 }
 
 template <math::floating_point real>
 recorder<real>::recorder(record_options options, std::vector<real> save_times) : recorder(std::move(options))
 {
-    if (options_.save_every != 1 || options_.save_interval || !options_.save_times.empty())
+    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
+                 diagnostics] = options_;
+    if (every != 1 || spacing || !schedule.empty())
     {
         throw std::invalid_argument("Select one recording cadence");
     }
@@ -156,21 +164,23 @@ void recorder<real>::start_session(const std::shared_ptr<const system<real>> &sy
 template <math::floating_point real> run_counts recorder<real>::current_counts(const auto &solver) const
 {
     auto counts = metadata_.value().counts;
-    const auto now = detail::solver_counts(solver);
-    counts.accepted += now.accepted - baseline_.accepted;
-    counts.rejected += now.rejected - baseline_.rejected;
-    counts.evaluations += now.evaluations - baseline_.evaluations;
+    auto &[accepted, rejected, evaluations] = counts;
+    const auto &[steps, retries, calls] = detail::solver_counts(solver);
+    const auto &[first_step, first_retry, first_call] = baseline_;
+    accepted += steps - first_step;
+    rejected += retries - first_retry;
+    evaluations += calls - first_call;
     return counts;
 }
 
 template <math::floating_point real>
 void recorder<real>::end_run(const auto &solver, recording_storage<real> auto &storage, bool interrupted)
 {
-    auto &run = metadata_.value();
-    run.counts = current_counts(solver);
-    run.end_time = solver.get_t();
-    run.samples = samples_;
-    run.interrupted |= interrupted;
+    auto &[settings, start, end, counts, samples, stopped] = metadata_.value();
+    counts = current_counts(solver);
+    end = solver.get_t();
+    samples = samples_;
+    stopped |= interrupted;
     if constexpr (requires { storage.set_metadata(*metadata_); })
     {
         storage.set_metadata(*metadata_);
@@ -180,21 +190,23 @@ void recorder<real>::end_run(const auto &solver, recording_storage<real> auto &s
 /** Reuse the selected-state buffers and resolve each requested ID once per session. */
 template <math::floating_point real> void recorder<real>::initialize(const system<real> &system)
 {
+    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
+                 diagnostics] = options_;
     const auto &particles = system.particles();
     if (numeric::nonzero(source_size_))
     {
         return check_source(particles);
     }
 
-    if (options_.save_interval && options_.save_interval->physical)
+    if (spacing && spacing->physical)
     {
-        sampler_.emplace(astro::resolve<real>(*options_.save_interval, system.units()));
+        sampler_.emplace(astro::resolve<real>(*spacing, system.units()));
     }
-    if (!options_.save_times.empty())
+    if (!schedule.empty())
     {
         std::vector<real> times;
-        times.reserve(options_.save_times.size());
-        for (const auto t : options_.save_times)
+        times.reserve(schedule.size());
+        for (const auto t : schedule)
         {
             times.push_back(astro::resolve<real>(t, system.units()));
         }
@@ -202,7 +214,7 @@ template <math::floating_point real> void recorder<real>::initialize(const syste
     }
 
     const auto source = particles.ids();
-    if (options_.particles.empty())
+    if (selected.empty())
     {
         all_ids_.assign(source.begin(), source.end());
     }
@@ -273,7 +285,7 @@ template <math::floating_point real> const ode::state<real> &recorder<real>::sel
     for (std::size_t i = 0; i < slots_.size(); ++i)
     {
         selected_pos.set(i, pos.at(slots_[i]));
-        if (options_.velocities || sampler_)
+        if (options_.save_velocities || sampler_)
         {
             selected_vel.set(i, vel.at(slots_[i]));
         }
@@ -297,6 +309,8 @@ void recorder<real>::publish(real time, const ode::state<real> &state, recording
 template <math::floating_point real>
 void recorder<real>::initial(real time, const ode::state<real> &state, recording_storage<real> auto &storage)
 {
+    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
+                 diagnostics] = options_;
     check_state(time, state);
     if constexpr (!detail::diagnostic_storage<decltype(storage), real>)
     {
@@ -307,17 +321,17 @@ void recorder<real>::initial(real time, const ode::state<real> &state, recording
     }
 
     /* Set up storage before the first sample, even when the initial frame is disabled. */
-    if constexpr (requires { storage.initialize(ids(), options_.velocities); })
+    if constexpr (requires { storage.initialize(ids(), velocities); })
     {
         if (!observed_time_)
         {
-            storage.initialize(ids(), options_.velocities);
+            storage.initialize(ids(), velocities);
         }
     }
-    detail::check_destination(storage, ids(), options_.velocities);
+    detail::check_destination(storage, ids(), velocities);
     const auto &source = selection(state);
     const bool scheduled = sampler_ && sampler_->begin(time, source);
-    const bool first = options_.initial && !observed_time_;
+    const bool first = include_start && !observed_time_;
     if (scheduled || first)
     {
         publish(time, source, storage);

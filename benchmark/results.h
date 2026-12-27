@@ -5,6 +5,7 @@
 
 #include "core/analysis/system/conservation.h"
 #include "methods.h"
+#include "core/analysis/system/differences.h"
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -13,16 +14,6 @@
 
 namespace astro
 {
-namespace detail
-{
-/** Accept endpoint roundoff without merging physically distinct time grids. */
-template <math::floating_point R> constexpr bool same_epoch(R first, R second) noexcept
-{
-    const R scale = std::max(std::abs(first), std::abs(second));
-    return std::abs(first - second) <= 8 * std::numeric_limits<R>::epsilon() * scale;
-}
-} // namespace detail
-
 /** A setting is dominated if another improves either metric without worsening the other. */
 inline bool dominated(double cost, double error, std::span<const double> runtimes, std::span<const double> errors)
 {
@@ -137,29 +128,9 @@ template <math::floating_point R> struct bench_result
     /** Maximum body-wise Euclidean difference on the common physical grid. */
     void compare(std::shared_ptr<const bench_result> baseline)
     {
-        const auto &a = history();
-        const auto &b = baseline->history();
-        if (a.frame_count() != b.frame_count())
-        {
-            throw std::invalid_argument("Reference sample counts differ");
-        }
-        for (std::size_t i = 0; i < a.frame_count(); ++i)
-        {
-            if (!detail::same_epoch(a.time(i), b.time(i)))
-            {
-                throw std::invalid_argument("Reference sample times differ");
-            }
-            R position{}, velocity{};
-            const auto &[ta, pa, va] = a.frame(i);
-            const auto &[tb, pb, vb] = b.frame(i);
-            for (std::size_t j = 0; j < a.particle_count(); ++j)
-            {
-                position = std::max(position, math::error::absolute_error(pa.at(j), pb.at(j)));
-                velocity = std::max(velocity, math::error::absolute_error(va->at(j), vb->at(j)));
-            }
-            position_error.push_back(position);
-            velocity_error.push_back(velocity);
-        }
+        auto [positions, velocities] = analysis::differences(history(), baseline->history());
+        position_error = std::move(positions);
+        velocity_error = std::move(velocities);
         reference = std::move(baseline);
     }
 

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace astro::io::schema
+namespace io::schema
 {
 inline constexpr unsigned version = 1;
 inline constexpr auto version_key = "schema_version";
@@ -33,9 +33,9 @@ inline constexpr auto units = "units";
 inline constexpr auto recording = "recording";
 inline constexpr auto save_times = "save_times";
 inline constexpr auto statistics = "statistics";
-} // namespace astro::io::schema
+} // namespace io::schema
 
-namespace astro::io::detail
+namespace io::detail
 {
 using axis_datasets = std::array<HighFive::DataSet, 3>;
 
@@ -75,4 +75,4 @@ inline axis_datasets axes(const std::array<const char *, 3> &paths, auto &&datas
 {
     return {dataset(paths[0]), dataset(paths[1]), dataset(paths[2])};
 }
-} // namespace astro::io::detail
+} // namespace io::detail

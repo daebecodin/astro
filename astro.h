@@ -35,8 +35,7 @@
 namespace astro
 {
 using real = double;
-using fixed = ode::fixed<real>;
-using adaptive = ode::adaptive<real>;
+using initial_conditions = nbody::initial_conditions<real>;
 using embedded = ode::embedded<real>;
 
 using particle::body_properties;
@@ -52,7 +51,7 @@ using trajectory = nbody::trajectory<real>;
 using nbody::diagnostic_options;
 using diagnostic_history = nbody::diagnostic_history<real>;
 using nbody::gravity_solver;
-using nbody::make_simulation;
+using nbody::make_sim;
 using nbody::make_system;
 using nbody::record_options;
 using nbody::run_options;

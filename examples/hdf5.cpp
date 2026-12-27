@@ -1,24 +1,29 @@
 /** @file
- * Save a binary trajectory and replay the recording from HDF5.
+ * Compare a saved Leapfrog trajectory with DOPRI54 from the same initial state.
  */
-#include "io/hdf5.h"
 #include "astro.h"
+#include "io.h"
 #include "plot.h"
 
 #include <filesystem>
 
-/// Create the recording once and replay it on subsequent runs.
+/// Create the reference recording once and reuse its initial conditions.
 int main()
 {
+    using namespace astro;
     const std::filesystem::path file = "binary.h5";
     if (!std::filesystem::exists(file))
     {
-        auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
-        astro::io::write(file, sim.run(20));
+        auto leapfrog = make_sim(presets::binary(), fixed::leapfrog(.01));
+        io::write(file, leapfrog.run(20));
     }
 
-    const auto history = astro::io::read(file);
-    auto xy = plots::trajectory::xy(history);
-    auto xyz = plots::trajectory::xyz(history);
-    plots::show(plots::matrix({xy, xyz}).animate().legend(), {.interface = true});
+    io::initial(file);
+    const auto reference = io::read(file);
+    const initial_conditions start = io::load(file);
+    auto dopri = make_sim(start, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+    const auto history = dopri.run(20, {.save_interval = .01});
+
+    const plots::comparison compare(reference, history);
+    plots::matrix({compare.xy(), compare.energy_error()}).interface().show();
 }

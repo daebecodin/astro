@@ -1,3 +1,6 @@
+#include "astro.h"
+#include "io.h"
+#include <sstream>
 #include "core/analysis/physical.h"
 #include "core/ode/ode.h"
 #include "core/simulation/simulation.h"
@@ -34,8 +37,9 @@ template <typename real> class ReaderTest : public ::testing::Test
         state.resize(2);
         for (std::size_t i = 0; i < frames; ++i)
         {
-            state.pos.x[0] = i;
-            state.pos.z[1] = 2 * i;
+            auto &[x, y, z] = state.pos;
+            x[0] = i;
+            z[1] = 2 * i;
             writer.append(i, state);
         }
         writer.close();
@@ -67,10 +71,11 @@ TYPED_TEST(ReaderTest, DiagnosticRangesUseSampleIndicesAndPreserveCounts)
     EXPECT_EQ(reader.frame_count(), 3u);
     EXPECT_EQ(reader.diagnostic_count(), 6u);
     const auto samples = reader.diagnostics(4, 2);
-    EXPECT_EQ(samples.times, (std::vector<double>{1.25, 1.5}));
-    EXPECT_EQ(samples.timesteps, (std::vector<double>{0.125, 0.125}));
-    EXPECT_EQ(samples.evaluations, (std::vector<std::size_t>{10, 12}));
-    EXPECT_EQ(samples.rejections, (std::vector<std::size_t>{0, 0}));
+    const auto &[times, timesteps, evaluations, rejections] = samples;
+    EXPECT_EQ(times, (std::vector<double>{1.25, 1.5}));
+    EXPECT_EQ(timesteps, (std::vector<double>{0.125, 0.125}));
+    EXPECT_EQ(evaluations, (std::vector<std::size_t>{10, 12}));
+    EXPECT_EQ(rejections, (std::vector<std::size_t>{0, 0}));
     EXPECT_TRUE(reader.diagnostics(6, 0).times.empty());
     EXPECT_THROW((void)reader.diagnostics(6, 1), std::out_of_range);
     EXPECT_THROW((void)reader.diagnostics(1, std::numeric_limits<std::size_t>::max()), std::out_of_range);
@@ -98,9 +103,10 @@ TYPED_TEST(ReaderTest, RestoresSelectedDiagnosticsWithoutFrames)
     EXPECT_EQ(reader.diagnostic_settings(), history.diagnostic_settings());
     const auto restored = reader.read();
     EXPECT_EQ(restored.diagnostic_settings(), history.diagnostic_settings());
-    EXPECT_EQ(restored.diagnostics().evaluations, history.diagnostics().evaluations);
-    EXPECT_TRUE(restored.diagnostics().timesteps.empty());
-    EXPECT_TRUE(restored.diagnostics().rejections.empty());
+    const auto &[times, timesteps, evaluations, rejections] = restored.diagnostics();
+    EXPECT_EQ(evaluations, history.diagnostics().evaluations);
+    EXPECT_TRUE(timesteps.empty());
+    EXPECT_TRUE(rejections.empty());
 }
 
 TYPED_TEST(ReaderTest, MissingDiagnosticsAreDisabled)
@@ -187,7 +193,7 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     particle::particle_batch<real> bodies(units::astronomical);
     bodies.add({"Sun", 1});
     const auto source = nbody::make_system(bodies);
-    auto sim = nbody::make_simulation<ode::ode_rk4<real>>(source, hours(12));
+    auto sim = nbody::make_sim<ode::ode_rk4<real>>(source, hours(12));
     nbody::recorder<real> capture({.save_interval = days(1)});
     io::hdf5_writer<real> writer(this->file);
     sim.record(days(1), capture, writer);
@@ -197,10 +203,12 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     io::hdf5_reader<real> reader(this->file);
     ASSERT_TRUE(reader.metadata());
     const auto &settings = *reader.metadata()->settings;
-    EXPECT_EQ(settings.units, (nbody::unit_labels{"AU", "Msun", "yr"}));
-    EXPECT_EQ(settings.gravity.G, units::astronomical.G());
-    ASSERT_TRUE(settings.references);
-    EXPECT_EQ(settings.references->mode, unit_system_mode::physical);
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, particles, every, interval, schedule,
+                 velocities, initial, final, diagnostics] = settings;
+    EXPECT_EQ(labels, (nbody::unit_labels{"AU", "Msun", "yr"}));
+    EXPECT_EQ(config.G, units::astronomical.G());
+    ASSERT_TRUE(refs);
+    EXPECT_EQ(refs->mode, unit_system_mode::physical);
     const auto history = reader.read();
     const auto data = physical(history);
     EXPECT_NEAR(days(data.time(2)).value(), 2., 1e-6);
@@ -208,9 +216,10 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     EXPECT_NEAR(solar_masses(data.mass(Id{0})).value(), 1., 1e-6);
     EXPECT_FALSE(reader.read(0, 1).has_physical_units());
     const auto centers = analysis::physical::center_of_mass(history);
-    EXPECT_NEAR(days(centers.times.back()).value(), 2., 1e-6);
-    EXPECT_EQ(centers.values.back(), meters(0, 0, 0));
-    EXPECT_EQ(settings.save_interval, static_cast<real>(1.0 / 365.25));
+    const auto &[epochs, values] = centers;
+    EXPECT_NEAR(days(epochs.back()).value(), 2., 1e-6);
+    EXPECT_EQ(values.back(), meters(0, 0, 0));
+    EXPECT_EQ(interval, static_cast<real>(1.0 / 365.25));
     EXPECT_EQ(reader.frame_count(), 3u);
 }
 
@@ -220,11 +229,13 @@ TYPED_TEST(ReaderTest, OwnsSelectionsAcrossChunkBoundary)
     this->manual(4098);
     auto frame = Reader(this->file).frame(4096);
     auto path = Reader(this->file).path(Id{2}, 4095, 3);
-    EXPECT_FALSE(frame.velocities);
-    EXPECT_EQ(frame.time, 4096);
-    EXPECT_EQ(frame.positions.x[0], 4096);
-    EXPECT_EQ(path.times, (std::vector<TypeParam>{4095, 4096, 4097}));
-    EXPECT_EQ(path.positions.z, (std::vector<TypeParam>{8190, 8192, 8194}));
+    const auto &[time, positions, velocities] = frame;
+    EXPECT_FALSE(velocities);
+    EXPECT_EQ(time, 4096);
+    EXPECT_EQ(positions.x[0], 4096);
+    const auto &[epochs, coordinates] = path;
+    EXPECT_EQ(epochs, (std::vector<TypeParam>{4095, 4096, 4097}));
+    EXPECT_EQ(coordinates.z, (std::vector<TypeParam>{8190, 8192, 8194}));
 
     Reader reader(this->file);
     EXPECT_FALSE(reader.metadata());
@@ -253,8 +264,9 @@ TYPED_TEST(ReaderTest, GravityMethodRoundTripAndLegacyDefaults)
 
     auto run = Reader(this->file).metadata();
     ASSERT_TRUE(run);
-    EXPECT_EQ(run->settings->gravity.gravity, nbody::gravity_solver::barnes_hut);
-    EXPECT_EQ(run->settings->gravity.opening_angle, 0.375);
+    const auto &[G, softening, gravity, opening_angle] = run->settings->gravity;
+    EXPECT_EQ(gravity, nbody::gravity_solver::barnes_hut);
+    EXPECT_EQ(opening_angle, 0.375);
     const auto remove = [&](const char *key) {
         HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
         file.getGroup("gravity").deleteAttribute(key);
@@ -302,7 +314,7 @@ TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_gr15<real>(0.25));
     nbody::recorder<real> recorder({.particles = {Id{1}, Id{0}},
-                                    .velocities = true,
+                                    .save_velocities = true,
                                     .initial = false,
                                     .final = false,
                                     .units = {.length = "km", .mass = "kg", .time = "s"}},
@@ -315,24 +327,29 @@ TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
     io::hdf5_reader<real> reader(this->file);
     ASSERT_TRUE(reader.metadata());
     const auto &run = *reader.metadata();
-    EXPECT_EQ(run.samples, 3u);
-    EXPECT_EQ(run.counts.accepted, sim.solver().get_nstep());
-    EXPECT_EQ(run.counts.evaluations, sim.solver().get_neval());
-    EXPECT_EQ(run.end_time, 1);
-    const auto &settings = *run.settings;
-    ASSERT_TRUE(settings.adaptive);
-    EXPECT_EQ(settings.adaptive->controller, "PRS23");
-    EXPECT_EQ(settings.units.length, "km");
-    EXPECT_EQ(settings.gravity.softening, 0.25);
-    EXPECT_EQ(settings.particles[0].name, "B");
-    EXPECT_EQ(settings.particles[0].radius, 2);
-    EXPECT_EQ(settings.save_times, recorder.save_times());
-    EXPECT_FALSE(settings.initial);
+    const auto &[configuration, start, end, counts, samples, interrupted] = run;
+    EXPECT_EQ(samples, 3u);
+    const auto &[accepted, rejected, evaluations] = counts;
+    EXPECT_EQ(accepted, sim.solver().get_nstep());
+    EXPECT_EQ(evaluations, sim.solver().get_neval());
+    EXPECT_EQ(end, 1);
+    const auto &settings = *configuration;
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
+                 initial, final, diagnostics] = settings;
+    ASSERT_TRUE(adaptive);
+    EXPECT_EQ(adaptive->controller, "PRS23");
+    EXPECT_EQ(labels.length, "km");
+    EXPECT_EQ(config.softening, 0.25);
+    const auto &[id, label, mass, radius] = bodies[0];
+    EXPECT_EQ(label, "B");
+    EXPECT_EQ(radius, 2);
+    EXPECT_EQ(schedule, recorder.save_times());
+    EXPECT_FALSE(initial);
     EXPECT_EQ(reader.ids()[0], Id{1});
     EXPECT_EQ(reader.velocity(0, Id{1}).y, 2);
     EXPECT_EQ(reader.frame(1).velocities->y[1], 1);
     auto full = reader.read();
-    EXPECT_EQ(full.metadata()->settings, run.settings);
+    EXPECT_EQ(full.metadata()->settings, configuration);
     EXPECT_EQ(full.velocity(1, Id{1}).y, 2);
     auto part = reader.read(1, 1);
     EXPECT_FALSE(part.metadata());
@@ -363,8 +380,10 @@ TYPED_TEST(ReaderTest, FixedSettingsAndPrecision)
     writer.close();
     io::hdf5_reader<double> reader(this->file);
     ASSERT_TRUE(reader.metadata());
-    EXPECT_FALSE(reader.metadata()->settings->adaptive);
-    EXPECT_EQ(reader.metadata()->settings->save_interval, 0.125);
+    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
+                 initial, final, diagnostics] = *reader.metadata()->settings;
+    EXPECT_FALSE(adaptive);
+    EXPECT_EQ(interval, 0.125);
     EXPECT_EQ(reader.read().position(4, Id{1}).y, 1);
     if constexpr (std::same_as<real, double>)
     {
@@ -393,9 +412,10 @@ TYPED_TEST(ReaderTest, SolverFailurePreservesAcceptedFramesAndCounts)
 
         auto history = io::hdf5_reader<real>(this->file).read();
         ASSERT_TRUE(history.metadata());
-        EXPECT_EQ(history.metadata()->samples, 2u);
-        EXPECT_EQ(history.metadata()->counts.accepted, 1u);
-        EXPECT_EQ(history.metadata()->end_time, 1);
+        const auto &[settings, start, end, counts, samples, interrupted] = *history.metadata();
+        EXPECT_EQ(samples, 2u);
+        EXPECT_EQ(counts.accepted, 1u);
+        EXPECT_EQ(end, 1);
         EXPECT_EQ(history.frame(1).positions.x[0], 0);
     }
 }
@@ -461,3 +481,46 @@ TYPED_TEST(ReaderTest, RejectsDuplicateTimesAndIds)
     EXPECT_THROW((void)io::hdf5_reader<TypeParam>(this->file), std::invalid_argument);
 }
 } // namespace
+
+TEST(InitialState, RoundTripAndSelectedRestart)
+{
+    using namespace astro;
+    const auto path =
+        std::filesystem::temp_directory_path() / ("astro-restart-" + std::to_string(std::random_device{}()) + ".h5");
+    particle_batch bodies(units::normalized(solar_masses(1), years(100'000)));
+    bodies.add({"A", 1, 0, {1, 0, 0}, {0, .5, 0}});
+    const auto removed = bodies.add({"Removed", 0});
+    const auto last = bodies.add({"B", 1, 0, {-1, 0, 0}, {0, -.5, 0}});
+    bodies.erase(removed);
+    io::write(path, initial_conditions{bodies, years(100), {.softening = .01}});
+    const auto loaded = io::load(path);
+    const auto &[particles, epoch, gravity] = loaded;
+    EXPECT_EQ(particles.slot_for(last), 1u);
+    auto sim = make_sim(loaded, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
+    EXPECT_DOUBLE_EQ(sim.time(), .001);
+    EXPECT_DOUBLE_EQ(sim.softening(), .01);
+    std::ostringstream out;
+    io::initial(path, {.output = &out});
+    EXPECT_TRUE(out.str().contains("Frame 0"));
+    const auto history = sim.run(years(1000), {.initial = false});
+    io::write(path, history, {.overwrite = true});
+    EXPECT_THROW(io::initial(path), std::invalid_argument);
+    EXPECT_THROW((void)io::load(path), std::invalid_argument);
+    const auto resumed = make_sim(io::load(path, 0), fixed::leapfrog(years(10)));
+    EXPECT_EQ(resumed.time(), history.time(0));
+    io::write(path, sim.run(.01, {.save_velocities = false}), {.overwrite = true});
+    EXPECT_THROW((void)io::load(path), std::invalid_argument);
+    io::write(path, bodies, {.overwrite = true});
+    EXPECT_EQ(make_sim(io::load(path), fixed::rk4(.01)).time(), 0);
+
+    particle_batch physical(units::astronomical);
+    physical.add({"A", 1, 0, {2, 0, 0}, {0, 1, 0}});
+    io::write(path, initial_conditions{physical, 0, {.shift_to_barycentric_frame = true}}, {.overwrite = true});
+    const auto restored = io::load(path);
+    const auto &[centered, start, options] = restored;
+    EXPECT_EQ(centered.resolved_units(), units::astronomical);
+    const auto &[positions, velocities] = centered.initial_state();
+    EXPECT_EQ(positions.at(0), (vec3<double>{}));
+    EXPECT_EQ(velocities.at(0), (vec3<double>{}));
+    std::filesystem::remove(path);
+}

@@ -25,9 +25,11 @@ template <math::floating_point real> class MeasurementTest : public ::testing::T
     }
     static void check(vec3<real> actual, vec3<real> expected)
     {
-        EXPECT_EQ(actual.x, expected.x);
-        EXPECT_EQ(actual.y, expected.y);
-        EXPECT_EQ(actual.z, expected.z);
+        const auto &[ex, ey, ez] = expected;
+        const auto &[x, y, z] = actual;
+        EXPECT_EQ(x, ex);
+        EXPECT_EQ(y, ey);
+        EXPECT_EQ(z, ez);
     }
 };
 
@@ -38,20 +40,21 @@ TYPED_TEST(MeasurementTest, IndividualQuantitiesMatchSnapshotsAndRecordedTimes)
 {
     using real = TypeParam;
     auto sim = this->simulation();
-    nbody::recorder<real> recorder({.particles = {{1}, {0}}, .velocities = true}, {0.0625, 0.25, 0.375});
+    nbody::recorder<real> recorder({.particles = {{1}, {0}}, .save_velocities = true}, {0.0625, 0.25, 0.375});
     const auto history = sim.record_steps(4, recorder);
     const auto live = analysis::measure(sim);
     const auto compare = [&](auto quantity, auto field) {
         this->check(quantity(sim), std::invoke(field, live));
         const auto series = quantity(history);
-        ASSERT_EQ(series.times.size(), history.frame_count());
-        ASSERT_EQ(series.values.size(), history.frame_count());
+        const auto &[epochs, values] = series;
+        ASSERT_EQ(epochs.size(), history.frame_count());
+        ASSERT_EQ(values.size(), history.frame_count());
         for (std::size_t i = 0; i < history.frame_count(); ++i)
         {
             const auto expected = std::invoke(field, analysis::measure(history, i));
-            EXPECT_EQ(series.times[i], history.frame(i).time);
+            EXPECT_EQ(epochs[i], history.frame(i).time);
             this->check(quantity(history, i), expected);
-            this->check(series.values[i], expected);
+            this->check(values[i], expected);
         }
     };
     using Snapshot = analysis::measurements<real>;
@@ -82,7 +85,7 @@ TYPED_TEST(MeasurementTest, PositionOnlyRecordingSupportsPotentialAndCenter)
 TYPED_TEST(MeasurementTest, KineticEnergyAndMomentumSkipSingularPotential)
 {
     auto sim = this->simulation(true);
-    nbody::recorder<TypeParam> recorder({.velocities = true});
+    nbody::recorder<TypeParam> recorder({.save_velocities = true});
     const auto history = sim.record_steps(0, recorder);
     EXPECT_THROW((void)analysis::potential_energy(history), std::domain_error);
     EXPECT_EQ(analysis::linear_momentum(history).values.at(0).y, 2);
@@ -95,8 +98,9 @@ TYPED_TEST(MeasurementTest, EmptySeriesAndMissingMetadata)
     auto sim = this->simulation();
     nbody::trajectory<TypeParam> history(sim.system().particles().ids(), true);
     const auto empty = analysis::total_energy(history);
-    EXPECT_TRUE(empty.times.empty());
-    EXPECT_TRUE(empty.values.empty());
+    const auto &[epochs, values] = empty;
+    EXPECT_TRUE(epochs.empty());
+    EXPECT_TRUE(values.empty());
     history.append(0, sim.state());
     EXPECT_THROW((void)analysis::total_energy(history), std::invalid_argument);
     nbody::recorder<TypeParam> subset({.particles = {{0}}});
@@ -112,8 +116,9 @@ TYPED_TEST(MeasurementTest, SeriesOwnsResultsAcrossChunkBoundaries)
     nbody::recorder<real> recorder;
     auto centers = analysis::center_of_mass(sim.record_steps(4097, recorder));
     static_assert(std::same_as<decltype(centers), analysis::time_series<real, vec3<real>>>);
-    ASSERT_EQ(centers.values.size(), 4098u);
-    EXPECT_EQ(centers.times[4096], 1024);
-    EXPECT_EQ(centers.values[4097].x, 1024.25);
+    const auto &[epochs, values] = centers;
+    ASSERT_EQ(values.size(), 4098u);
+    EXPECT_EQ(epochs[4096], 1024);
+    EXPECT_EQ(values[4097].x, 1024.25);
 }
 } // namespace

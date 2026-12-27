@@ -61,7 +61,7 @@ TEST(Presets, SolarSystemOptionsCompose)
     EXPECT_THROW((void)presets::solar_system({}, units::normalized()), std::invalid_argument);
 
     auto system = make_system(full, {.shift_to_barycentric_frame = true});
-    auto sim = make_simulation<fixed::leapfrog>(system, minutes(1));
+    auto sim = make_sim<fixed::leapfrog>(system, minutes(1));
     sim.step();
     EXPECT_EQ(sim.time(), 60);
 }
@@ -72,12 +72,14 @@ TEST(Presets, EarthMoonMatchesJ2000HorizonsVectors)
     const auto earth = presets::earth_system(scales);
     const auto &[pos, vel] = earth.initial_state();
     /* Independent Horizons vectors in km and km/s, target 301 relative to 399. */
-    EXPECT_NEAR(pos.x[1], -291608.384188, 1e-5);
-    EXPECT_NEAR(pos.y[1], -274979.741673, 1e-5);
-    EXPECT_NEAR(pos.z[1], 36271.196627, 1e-5);
-    EXPECT_NEAR(vel.x[1], 0.643531389, 1e-8);
-    EXPECT_NEAR(vel.y[1], -0.730983983, 1e-8);
-    EXPECT_NEAR(vel.z[1], -0.011506465, 1e-8);
+    const auto &[x, y, z] = pos;
+    EXPECT_NEAR(x[1], -291608.384188, 1e-5);
+    EXPECT_NEAR(y[1], -274979.741673, 1e-5);
+    EXPECT_NEAR(z[1], 36271.196627, 1e-5);
+    const auto &[vx, vy, vz] = vel;
+    EXPECT_NEAR(vx[1], 0.643531389, 1e-8);
+    EXPECT_NEAR(vy[1], -0.730983983, 1e-8);
+    EXPECT_NEAR(vz[1], -0.011506465, 1e-8);
 
     particle_batch solar(scales, presets::bodies::sun);
     const auto ids = solar.add(earth, presets::orbits::earth);
@@ -85,8 +87,9 @@ TEST(Presets, EarthMoonMatchesJ2000HorizonsVectors)
     const auto &outer = solar.initial_state().pos;
     const auto fraction = earth.masses()[1] / (earth.masses()[0] + earth.masses()[1]);
     /* Target 3 relative to the Sun. The outer orbit belongs to the pair. */
-    EXPECT_NEAR(outer.x[1] + fraction * pos.x[1], -26502576.889713, 1e-3);
-    EXPECT_NEAR(outer.y[1] + fraction * pos.y[1], 144693955.627991, 1e-3);
-    EXPECT_NEAR(outer.z[1] + fraction * pos.z[1], -170.433190, 1e-3);
+    const auto &[outer_x, outer_y, outer_z] = outer;
+    EXPECT_NEAR(outer_x[1] + fraction * x[1], -26502576.889713, 1e-3);
+    EXPECT_NEAR(outer_y[1] + fraction * y[1], 144693955.627991, 1e-3);
+    EXPECT_NEAR(outer_z[1] + fraction * z[1], -170.433190, 1e-3);
 }
 } // namespace

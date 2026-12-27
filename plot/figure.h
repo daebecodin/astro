@@ -37,8 +37,21 @@ struct view
     double azimuth{-45};
 };
 
+class display;
+
 namespace detail
 {
+/** Shared display shortcuts for individual figures and complete layouts. */
+template <class Plot> struct displayable
+{
+    /// Create a presentation with the research interface enabled.
+    [[nodiscard]] display interface() const &;
+    [[nodiscard]] display interface() &&;
+    /// Open a window using the ordinary session defaults.
+    void show() const &;
+    void show() &&;
+};
+
 class controls;
 }
 
@@ -49,7 +62,7 @@ struct focus_target
 };
 
 /** A completed figure owns its series. Matrices can store either dimension by value. */
-class figure
+class figure : public detail::displayable<figure>
 {
   public:
     template <int dimensions>
@@ -258,6 +271,13 @@ class figure
     friend class detail::controls;
     friend class matrix;
     friend class playback;
+    /// Install a validated playback clock for a single figure or matrix pane.
+    void assign_clock(series times, double seconds)
+    {
+        times_ = std::move(times);
+        seconds_ = seconds;
+    }
+
     /// Borrow editable appearance fields from the session copy.
     auto display_settings()
     {
@@ -1092,14 +1112,16 @@ class figure::builder final : public figure
     builder &animate(samples times, double seconds = 10)
     {
         check_clock(times, seconds);
-        return set_clock(series("", times), seconds);
+        assign_clock(series("", times), seconds);
+        return *this;
     }
 
     /** Reuse the same timestamps for plotted coordinates and playback. */
     builder &animate(std::same_as<series> auto times, double seconds = 10)
     {
         check_clock(times.values(), seconds);
-        return set_clock(std::move(times), seconds);
+        assign_clock(std::move(times), seconds);
+        return *this;
     }
 
     /** Follow an endpoint without changing the plotted coordinates. */
@@ -1257,13 +1279,6 @@ class figure::builder final : public figure
         return append_group(items.datasets<Item>(), std::identity{}, {}, appearance);
     }
 
-    /// Retain validated timestamps and the playback duration.
-    builder &set_clock(series times, double seconds)
-    {
-        times_ = std::move(times);
-        seconds_ = seconds;
-        return *this;
-    }
 };
 
 /// Start a planar figure with independent X and Y coordinates.
@@ -1278,7 +1293,7 @@ inline figure::builder<3> figure::xyz(view initial)
 }
 
 /** A matrix owns figures in reading order. Pane geometry stays internal. */
-class matrix
+class matrix : public detail::displayable<matrix>
 {
   public:
     /** Fit a flat list into a near-square grid. Three figures use a large leading pane. */
@@ -1388,8 +1403,7 @@ class matrix
         }
         for (auto &fig : figures_)
         {
-            fig.times_ = clock;
-            fig.seconds_ = seconds;
+            fig.assign_clock(clock, seconds);
         }
         return *this;
     }

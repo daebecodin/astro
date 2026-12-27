@@ -42,6 +42,14 @@ class series
         }
     }
 
+    /// Relabel a shared sample buffer for a comparison legend.
+    [[nodiscard]] series named(std::string label) const
+    {
+        auto copy = *this;
+        copy.name_ = std::move(label);
+        return copy;
+    }
+
     /// Borrow the series name used for automatic labels.
     [[nodiscard]] const std::string &name() const & noexcept
     {

@@ -7,9 +7,9 @@
 #include "core/analysis/system/conservation.h"
 #include "trajectory.h"
 
-namespace astro::io
+namespace io
 {
-template <math::floating_point R> class hdf5_reader;
+template <astro::math::floating_point R> class hdf5_reader;
 }
 
 namespace plots
@@ -46,7 +46,7 @@ template <astro::math::floating_point R> class measurements
     /// Prevent a borrowed adapter from outliving a temporary trajectory.
     measurements(const history &&) = delete;
     /** Reading once restores selected masses, reference scales and all frames. */
-    explicit measurements(const astro::io::hdf5_reader<R> &file)
+    explicit measurements(const io::hdf5_reader<R> &file)
         : owned_(std::make_shared<const history>(file.read())), source_(*owned_)
     {
         initialize();

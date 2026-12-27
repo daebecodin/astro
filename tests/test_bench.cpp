@@ -2,6 +2,7 @@
  * Check benchmark timing, failure handling, run equivalence and numerical convergence.
  */
 #include "astro.h"
+#include "io.h"
 #include <gtest/gtest.h>
 #include <sstream>
 
@@ -9,6 +10,25 @@ namespace
 {
 using namespace astro;
 using enum astro::integrator;
+
+TEST(Reporting, PhysicalClockAndScopedObserver)
+{
+    particle_batch bodies(units::normalized(solar_masses(1), years(100'000)));
+    bodies.add({"A", 1, 0, {}, {1, 0, 0}});
+    auto sim = make_sim(bodies, fixed::leapfrog(years(100)));
+    std::ostringstream out;
+    EXPECT_THROW((void)sim.report(io::console{.output = nullptr}).run(1.), std::invalid_argument);
+    EXPECT_EQ(sim.time(), 0);
+    const auto history =
+        sim.report(io::console{.progress = false, .time = units::year, .output = &out})
+            .run(megayears(2), {.save_interval = years(1'000), .endpoint = ode::endpoint_policy::exact});
+    EXPECT_EQ(history.frame_count(), 2001u);
+    const auto text = out.str();
+    EXPECT_TRUE(text.contains("2000000 yr")) << text;
+    EXPECT_TRUE(text.contains("Simulation complete"));
+    (void)sim.run(years(100));
+    EXPECT_EQ(out.str(), text);
+}
 
 TEST(Bench, CompileTimeSweep)
 {
@@ -20,6 +40,9 @@ TEST(Bench, CompileTimeSweep)
     benchmark.reference<fixed::rk4>(.001);
     const auto results = benchmark.run(.1);
     ASSERT_EQ(results.size(), 8u);
+    std::ostringstream out;
+    io::print(results, {.output = &out});
+    EXPECT_TRUE(out.str().contains("Median (s)"));
     for (const auto &row : results)
     {
         const auto &[name, dt, tol, times, wall, path, grid, failure, peak, final, rms, absolute, accepted_energy,
@@ -84,12 +107,12 @@ TEST(Run, MatchesExplicitPhysicalRecording)
     auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
                                   units::astronomical);
     const auto source = make_system(binary);
-    auto sim = make_simulation<fixed::leapfrog>(source, hours(6), days(1));
-    std::ostringstream output;
-    const auto run = sim.run(days(2), {.save_interval = hours(12), .diagnostics_every = 2, .output = &output});
-    EXPECT_TRUE(output.str().empty());
+    auto sim = make_sim<fixed::leapfrog>(source, hours(6), days(1));
+    const auto run = sim.run(days(2), {.save_interval = hours(12), .diagnostics_every = 2});
+    EXPECT_TRUE(run.has_velocities());
     sim.reset();
-    const auto baseline = sim.record(days(2), {.save_interval = hours(12), .velocities = true, .diagnostics_every = 2});
+    const auto baseline =
+        sim.record(days(2), {.save_interval = hours(12), .save_velocities = true, .diagnostics_every = 2});
     ASSERT_EQ(run.frame_count(), baseline.frame_count());
     const auto &[times, energies] = analysis::total_energy(run);
     const auto &[expected_times, expected_energies] = analysis::total_energy(baseline);

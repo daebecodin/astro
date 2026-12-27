@@ -6,7 +6,7 @@
 namespace plots
 {
 /// Include zero and pad both ends of the joint range by eight percent.
-inline std::pair<double, double> comparison::error_range() const
+inline std::pair<double, double> comparison<void>::error_range() const
 {
     double low{}, high{};
     for (const auto &run : runs_)
@@ -25,7 +25,7 @@ inline std::pair<double, double> comparison::error_range() const
 }
 
 /// Keep accepted energies and wall timestamps paired even with a resampled physical clock.
-inline figure::builder<2> comparison::elapsed_plot(bool error) const
+inline figure::builder<2> comparison<void>::elapsed_plot(bool error) const
 {
     auto fig = figure::xy();
     double end{};
@@ -53,7 +53,7 @@ inline figure::builder<2> comparison::elapsed_plot(bool error) const
 }
 
 /// Mark the initial energy and map the common relative range back to energy units.
-inline figure::builder<2> comparison::energy_vs_runtime() const
+inline figure::builder<2> comparison<void>::energy_vs_runtime() const
 {
     auto fig = elapsed_plot(false);
     const double initial = runs_.front().total_energy().front();
@@ -71,7 +71,7 @@ inline figure::builder<2> comparison::energy_vs_runtime() const
 }
 
 /// Display the accepted-state errors against elapsed wall seconds.
-inline figure::builder<2> comparison::error_vs_runtime() const
+inline figure::builder<2> comparison<void>::error_vs_runtime() const
 {
     auto fig = elapsed_plot(true);
     const auto [low, high] = error_range();
@@ -84,7 +84,7 @@ inline figure::builder<2> comparison::error_vs_runtime() const
 }
 
 /// Use each setting's physical epochs, including irregular adaptive samples.
-inline figure::builder<2> comparison::error_vs_time() const
+inline figure::builder<2> comparison<void>::error_vs_time() const
 {
     auto fig = figure::xy();
     for (const auto &run : runs_)
@@ -108,7 +108,7 @@ inline figure::builder<2> comparison::error_vs_time() const
 }
 
 /// Plot the middle half of solve times with a marker at the median.
-inline figure::builder<2> comparison::cost_vs_error() const
+inline figure::builder<2> comparison<void>::cost_vs_error() const
 {
     if (costs_.empty())
     {

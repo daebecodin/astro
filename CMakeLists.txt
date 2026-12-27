@@ -19,6 +19,7 @@ if(ASTRO_HDF5)
     find_package(HighFive 3 CONFIG REQUIRED)
     add_library(astro_hdf5 INTERFACE)
     target_link_libraries(astro_hdf5 INTERFACE astro HighFive::HighFive)
+    target_compile_definitions(astro_hdf5 INTERFACE ASTRO_HAS_HDF5=1)
 endif()
 
 # Give clangd a compile command while the project is header-only.
@@ -33,6 +34,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_library(check_headers OBJECT "${CMAKE_CURRENT_BINARY_DIR}/check_headers.cpp")
     target_link_libraries(check_headers PRIVATE astro)
 
+    add_executable(astro_simulation examples/simulation.cpp)
+    target_link_libraries(astro_simulation PRIVATE astro)
+
     option(BUILD_TESTING "Build unit tests" OFF)
     if(BUILD_TESTING)
         enable_testing()
@@ -41,6 +45,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 if(ASTRO_PLOT AND PLOTS_GUI)
+    add_executable(astro_figure_eight examples/figure_eight.cpp)
+    target_link_libraries(astro_figure_eight PRIVATE astro_plots plots_gui)
     add_executable(astro_binary examples/binary.cpp)
     add_executable(astro_viewer examples/trajectory.cpp)
     add_executable(astro_bench examples/benchmark.cpp)

@@ -2,6 +2,7 @@
  * Compare accuracy and runtime for a normalized circular binary.
  */
 #include "astro.h"
+#include "io.h"
 #include "plot.h"
 
 /// Display all four benchmark figures in the research interface.
@@ -17,10 +18,11 @@ int main()
 
     astro::bench benchmark(binary, methods);
     const auto results = benchmark.run(20);
+    io::print(results);
     const plots::comparison compare(results);
 
-    auto dashboard = plots::matrix({{compare.energy_vs_runtime(), compare.error_vs_runtime()},
-                                    {compare.error_vs_time(), compare.cost_vs_error()}});
+    const auto dashboard = plots::matrix({{compare.energy_vs_runtime(), compare.error_vs_runtime()},
+                                          {compare.error_vs_time(), compare.cost_vs_error()}});
 
-    plots::show(dashboard, {.interface = true});
+    dashboard.interface().show();
 }

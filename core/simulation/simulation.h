@@ -11,6 +11,7 @@
 #include "core/simulation/trajectory/trajectory.h"
 #include "core/system/system.h"
 
+#include "integrator.h"
 #include "run.h"
 #include "simulation_options.h"
 
@@ -87,6 +88,10 @@ class simulation
     /** Start from the system's initial state using the supplied solver settings. */
     simulation(std::shared_ptr<const nbody::system<real>> system, Solver solver, std::type_identity_t<real> t0 = 0);
 
+    /// Resolve a method against the immutable source before initializing its solver.
+    simulation(std::shared_ptr<const nbody::system<real>> source, method<Solver> spec, real epoch = 0)
+        : simulation(source, spec.template bind<real>(checked_units(source)), epoch) {}
+
     /// Advance one accepted step, resolving a typed step in simulation units.
     void step()
     {
@@ -132,7 +137,13 @@ class simulation
         solve(system().time_value(span), policy);
     }
 
-    /// Return a trajectory for one integration with optional console reporting.
+    /// Attach an observer without changing later runs or retaining a stream in the solver.
+    template <class Reporter> [[nodiscard]] auto report(Reporter reporter) &
+    {
+        return detail::reported_run(*this, std::move(reporter));
+    }
+
+    /// Integrate silently and return an owning trajectory.
     [[nodiscard]] trajectory<real> run(time_input span, run_options options = {});
 
     /** Exact-horizon solve with an observer called before each accepted state is copied. */
@@ -311,6 +322,10 @@ class simulation
     }
 
   private:
+    template <class, class> friend class detail::reported_run;
+    /// Publish recording events only when a reporter was supplied.
+    trajectory<real> run_impl(time_input span, run_options options, auto &&reporter);
+
     /** Each simulation reuses its own tree, including during rejected trial steps. */
     struct force_evaluator
     {
@@ -335,6 +350,13 @@ class simulation
         }
     } forces_;
 
+    /// Reject a null system before accessing its time scale.
+    static unit_system checked_units(const std::shared_ptr<const nbody::system<real>> &source)
+    {
+        if (!source) throw std::invalid_argument("Simulation requires a system");
+        return source->units();
+    }
+
     Solver solver_;
     real initial_time_;
     real initial_dt_;
@@ -346,42 +368,79 @@ class simulation
     void record_run(recorder<real> &recorder, recording_storage<real> auto &storage, auto &&run);
 };
 
-/** A shared system already owns its gravity configuration. Only the epoch varies per run. */
-template <typename Solver, math::floating_point R>
-auto make_simulation(std::shared_ptr<const system<R>> source, time_input dt, time_input initial_time = 0)
+/** Cartesian state at a known epoch. Solver history is deliberately independent. */
+template <math::floating_point R> struct initial_conditions
 {
-    if (!source)
-    {
-        throw std::invalid_argument("Simulation requires a system");
-    }
-    const auto step = source->time_value(dt);
-    const auto epoch = source->time_value(initial_time);
-    return simulation(std::move(source), Solver(step), epoch);
+    particle::particle_batch<R> particles;
+    time_input epoch{0};
+    system_options<R> gravity{};
+};
+
+/** Bind a configured integrator to an existing immutable system. */
+template <math::floating_point R, class Solver>
+auto make_sim(std::shared_ptr<const system<R>> source, method<Solver> spec, time_input initial_time = 0)
+{
+    if (!source) throw std::invalid_argument("Simulation requires a system");
+    return simulation<R, Solver>(source, spec, source->time_value(initial_time));
 }
 
-/** Validate time inputs before consuming an rvalue. Lvalues are copied by the system. */
-template <typename Solver, math::floating_point R>
-auto make_simulation(particle::particle_batch<R> &&bodies, time_input dt,
-                     std::type_identity_t<simulation_options<R>> options = {})
+/** Validate time inputs before consuming the particle storage. */
+template <math::floating_point R, class Solver>
+auto make_sim(particle::particle_batch<R> &&bodies, method<Solver> spec,
+              std::type_identity_t<simulation_options<R>> options = {})
 {
     const auto &[initial_time, settings] = options;
     const auto scales = bodies.resolved_units();
-    const auto step = astro::resolve<R>(dt, scales);
     const auto epoch = astro::resolve<R>(initial_time, scales);
-    if (!numeric::finite(epoch))
-    {
-        throw std::invalid_argument("Initial time must be finite");
-    }
-    Solver solver(step);
+    if (!numeric::finite(epoch)) throw std::invalid_argument("Initial time must be finite");
+    auto solver = spec.template bind<R>(scales);
     return simulation(make_system(bodies, settings), std::move(solver), epoch);
 }
 
-/// Copy the input batch before constructing the system and integrator.
-template <typename Solver, math::floating_point R>
-auto make_simulation(const particle::particle_batch<R> &bodies, time_input dt,
-                     std::type_identity_t<simulation_options<R>> options = {})
+/// Preserve a named batch for other simulations.
+template <math::floating_point R, class Solver>
+auto make_sim(const particle::particle_batch<R> &bodies, method<Solver> spec,
+              std::type_identity_t<simulation_options<R>> options = {})
 {
-    return make_simulation<Solver>(particle::particle_batch<R>{bodies}, dt, options);
+    return make_sim(particle::particle_batch<R>{bodies}, spec, options);
+}
+
+/// Start a fresh solver at the saved epoch using the saved gravity configuration.
+template <math::floating_point R, class Solver>
+auto make_sim(initial_conditions<R> initial, method<Solver> spec)
+{
+    auto &[bodies, epoch, gravity] = initial;
+    return make_sim(std::move(bodies), spec, {epoch, gravity});
+}
+
+/// Retain template shorthand for fixed and adaptive methods with default settings.
+template <class Solver, class Source>
+auto make_sim(Source &&source, time_input dt)
+{
+    return make_sim(std::forward<Source>(source), method<solver_for<Solver>>(dt));
+}
+
+/// Specify the initial epoch when integrating an existing system.
+template <class Solver, math::floating_point R>
+auto make_sim(std::shared_ptr<const system<R>> source, time_input dt, time_input epoch)
+{
+    return make_sim(std::move(source), method<solver_for<Solver>>(dt), epoch);
+}
+
+/// Apply particle-system options with the template shorthand.
+template <class Solver, math::floating_point R>
+auto make_sim(const particle::particle_batch<R> &bodies, time_input dt,
+              std::type_identity_t<simulation_options<R>> options)
+{
+    return make_sim(bodies, method<solver_for<Solver>>(dt), options);
+}
+
+/// Move temporary particle batches into the simulation.
+template <class Solver, math::floating_point R>
+auto make_sim(particle::particle_batch<R> &&bodies, time_input dt,
+              std::type_identity_t<simulation_options<R>> options)
+{
+    return make_sim(std::move(bodies), method<solver_for<Solver>>(dt), options);
 }
 } // namespace astro::nbody
 

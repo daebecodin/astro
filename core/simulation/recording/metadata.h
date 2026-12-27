@@ -180,22 +180,24 @@ template <math::floating_point real>
 auto make_run_settings(const system<real> &system, const auto &solver, const auto &recorder)
 {
     const auto &options = recorder.options();
+    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
+                 diagnostics] = options;
     const auto &bodies = system.particles();
     return run_settings<real>{.name = solver.get_name(),
                               .method = solver.get_method(),
                               .initial_dt = solver.get_dt(),
                               .adaptive = make_adaptive_settings<real>(solver),
                               .gravity = system.config(),
-                              .units = recording_units(bodies.units(), options.units),
+                              .units = recording_units(bodies.units(), labels),
                               .references = recording_scales(system.units()),
                               .system_size = bodies.size(),
                               .particles = recorded_particles(bodies, recorder.ids()),
-                              .save_every = options.save_every,
+                              .save_every = every,
                               .save_interval = recorder.save_interval(),
                               .save_times = recorder.save_times(),
-                              .velocities = options.velocities,
-                              .initial = options.initial,
-                              .final = options.final,
+                              .velocities = velocities,
+                              .initial = include_start,
+                              .final = include_end,
                               .diagnostics = options.resolved_diagnostics()};
 }
 } // namespace detail

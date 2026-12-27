@@ -26,7 +26,7 @@ TEST(Views, OwnershipEpochAndLiveState)
     const auto id = bodies.add({.name = "Body", .mass = kilograms(6), .radius = meters(500)}, kilometers(1, 2, 3),
                                meters_per_second(1, 0, 0));
     const simulation_options options{.initial_time = seconds(-8), .system = {.softening = meters(5)}};
-    auto sim = make_simulation<fixed::rk4>(bodies, seconds(2), options);
+    auto sim = make_sim<fixed::rk4>(bodies, seconds(2), options);
     static_assert(!borrows_temporary<decltype(sim)>);
     EXPECT_EQ(bodies.size(), 1u);
     EXPECT_NE(bodies.masses().data(), sim.system().particles().masses().data());
@@ -55,7 +55,7 @@ TEST(Views, OwnershipEpochAndLiveState)
     sim.reset();
     EXPECT_EQ(state.time(), seconds(-8));
     const auto storage = bodies.masses().data();
-    auto moved = make_simulation<fixed::rk4>(std::move(bodies), seconds(1));
+    auto moved = make_sim<fixed::rk4>(std::move(bodies), seconds(1));
     EXPECT_EQ(moved.system().particles().masses().data(), storage);
 }
 
@@ -63,7 +63,7 @@ TEST(Views, SharedSystemEpochAndInvalidTimes)
 {
     particle_batch bodies(units::si, {"A", 1});
     const auto source = make_system(bodies);
-    auto sim = make_simulation<fixed::rk4>(source, hours(1), std::chrono::hours{-2});
+    auto sim = make_sim<fixed::rk4>(source, hours(1), std::chrono::hours{-2});
     EXPECT_EQ(sim.time(), -7200.);
     sim.step();
     EXPECT_EQ(sim.time(), -3600.);
@@ -71,7 +71,7 @@ TEST(Views, SharedSystemEpochAndInvalidTimes)
     EXPECT_EQ(sim.time(), -7200.);
     particle_batch original(units::si, {"A", 1});
     const auto bad = std::numeric_limits<double>::infinity();
-    EXPECT_THROW((void)make_simulation<fixed::rk4>(std::move(original), seconds(1), {.initial_time = bad}),
+    EXPECT_THROW((void)make_sim<fixed::rk4>(std::move(original), seconds(1), {.initial_time = bad}),
                  std::invalid_argument);
     EXPECT_EQ(original.size(), 1u);
 }
@@ -81,9 +81,9 @@ TEST(Views, RecordedSelectionDiagnosticsAndLazyPaths)
     particle_batch bodies(units::custom(kilometers(1), kilograms(1), seconds(2)));
     const auto a = bodies.add({"A", 1, 2, {1, 0, 0}, {0, 1, 0}});
     const auto b = bodies.add({"B", 0, 3, {5, 0, 0}, {0, 1, 0}});
-    auto sim = make_simulation<fixed::rk4>(bodies, seconds(1));
+    auto sim = make_sim<fixed::rk4>(bodies, seconds(1));
     const auto history =
-        sim.record_steps(6, {.save_every = 3, .particles = {b, a}, .velocities = true, .diagnostics_every = 2});
+        sim.record_steps(6, {.save_every = 3, .particles = {b, a}, .save_velocities = true, .diagnostics_every = 2});
     const auto data = physical(history);
     ASSERT_TRUE(try_physical(history));
     EXPECT_EQ(data.frame_count(), 3u);
@@ -117,7 +117,7 @@ TEST(Views, ChunkBoundaryAndMissingVelocities)
 {
     particle_batch bodies(units::si);
     const auto a = bodies.add({"A", 1, 0, {1, 2, 3}, {1, 0, 0}});
-    auto sim = make_simulation<fixed::euler>(bodies, 1.);
+    auto sim = make_sim<fixed::euler>(bodies, 1.);
     const auto history = sim.record_steps(4097);
     const auto data = physical(history);
     for (std::size_t i : {4095, 4096, 4097})
@@ -134,17 +134,17 @@ TEST(Views, ChunkBoundaryAndMissingVelocities)
 
 TEST(Views, AnalysisAndUnitlessAccess)
 {
-    auto sim = make_simulation<fixed::leapfrog>(presets::earth_system(), hours(1));
+    auto sim = make_sim<fixed::leapfrog>(presets::earth_system(), hours(1));
     const auto ids = sim.system().particles().ids();
     const auto results = analyze(sim);
     EXPECT_EQ(results.total_energy(), analysis::physical::total_energy(sim));
     EXPECT_EQ(results.distance(ids[0], ids[1]), sim.analysis().distance(ids[0], ids[1]));
-    const auto history = sim.record_steps(3, {.velocities = true});
+    const auto history = sim.record_steps(3, {.save_velocities = true});
     const auto recorded = history.analysis();
     EXPECT_EQ(recorded.total_energy().values.back(), results.total_energy());
     EXPECT_EQ(recorded.distance(3, ids[0], ids[1]), results.distance(ids[0], ids[1]));
     EXPECT_EQ(recorded.conservation().size(), 4u);
-    auto raw = make_simulation<fixed::rk4>(presets::binary(), 0.1);
+    auto raw = make_sim<fixed::rk4>(presets::binary(), 0.1);
     EXPECT_FALSE(raw.has_physical_units());
     EXPECT_FALSE(try_physical(raw));
     EXPECT_THROW((void)physical(raw), std::invalid_argument);
@@ -153,7 +153,7 @@ TEST(Views, AnalysisAndUnitlessAccess)
     const auto numerical = raw.record_steps(1);
     EXPECT_FALSE(numerical.try_physical());
     EXPECT_THROW((void)physical(numerical), std::invalid_argument);
-    EXPECT_THROW((void)make_simulation<fixed::rk4>(presets::binary(), 1., {.initial_time = days(1)}),
+    EXPECT_THROW((void)make_sim<fixed::rk4>(presets::binary(), 1., {.initial_time = days(1)}),
                  std::invalid_argument);
 }
 

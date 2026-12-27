@@ -674,3 +674,18 @@ TEST(Render, ResearchSessionAndSharedPresentation)
     ImPlot::DestroyContext();
     ImGui::DestroyContext();
 }
+
+TEST(Display, FluentAndExplicitSettingsUseOneConfiguration)
+{
+    constexpr double x[]{0, 1};
+    auto fig = plots::figure::xy().line("Test", x, x);
+    auto window = fig.interface();
+    EXPECT_TRUE(window.settings().panel());
+    EXPECT_TRUE(window.settings().controls());
+    EXPECT_TRUE(window.settings().tooltip());
+    window.overlay(false).playback(false);
+    EXPECT_FALSE(window.settings().controls());
+    EXPECT_FALSE(window.settings().tooltip());
+    auto plain = plots::display(fig);
+    EXPECT_FALSE(plain.settings().panel());
+}
