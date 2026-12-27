@@ -863,7 +863,10 @@ With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following [examples](../exa
 
 - `astro_binary` displays the default planar binary using `plots::system`.
 - `astro_viewer` shows an inclined binary with a shared XY and XYZ playback clock.
-- `astro_hdf5_viewer trajectory.h5` replays a saved trajectory when `ASTRO_HDF5` is enabled.
-- `astro_bench` displays the binary benchmark. Pass a directory to save
-  `benchmark.png` without opening a window. Horizontal intervals show the middle
-  half of trial runtimes. Diamonds identify nondominated settings.
+- `astro_hdf5_viewer` requires `ASTRO_HDF5`. It writes a binary trajectory to
+  `binary.h5` in the working directory on the first run, then reads and animates
+  it. Later runs reuse the file without overwriting it.
+- `astro_bench` displays the binary benchmark. Horizontal intervals show the
+  middle half of trial runtimes. Diamonds identify nondominated settings.
+- `astro_export` saves a planar trajectory to `output/binary.png` without
+  opening a window.

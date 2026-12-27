@@ -1,22 +1,24 @@
 /** @file
- * Replay a saved trajectory without constructing a solver.
+ * Save a binary trajectory and replay the recording from HDF5.
  */
 #include "astro.h"
 #include "plot.h"
 #include "io/hdf5.h"
 
-/// Load the supplied HDF5 file once and share its clock across projections.
-int main(int argc, char** argv)
-try
+#include <filesystem>
+
+/// Create the recording once and replay it on subsequent runs.
+int main()
 {
-    if (argc != 2) throw std::invalid_argument("Usage: astro_hdf5_viewer trajectory.h5");
-    const auto history = astro::io::read(argv[1]);
+    const std::filesystem::path file = "binary.h5";
+    if (!std::filesystem::exists(file))
+    {
+        auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
+        astro::io::write(file, sim.run(20));
+    }
+
+    const auto history = astro::io::read(file);
     auto xy = plots::trajectory::xy(history);
     auto xyz = plots::trajectory::xyz(history);
     plots::show(plots::matrix({xy, xyz}).animate().legend(), {.interface=true});
-}
-catch (const std::exception& error)
-{
-    std::cerr << error.what() << '\n';
-    return 1;
 }

@@ -4,13 +4,11 @@
 #include "astro.h"
 #include "plot.h"
 
-/// Display the four benchmark figures or export them to the supplied directory.
-int main(int argc, char** argv)
-try
+/// Display all four benchmark figures in the research interface.
+int main()
 {
     using namespace astro;
     using enum astro::integrator;
-    if (argc > 2) throw std::invalid_argument("Usage: astro_bench [output-directory]");
 
     const auto binary = presets::binary();
     constexpr astro::methods methods{
@@ -28,11 +26,5 @@ try
         {compare.error_vs_time(), compare.cost_vs_error()}
     });
 
-    if (argc == 2) plots::save(std::move(dashboard), "benchmark.png", argv[1]);
-    else plots::show(std::move(dashboard), {.overlay=true});
-}
-catch (const std::exception& error)
-{
-    std::cerr << error.what() << '\n';
-    return 1;
+    plots::show(dashboard, {.interface=true});
 }

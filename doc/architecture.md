@@ -9,6 +9,11 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Write examples using public APIs exclusively. Keep reusable calculations,
   data transformations and rendering logic in their respective library
   components. Examples should show how to set up and run a workflow.
+- Use parameterless `main()`, explicit configuration and direct public API
+  calls in examples. Avoid command-line parsing, exception handling and
+  application infrastructure unless demonstrating those features specifically.
+- Library components validate inputs and propagate meaningful exceptions.
+  Consumers decide how to handle failures.
 - Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
   non-member, non-friend helpers when public access suffices. Keep declarations
   in `.h` files and move longer template definitions into matching `.tpp` files.
