@@ -271,3 +271,38 @@ TEST(Stage19, ReferenceComparisonUsesMatchingClocks)
     EXPECT_EQ(velocity.lines().size(), 1u);
     EXPECT_NO_THROW(pair.xy().animate());
 }
+
+TEST(Stage19, SolversWithOneSaveIntervalShareAClock)
+{
+    using namespace astro;
+    const auto binary = presets::binary();
+    const auto lf = make_sim(binary, fixed::leapfrog(.01))
+                        .run(3., {.save_interval = .1, .endpoint = ode::endpoint_policy::exact});
+    const auto dp =
+        make_sim(binary, adaptive::dopri54(.01, {.rtol = 1e-9, .atol = 1e-12})).run(3., {.save_interval = .1});
+    ASSERT_EQ(lf.frame_count(), dp.frame_count());
+    bool identical = true;
+    for (std::size_t i = 0; i < lf.frame_count(); ++i)
+    {
+        identical &= lf.time(i) == dp.time(i);
+    }
+    ASSERT_FALSE(identical) << "The regression needs timestamps that differ by roundoff";
+    plots::matrix panes({plots::trajectory::xy(lf), plots::trajectory::xy(dp)});
+    ASSERT_NO_THROW(panes.animate());
+    EXPECT_EQ(panes.at(0, 1).times().back(), 3);
+}
+
+TEST(Stage19, SinglePrecisionBenchmarksShareAClock)
+{
+    using namespace astro;
+    particle::particle_batch<float> bodies;
+    bodies.add({"A", .5f, 0, {.5f, 0, 0}, {0, .5f, 0}});
+    bodies.add({"B", .5f, 0, {-.5f, 0, 0}, {0, -.5f, 0}});
+    constexpr methods sweep{integrators{integrator::leapfrog, integrator::dopri54}, steps{.01}, tolerances{1e-5}};
+    bench<float> compare(bodies, sweep, {.trials = 1, .warmup = 0, .save_interval = .1});
+    const auto results = compare.run(3.);
+    const plots::comparison data(results);
+    ASSERT_NO_THROW((void)data.time());
+    const auto errors = data.energy_error();
+    EXPECT_EQ(errors.members().size(), 2u);
+}

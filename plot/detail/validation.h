@@ -4,8 +4,10 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <limits>
 #include <span>
 #include <string_view>
 
@@ -41,6 +43,45 @@ constexpr bool increasing(std::span<const double> values) noexcept
     for (std::size_t i = 0; i < values.size(); ++i)
     {
         if (!std::isfinite(values[i]) || (i && values[i] <= values[i - 1]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Decide whether two recordings can share one display clock.
+ *
+ * Independent solvers reach the same epoch by different sums, so their timestamps can differ
+ * by roundoff. Samples i match when
+ *
+ *   |a[i] - b[i]| <= min(8 eps_f max(|a[i]|, |b[i]|), |interval| / 10)
+ *
+ * where eps_f is the single-precision epsilon, about 1.2e-7, because float recordings are
+ * widened to double before plotting. The interval is the local spacing of the first clock.
+ * This second bound matters at late epochs, where a relative tolerance alone would accept a
+ * visible offset. A single sample has no interval and uses only the first bound.
+ *
+ * Clocks of different lengths never match, and neither do NaN timestamps. This check is for
+ * display only. Numerical comparisons use the stricter analysis::same_epoch().
+ */
+inline bool same_clock(std::span<const double> first, std::span<const double> second) noexcept
+{
+    if (first.size() != second.size())
+    {
+        return false;
+    }
+    constexpr double roundoff = 8 * std::numeric_limits<float>::epsilon();
+    for (std::size_t i = 0; i < first.size(); ++i)
+    {
+        double tolerance = roundoff * std::max(std::abs(first[i]), std::abs(second[i]));
+        if (first.size() > 1)
+        {
+            const auto next = std::max(i, 1uz);
+            tolerance = std::min(tolerance, std::abs(first[next] - first[next - 1]) / 10);
+        }
+        if (!(std::abs(first[i] - second[i]) <= tolerance))
         {
             return false;
         }

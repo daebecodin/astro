@@ -1378,7 +1378,7 @@ class matrix : public detail::displayable<matrix>
         for (const auto &fig : figures_)
         {
             const auto &other = fig.timeline_;
-            if (clock.unit() != other.unit() || !std::ranges::equal(clock.values(), other.values()))
+            if (clock.unit() != other.unit() || !detail::same_clock(clock.values(), other.values()))
             {
                 throw std::invalid_argument("Matrix panes have different recording clocks");
             }

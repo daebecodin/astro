@@ -2,6 +2,7 @@
  * Exercise figure builders, matrix placement and linked navigation.
  */
 #include "figure.h"
+#include <cstddef>
 #include <gtest/gtest.h>
 
 namespace
@@ -44,6 +45,30 @@ TEST(Matrix, InheritedAndExplicitClocks)
     const double one[]{0};
     auto snapshot = figure::xy().line("A", one, one).timeline(plots::series("Time", one));
     EXPECT_TRUE(snapshot.animate().times().empty());
+}
+
+/// Independent solvers agree on an epoch only up to roundoff, but a real offset must stay visible.
+TEST(Matrix, SharesClocksWithinRoundoffOnly)
+{
+    const auto animate = [](plots::samples first, plots::samples second) {
+        const auto pane = [](const char *label, plots::samples clock) {
+            return figure::xy().line(label, clock, clock).timeline(plots::series("Time", clock, "s"));
+        };
+        matrix panes({pane("A", first), pane("B", second)});
+        panes.animate();
+        return panes.at(0, 1).times().front();
+    };
+    constexpr double clock[]{0, .1, .2}, rounded[]{0, .1 * (1 + 1e-8), .2 * (1 - 1e-8)};
+    EXPECT_NO_THROW((void)animate(clock, rounded));
+    EXPECT_NO_THROW((void)animate(rounded, clock));
+
+    constexpr double shifted[]{0, .1, .21};
+    EXPECT_THROW((void)animate(clock, shifted), std::invalid_argument);
+    EXPECT_THROW((void)animate(clock, plots::samples(clock).first(2)), std::invalid_argument);
+
+    /* A quarter-interval offset is tiny relative to a late epoch. */
+    constexpr double late[]{1e6, 1e6 + 1, 1e6 + 2}, offset[]{1e6 + .25, 1e6 + 1.25, 1e6 + 2.25};
+    EXPECT_THROW((void)animate(late, offset), std::invalid_argument);
 }
 
 TEST(Figure, OwnsSamplesAndSharesImmutableLines)

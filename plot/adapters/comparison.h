@@ -222,7 +222,7 @@ template <> class comparison<void>
         const auto &first = runs_.front().time();
         for (const auto &run : runs_)
         {
-            if (!std::ranges::equal(first.values(), run.time().values(), astro::analysis::same_epoch<double>))
+            if (!detail::same_clock(first.values(), run.time().values()))
             {
                 throw std::invalid_argument("Different sample clocks. Use per-run time or save_interval");
             }
