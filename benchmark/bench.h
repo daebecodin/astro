@@ -45,7 +45,17 @@ namespace astro
             explicit bench(source initial, bench_options options = {});
             /// Expand the fixed-size sweep into independent solver settings.
             template<std::size_t I, std::size_t S, std::size_t T>
-            bench(source initial, const methods<I,S,T>& sweep, bench_options options = {});
+            bench(source initial, const astro::methods<I,S,T>& methods, bench_options options = {});
+
+            /// Copy a named particle batch or take ownership of a temporary for incremental registration.
+            explicit bench(particle::particle_batch<R> bodies, bench_options options = {})
+                : bench(nbody::make_system(bodies), options) {}
+
+            /// Build one immutable default system for all requested settings.
+            template<std::size_t I, std::size_t S, std::size_t T>
+            bench(particle::particle_batch<R> bodies, const astro::methods<I,S,T>& methods,
+                  bench_options options = {})
+                : bench(nbody::make_system(bodies), methods, options) {}
 
             /// Register a solver with its default controller and the supplied initial step.
             template<class Solver>

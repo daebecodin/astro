@@ -10,16 +10,15 @@ namespace
     using namespace astro;
     using enum astro::integrator;
 
-    constexpr methods sweep{integrators{leapfrog, rk4, dopri54}, steps{.03, .05},
-                            tolerances{1e-6, tolerance{1e-9, 1e-12}}};
-
     TEST(Bench, CompileTimeSweep)
     {
+        constexpr astro::methods methods{integrators{leapfrog, rk4, dopri54}, steps{.03, .05},
+                                         tolerances{1e-6, tolerance{1e-9, 1e-12}}};
         auto binary = presets::binary();
-        auto initial = make_system(binary);
-        bench compare(initial, sweep, {.trials=2, .warmup=1, .save_every=3, .save_interval=.02});
-        compare.reference<fixed::rk4>(.001);
-        const auto results = compare.run(.1);
+        bench benchmark(binary, methods, {.trials=2, .warmup=1, .save_every=3, .save_interval=.02});
+        EXPECT_EQ(binary.size(), 2u);
+        benchmark.reference<fixed::rk4>(.001);
+        const auto results = benchmark.run(.1);
         ASSERT_EQ(results.size(), 8u);
         for (const auto& row : results)
         {

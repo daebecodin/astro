@@ -7,6 +7,7 @@
 #include "core/analysis/system/conservation.h"
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <string>
 #include <tuple>
 
@@ -21,6 +22,17 @@ namespace astro
             const R scale = std::max(std::abs(first), std::abs(second));
             return std::abs(first-second) <= 8 * std::numeric_limits<R>::epsilon() * scale;
         }
+    }
+
+    /** A setting is dominated if another improves either metric without worsening the other. */
+    inline bool dominated(double cost, double error, std::span<const double> runtimes,
+                          std::span<const double> errors)
+    {
+        if (runtimes.size() != errors.size()) throw std::invalid_argument("Unpaired benchmark metrics");
+        for (std::size_t i = 0; i < runtimes.size(); ++i)
+            if (runtimes[i] <= cost && errors[i] <= error && (runtimes[i] < cost || errors[i] < error))
+                return true;
+        return false;
     }
 
     template<math::floating_point R>

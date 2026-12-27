@@ -19,10 +19,10 @@ namespace astro
     /// Expand the fixed-size sweep into independent solver settings.
     template<math::floating_point R>
     template<std::size_t I, std::size_t S, std::size_t T>
-    bench<R>::bench(source initial, const methods<I,S,T>& sweep, bench_options options)
+    bench<R>::bench(source initial, const astro::methods<I,S,T>& methods, bench_options options)
         : bench(std::move(initial), options)
     {
-        const auto& [ids, sizes, errors] = sweep;
+        const auto& [ids, sizes, errors] = methods;
         const auto& [solvers] = ids;
         const auto& [times] = sizes;
         const auto& [settings] = errors;
