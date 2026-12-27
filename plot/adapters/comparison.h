@@ -76,16 +76,30 @@ namespace plots
             const series& elapsed_error() const { return accepted_error_; }
     };
 
-    class benchmark
+    /** Own the projected benchmark series and construct independent comparison figures. */
+    class comparison
     {
         std::vector<bench_series> runs_;
         std::vector<std::string> failures_;
         series runtime_, steps_, peak_, spread_;
+        struct cost_point
+        {
+            std::string label;
+            std::array<double, 3> seconds;
+            double peak;
+        };
+        std::vector<cost_point> costs_;
+
+        /// Project a quantity against accepted-step timestamps with an epoch tooltip.
+        figure::builder<2> elapsed_plot(bool error) const;
+
+        /// Use the same error limits for physical and elapsed-time traces.
+        std::pair<double, double> error_range() const;
 
         public:
             /// Collect completed runs and retain failure details outside the cost ranking.
             template<class R>
-            explicit benchmark(const std::vector<astro::bench_result<R>>& results)
+            explicit comparison(const std::vector<astro::bench_result<R>>& results)
             {
                 std::vector<double> runtime, steps, peaks, spread;
                 std::string unit;
@@ -108,17 +122,29 @@ namespace plots
                     }
                     runs_.emplace_back(row, label);
                     unit = runs_.back().time().unit();
-                    runtime.push_back(row.runtime());
-                    spread.push_back(row.iqr());
+                    const double low = row.quantile(.25), median = row.runtime(), high = row.quantile(.75);
+                    runtime.push_back(median);
+                    spread.push_back(high - low);
                     steps.push_back(trajectory::detail::coordinate(dt));
                     peaks.push_back(peak ? trajectory::detail::coordinate(*peak)
                                          : std::numeric_limits<double>::quiet_NaN());
+                    if (detail::positive(peaks.back()) && detail::positive(low))
+                        costs_.push_back({label, {low, median, high}, peaks.back()});
                 }
                 runtime_ = series("Median runtime", runtime, "s");
                 spread_ = series("Runtime IQR", spread, "s");
                 steps_ = series("Initial step", steps, unit);
                 peak_ = series("Peak relative energy error", peaks);
             }
+
+            /// Display total energy against profiled elapsed seconds.
+            [[nodiscard]] figure::builder<2> energy_vs_runtime() const;
+            /// Display signed relative error against profiled elapsed seconds.
+            [[nodiscard]] figure::builder<2> error_vs_runtime() const;
+            /// Display signed relative error on each run's own simulation clock.
+            [[nodiscard]] figure::builder<2> error_vs_time() const;
+            /// Display median solve times, interquartile intervals and nondominated settings.
+            [[nodiscard]] figure::builder<2> cost_vs_error() const;
 
             /// Iterate over completed settings in registration order.
             auto begin() const { return runs_.begin(); }
@@ -157,3 +183,5 @@ namespace plots
             }
     };
 }
+
+#include "comparison.tpp"

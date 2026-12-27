@@ -2,8 +2,7 @@
  * Verify trajectory adapters, coordinate frames, scientific quantities and persistence.
  */
 #include "astro.h"
-#include "plot/adapters/trajectory.h"
-#include "plot/adapters/benchmark.h"
+#include "plot.h"
 #include <sstream>
 #include <gtest/gtest.h>
 
@@ -56,9 +55,13 @@ namespace
         astro::nbody::trajectory<float> history(ids);
         EXPECT_THROW((void)path::xy(history), std::invalid_argument);
         record_positions(history);
-        const auto layout = plots::matrix({path::xy(history), path::xz(history),
+        auto layout = plots::matrix({path::xy(history), path::xz(history),
                                            path::yz(history), path::xyz(history, {.azimuth = 15})});
         history = astro::nbody::trajectory<float>(ids);
+        EXPECT_TRUE(layout.at(0,0).times().empty());
+        layout.animate();
+        EXPECT_EQ(layout.at(0,0).times().data(), layout.at(1,1).times().data());
+        EXPECT_EQ(layout.at(1,1).times().back(), 4);
         check(layout.at(0,0), -1, 9);
         check(layout.at(0,1), -1, 19);
         check(layout.at(1,0), 9, 19);
@@ -93,7 +96,10 @@ namespace
         writer.initialize(ids, false);
         record_positions(writer);
         writer.close();
-        const auto fig = plots::trajectory::xyz(astro::io::hdf5_reader<float>(file));
+        auto fig = plots::trajectory::xyz(astro::io::hdf5_reader<float>(file));
+        fig.animate();
+        ASSERT_EQ(fig.times().size(), 3u);
+        EXPECT_EQ(fig.times().front(), -1);
         check(fig, -1, 9, true);
         const astro::io::hdf5_reader<float> reader(file);
         check(plots::trajectory::xy(reader), -1, 9);
@@ -170,10 +176,13 @@ TEST(Stage19, SeparateRuntimeAndPhysicalClocks)
 {
     using namespace astro;
     auto binary = presets::binary();
-    bench compare(make_system(binary), {.trials=1, .warmup=0, .save_interval=.02});
-    compare.against<fixed::leapfrog>(.025).against<fixed::rk4>(.01);
-    auto results = compare.run(.1);
-    plots::benchmark data(results);
+    bench benchmark(binary, {.trials=1, .warmup=0, .save_interval=.02});
+    benchmark.against<fixed::leapfrog>(.025).against<fixed::rk4>(.01);
+    auto results = benchmark.run(.1);
+    plots::comparison data(results);
+    const auto dashboard = plots::matrix({{data.energy_vs_runtime(), data.error_vs_runtime()},
+                                          {data.error_vs_time(), data.cost_vs_error()}});
+    for (const auto& pane : dashboard.figures()) EXPECT_EQ(pane.lines().size(), 2u);
     const auto errors = plots::figure::xy().line(data.time(), data.energy_error());
     EXPECT_EQ(errors.lines().size(), 2u);
     auto elapsed = plots::figure::xy();
