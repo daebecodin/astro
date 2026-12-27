@@ -14,14 +14,20 @@ struct console
     bool initial = true;
     bool progress = true;
     bool summary = true;
-    int precision = 8;
+    int precision = default_precision;
     std::chrono::milliseconds refresh{100};
     std::optional<units::time> time{};
     std::ostream *output = &std::cout;
     detail::progress_state state{};
 
-    /// Validate the destination before the first integration step.
-    void begin(const auto &run, auto target)
+    /**
+     * Validate the destination and print the settings before the first integration step.
+     *
+     * The run passes its resolved endpoint policy, which selects the rounding of the step
+     * estimate. The argument is optional so existing direct calls still compile. Without it
+     * the estimate assumes the nearest full step.
+     */
+    void begin(const auto &run, auto target, std::optional<astro::ode::endpoint_policy> endpoint = {})
     {
         const format fmt{.precision = precision, .output = output};
         fmt.stream();
@@ -32,7 +38,7 @@ struct console
         const auto clock = detail::display_clock(run, time);
         if (initial)
         {
-            detail::settings(fmt, run, target, clock);
+            detail::settings(fmt, run, target, clock, endpoint);
         }
         const auto &[config, start, end, counts, frames, interrupted] = run;
         const auto now = std::chrono::steady_clock::now();

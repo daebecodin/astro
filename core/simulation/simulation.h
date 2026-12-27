@@ -156,23 +156,29 @@ class simulation
                 observe();
                 accepted();
             };
-            if constexpr (std::derived_from<Solver, ode::ode_fixed<Solver, real>>)
-            {
-                solver_.solve(forces_, duration, sample, ode::endpoint_policy::exact);
-            }
-            else
-            {
-                solver_.solve(forces_, duration, sample);
-            }
+            solve_observed(duration, sample, ode::endpoint_policy::exact);
         });
         return history;
     }
 
-    /** One-shot recordings own their cadence. Segmented output uses a shared recorder. */
-    [[nodiscard]] trajectory<real> record(real span, record_options options = {})
+    /**
+     * Record a duration into a new trajectory.
+     *
+     * This overload owns its cadence. Use a shared recorder to continue one cadence across
+     * several segments. Every duration-based overload takes the endpoint policy last:
+     *
+     *   exact               shorten the final step to land on the target
+     *   fixed_step_nearest  stop at the closest full step (default for fixed solvers)
+     *   fixed_step_before   stop at the last full step at or before the target
+     *   fixed_step_after    stop at the first full step at or after the target
+     *
+     * Adaptive solvers always use exact and throw std::invalid_argument for any other policy.
+     */
+    [[nodiscard]] trajectory<real> record(real span, record_options options = {},
+                                          std::optional<ode::endpoint_policy> endpoint = {})
     {
         recorder<real> capture(std::move(options));
-        return record(span, capture);
+        return record(span, capture, endpoint);
     }
 
     /// Capture a fixed number of accepted steps using the recorder cadence.
@@ -183,30 +189,35 @@ class simulation
     }
 
     /// Capture a duration from the current epoch using the requested sampling policy.
-    [[nodiscard]] trajectory<real> record(time_input span, record_options options = {})
+    [[nodiscard]] trajectory<real> record(time_input span, record_options options = {},
+                                          std::optional<ode::endpoint_policy> endpoint = {})
     {
-        return record(system().time_value(span), std::move(options));
+        return record(system().time_value(span), std::move(options), endpoint);
     }
 
     /// Capture a duration from the current epoch using the requested sampling policy.
-    [[nodiscard]] trajectory<real> record(time_input span, recorder<real> &capture)
+    [[nodiscard]] trajectory<real> record(time_input span, recorder<real> &capture,
+                                          std::optional<ode::endpoint_policy> endpoint = {})
     {
-        return record(system().time_value(span), capture);
+        return record(system().time_value(span), capture, endpoint);
     }
 
     /// Continue recording into caller-provided storage with the existing cadence.
-    void record(time_input span, recorder<real> &capture, recording_storage<real> auto &storage)
+    void record(time_input span, recorder<real> &capture, recording_storage<real> auto &storage,
+                std::optional<ode::endpoint_policy> endpoint = {})
     {
-        record(system().time_value(span), capture, storage);
+        record(system().time_value(span), capture, storage, endpoint);
     }
 
     /** Returning a trajectory starts a new recording at the current simulation time. */
-    [[nodiscard]] trajectory<real> record(real duration, recorder<real> &recorder);
+    [[nodiscard]] trajectory<real> record(real duration, recorder<real> &recorder,
+                                          std::optional<ode::endpoint_policy> endpoint = {});
     /// Stream the requested number of accepted steps into the supplied storage.
     [[nodiscard]] trajectory<real> record_steps(std::size_t steps, recorder<real> &recorder);
 
     /** Supplying storage continues the recorder's cadence across calls. */
-    void record(real duration, recorder<real> &recorder, recording_storage<real> auto &storage);
+    void record(real duration, recorder<real> &recorder, recording_storage<real> auto &storage,
+                std::optional<ode::endpoint_policy> endpoint = {});
     /// Stream the requested number of accepted steps into the supplied storage.
     void record_steps(std::size_t steps, recorder<real> &recorder, recording_storage<real> auto &storage);
 
@@ -325,6 +336,15 @@ class simulation
     template <class, class> friend class detail::reported_run;
     /// Publish recording events only when a reporter was supplied.
     trajectory<real> run_impl(time_input span, run_options options, auto &&reporter);
+
+    /**
+     * Advance by a duration and call accepted() after every committed step.
+     *
+     * Runs, recordings and profiles share this call. Only fixed solvers take an endpoint
+     * policy, so the policy is forwarded to them and ignored for adaptive solvers, where
+     * detail::resolve_endpoint() has already required the exact target.
+     */
+    void solve_observed(real duration, auto &accepted, ode::endpoint_policy endpoint);
 
     /** Each simulation reuses its own tree, including during rejected trial steps. */
     struct force_evaluator

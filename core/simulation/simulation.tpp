@@ -25,37 +25,73 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
 {
     const auto duration = system().time_value(span);
     constexpr bool reporting = !std::same_as<std::remove_cvref_t<decltype(reporter)>, std::nullptr_t>;
-    constexpr bool fixed_step = std::derived_from<Solver, ode::ode_fixed<Solver, real>>;
     const auto target = ode::detail::target_time(time(), duration);
-    const auto endpoint = options.endpoint.value_or(fixed_step ? ode::endpoint_policy::fixed_step_nearest
-                                                               : ode::endpoint_policy::exact);
-    if (!fixed_step && endpoint != ode::endpoint_policy::exact)
-        throw std::invalid_argument("Adaptive solvers require the exact endpoint policy");
+    const auto endpoint = detail::resolve_endpoint<real, Solver>(options.endpoint);
     recorder<real> capture(std::move(options).recording());
     auto history = start_recording(capture);
     try
     {
         record_run(capture, history, [&](auto &accepted) {
-            if constexpr (reporting) reporter.begin(*capture.metadata(), target);
+            if constexpr (reporting)
+            {
+                /* The policy argument is optional for observers. Older ones take only the run and its target. */
+                const auto &info = *capture.metadata();
+                if constexpr (requires { reporter.begin(info, target, endpoint); })
+                {
+                    reporter.begin(info, target, endpoint);
+                }
+                else
+                {
+                    reporter.begin(info, target);
+                }
+            }
             auto sample = [&] {
                 accepted();
-                if constexpr (reporting) reporter.update(time());
+                if constexpr (reporting)
+                {
+                    reporter.update(time());
+                }
             };
-            if constexpr (fixed_step) solver_.solve(forces_, duration, sample, endpoint);
-            else solver_.solve(forces_, duration, sample);
+            solve_observed(duration, sample, endpoint);
         });
     }
     catch (...)
     {
         if constexpr (reporting)
         {
-            try { if (history.metadata()) reporter.end(*history.metadata()); }
-            catch (...) {} // Never mask a solver or storage failure.
+            try
+            {
+                if (history.metadata())
+                {
+                    reporter.end(*history.metadata());
+                }
+            }
+            catch (...)
+            { /* Never mask a solver or storage failure. */
+            }
         }
         throw;
     }
-    if constexpr (reporting) reporter.end(*history.metadata());
+    if constexpr (reporting)
+    {
+        reporter.end(*history.metadata());
+    }
     return history;
+}
+
+/** Select the solver overload at compile time. Adaptive solvers have no policy argument. */
+template <math::floating_point real, typename Solver>
+    requires std::derived_from<Solver, ode::ode_base<Solver, real>>
+void simulation<real, Solver>::solve_observed(real duration, auto &accepted, ode::endpoint_policy endpoint)
+{
+    if constexpr (detail::fixed_solver<real, Solver>)
+    {
+        solver_.solve(forces_, duration, accepted, endpoint);
+    }
+    else
+    {
+        solver_.solve(forces_, duration, accepted);
+    }
 }
 
 /// Bind the initial system state to an independent solver at the supplied epoch.
@@ -98,11 +134,13 @@ trajectory<real> simulation<real, Solver>::start_recording(recorder<real> &recor
 /// Capture a duration from the current epoch using the requested sampling policy.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
-trajectory<real> simulation<real, Solver>::record(real duration, recorder<real> &recorder)
+trajectory<real> simulation<real, Solver>::record(real duration, recorder<real> &recorder,
+                                                 std::optional<ode::endpoint_policy> endpoint)
 {
     ode::detail::target_time(time(), duration);
+    const auto policy = detail::resolve_endpoint<real, Solver>(endpoint);
     auto history = start_recording(recorder);
-    record(duration, recorder, history);
+    record(duration, recorder, history, policy);
     return history;
 }
 
@@ -119,10 +157,12 @@ trajectory<real> simulation<real, Solver>::record_steps(std::size_t steps, recor
 /// Continue recording into caller-provided storage with the existing cadence.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
-void simulation<real, Solver>::record(real duration, recorder<real> &recorder, recording_storage<real> auto &storage)
+void simulation<real, Solver>::record(real duration, recorder<real> &recorder, recording_storage<real> auto &storage,
+                                      std::optional<ode::endpoint_policy> endpoint)
 {
     ode::detail::target_time(time(), duration);
-    record_run(recorder, storage, [&](auto &accepted) { solver_.solve(forces_, duration, accepted); });
+    const auto policy = detail::resolve_endpoint<real, Solver>(endpoint);
+    record_run(recorder, storage, [&](auto &accepted) { solve_observed(duration, accepted, policy); });
 }
 
 /// Stream the requested number of accepted steps into the supplied storage.

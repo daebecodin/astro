@@ -20,8 +20,7 @@ struct clock_units
 inline clock_units display_clock(const auto &run, std::optional<units::time> requested = {})
 {
     const auto &[settings, start, end, counts, frames, interrupted] = run;
-    const auto &[name, method, dt, adaptive, gravity, labels, refs, size, bodies, every, interval, times, velocities,
-                 initial, final, diagnostics] = *settings;
+    const auto &[gravity, labels, refs, size, bodies] = settings->source();
     const auto &[length, mass, time] = labels;
     if (!requested)
     {
@@ -36,12 +35,59 @@ inline clock_units display_clock(const auto &run, std::optional<units::time> req
     return {units::conversion_factor(source, *requested), std::string(symbol)};
 }
 
+/**
+ * Predict how many fixed steps a run takes, with n = (target - start) / dt.
+ *
+ *   exact, fixed_step_after   ceil(n)
+ *   fixed_step_before         floor(n)
+ *   fixed_step_nearest        round(n), keeping the earlier step on a tie
+ *
+ * Division can turn 300 steps into 300.0000001, so a whole number of steps is accepted first
+ * using the solver's own roundoff rule. The check needs at least one step because an oversized
+ * dt would otherwise report zero.
+ *
+ * This remains an estimate. Roundoff accumulated over a long run can change the result by one
+ * for the full-step policies.
+ */
+template <class R> R estimated_steps(R start, R target, R dt, astro::ode::endpoint_policy endpoint)
+{
+    using enum astro::ode::endpoint_policy;
+    const R steps = (target - start) / dt;
+    const R whole = std::round(steps);
+    if (whole > 0 && astro::ode::detail::solve_done(start + whole * dt, dt, target))
+    {
+        return whole;
+    }
+    switch (endpoint)
+    {
+    case exact:
+    case fixed_step_after:
+        return std::ceil(steps);
+    case fixed_step_before:
+        return std::floor(steps);
+    case fixed_step_nearest:
+        break;
+    }
+    /* Match the solver, which keeps the earlier time on a tie. */
+    const R before = std::floor(steps);
+    return steps - before > R{0.5} ? before + 1 : before;
+}
+
+/** Predict the saved frames of an evenly sampled run that keeps its first and last state. */
+template <class R> R estimated_frames(R start, R target, R interval)
+{
+    return 1 + std::ceil((target - start) / interval);
+}
+
 /// Print physical values in the recorded simulation units, including normalized reference labels.
-inline void settings(const format &fmt, const auto &run, auto target, const clock_units &clock)
+inline void settings(const format &fmt, const auto &run, auto target, const clock_units &clock,
+                     std::optional<astro::ode::endpoint_policy> endpoint = {})
 {
     const auto &[config, start, end, counts, frames, interrupted] = run;
-    const auto &[name, method, dt, adaptive, gravity, units, refs, count, bodies, every, interval, times, velocities,
-                 initial, final, diagnostics] = *config;
+    const auto &[name, method, dt, adaptive] = config->solver();
+    const auto &[gravity, units, refs, count, bodies] = config->source();
+    const auto &[every, interval, times] = config->cadence();
+    const auto &[velocities, initial, final] = config->contents();
     const auto &[G, epsilon, solver, opening] = gravity;
     const auto &[factor, time] = clock;
     auto &out = fmt.stream();
@@ -59,14 +105,15 @@ inline void settings(const format &fmt, const auto &run, auto target, const cloc
     }
     else
     {
-        std::println(out, "Estimated steps     {:.0f}", std::round((target - start) / dt));
+        const auto policy = endpoint.value_or(astro::ode::endpoint_policy::fixed_step_nearest);
+        std::println(out, "Estimated steps     {:.0f}", estimated_steps(start, target, dt, policy));
     }
     if (interval)
     {
         std::println(out, "Output interval     {} {}", fmt.number(*interval * factor), time);
         if (initial && final)
         {
-            std::println(out, "Estimated frames    {:.0f}", 1 + std::ceil((target - start) / *interval));
+            std::println(out, "Estimated frames    {:.0f}", estimated_frames(start, target, *interval));
         }
     }
     else if (!times.empty())

@@ -50,7 +50,8 @@ inline void print_frame(const auto &history, std::size_t index, const format &fm
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
         const auto id = ids[i];
-        const auto velocity = velocities ? std::optional{velocities->at(i)} : std::nullopt;
+        /* Select one body from the velocity columns, or stay empty for position-only recordings. */
+        const auto velocity = velocities.transform([&](const auto &columns) { return columns.at(i); });
         if (metadata)
         {
             const auto &[key, name, mass, radius] = metadata->settings->particles.at(i);

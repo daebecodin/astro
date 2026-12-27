@@ -18,19 +18,26 @@ enum class notation
     scientific
 };
 
+/** Digits after the decimal point, or significant digits in general notation, for every report. */
+inline constexpr int default_precision = 8;
+
+/** Largest accepted precision, enough to print a 128-bit float and read back the same value. */
+inline constexpr int max_precision = 36;
+
 /** Output settings never change stored values or solver precision. */
 struct format
 {
-    int precision = 8;
+    int precision = default_precision;
     io::notation notation = notation::general;
     std::ostream *output = &std::cout;
 
     /// Validate before publishing any headings or starting a reported run.
     std::ostream &stream() const
     {
-        if (!output || !*output || precision < 0 || precision > 36)
+        if (!output || !*output || precision < 0 || precision > max_precision)
         {
-            throw std::invalid_argument("Expected an output stream and precision in [0, 36]");
+            throw std::invalid_argument(
+                std::format("Expected an output stream and precision in [0, {}]", max_precision));
         }
         return *output;
     }

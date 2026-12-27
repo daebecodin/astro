@@ -5,6 +5,9 @@
 
 #include "recording/recorder.h"
 #include "core/ode/base/ode_fixed.h"
+#include <concepts>
+#include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace astro::nbody
@@ -35,6 +38,34 @@ struct run_options
 
 namespace detail
 {
+/** Fixed solvers accept an endpoint policy. Adaptive solvers always stop at the exact target. */
+template <math::floating_point real, class Solver>
+inline constexpr bool fixed_solver = std::derived_from<Solver, ode::ode_fixed<Solver, real>>;
+
+/**
+ * Resolve an optional endpoint policy for one solver type.
+ *
+ * Every duration-based run and recording uses this rule, so they all stop at the same
+ * time for the same request. An empty request selects the nearest full step for fixed
+ * solvers and the exact target for adaptive ones.
+ *
+ * Throws std::invalid_argument if an adaptive solver is given any policy except exact.
+ * Call it before opening a file or resetting a recorder, so a rejected request has no
+ * side effects.
+ */
+template <math::floating_point real, class Solver>
+constexpr ode::endpoint_policy resolve_endpoint(std::optional<ode::endpoint_policy> requested)
+{
+    using enum ode::endpoint_policy;
+    constexpr bool fixed = fixed_solver<real, Solver>;
+    const auto endpoint = requested.value_or(fixed ? fixed_step_nearest : exact);
+    if (!fixed && endpoint != exact)
+    {
+        throw std::invalid_argument("Adaptive solvers require the exact endpoint policy");
+    }
+    return endpoint;
+}
+
 /// Borrow the simulation and own a reporter for the next call only.
 template <class Simulation, class Reporter> class reported_run
 {

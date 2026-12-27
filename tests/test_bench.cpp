@@ -33,6 +33,83 @@ TEST(Reporting, PhysicalClockAndScopedObserver)
     EXPECT_EQ(out.str(), text);
 }
 
+/// Existing custom observers accept only the run and its target.
+struct target_reporter
+{
+    double *target;
+
+    void begin(const auto &, auto end)
+    {
+        *target = end;
+    }
+    void update(auto)
+    {
+    }
+    void end(const auto &)
+    {
+    }
+};
+
+/// Observers can opt in to the endpoint policy that the run resolved.
+struct endpoint_reporter
+{
+    std::optional<ode::endpoint_policy> *seen;
+
+    void begin(const auto &, auto, std::optional<ode::endpoint_policy> endpoint = {})
+    {
+        *seen = endpoint;
+    }
+    void update(auto)
+    {
+    }
+    void end(const auto &)
+    {
+    }
+};
+
+TEST(Reporting, EstimatedStepsFollowTheEndpointPolicy)
+{
+    using enum ode::endpoint_policy;
+    const auto check = [](double dt, double span, std::optional<ode::endpoint_policy> endpoint) {
+        std::ostringstream out;
+        auto sim = make_sim(presets::binary(), fixed::leapfrog(dt));
+        (void)sim.report(io::console{.progress = false, .output = &out}).run(span, {.endpoint = endpoint});
+        const auto expected = std::format("Estimated steps     {}\n", sim.solver().get_nstep());
+        EXPECT_TRUE(out.str().contains(expected)) << "dt " << dt << " to " << span << ": " << expected << out.str();
+    };
+    for (const double span : {.1, .3, .6, .625, .7, .75})
+    {
+        for (const auto policy : {exact, fixed_step_nearest, fixed_step_before, fixed_step_after})
+        {
+            check(.25, span, policy);
+        }
+        check(.25, span, {});
+    }
+    /* Roundoff in the quotient must not add a step, and an oversized step still counts. */
+    check(.01, 3, exact);
+    check(.01, 7, exact);
+    check(.1, 1, exact);
+    check(1e14, 1, exact);
+}
+
+TEST(Reporting, CustomObserversMayIgnoreTheEndpoint)
+{
+    using enum ode::endpoint_policy;
+    auto sim = make_sim(presets::binary(), fixed::leapfrog(.25));
+    double target{};
+    (void)sim.report(target_reporter{&target}).run(1.);
+    EXPECT_EQ(target, 1);
+
+    std::optional<ode::endpoint_policy> seen;
+    (void)sim.report(endpoint_reporter{&seen}).run(1.);
+    EXPECT_EQ(seen, fixed_step_nearest);
+    (void)sim.report(endpoint_reporter{&seen}).run(1., {.endpoint = fixed_step_after});
+    EXPECT_EQ(seen, fixed_step_after);
+    auto adaptive = make_sim(presets::binary(), adaptive::dopri54(.01));
+    (void)adaptive.report(endpoint_reporter{&seen}).run(1.);
+    EXPECT_EQ(seen, exact);
+}
+
 TEST(Bench, CompileTimeSweep)
 {
     constexpr astro::methods methods{integrators{leapfrog, rk4, dopri54}, steps{.03, .05},

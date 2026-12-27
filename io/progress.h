@@ -9,6 +9,12 @@
 
 namespace io::detail
 {
+/** Completed part of an interval, between zero and one. */
+inline long double completed_fraction(long double time, long double start, long double end)
+{
+    return std::clamp((time - start) / (end - start), 0.L, 1.L);
+}
+
 struct progress_state
 {
     using clock = std::chrono::steady_clock;
@@ -27,7 +33,7 @@ struct progress_state
             return;
         }
         last_update = now;
-        const auto fraction = std::clamp((time - first) / (end - first), 0.L, 1.L);
+        const auto fraction = completed_fraction(time, first, end);
         auto &out = fmt.stream();
         const auto &[factor, unit] = display;
         std::print(out, "\rCurrent time        {} {}   {:6.2f}%    ", fmt.number(time * factor), unit, 100 * fraction);
