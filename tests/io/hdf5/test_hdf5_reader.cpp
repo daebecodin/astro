@@ -57,6 +57,74 @@ template <typename real> class ReaderTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(ReaderTest, Scalars);
 
+using FileTest = ReaderTest<double>;
+
+TEST_F(FileTest, CreatesAndReusesAnExactRecording)
+{
+    const io::hdf5 recording(file);
+    EXPECT_FALSE(recording.exists());
+    const auto source = system();
+    const auto first = recording.record(source, fixed::leapfrog(.125), .3);
+    ASSERT_TRUE(recording.exists());
+    ASSERT_EQ(first.frame_count(), 4u);
+    EXPECT_DOUBLE_EQ(first.time(3), .3);
+    const auto modified = std::filesystem::last_write_time(file);
+    const auto reused = recording.record(source, fixed::leapfrog(.125), .3);
+    EXPECT_EQ(reused.frame_count(), first.frame_count());
+    EXPECT_EQ(reused.time(3), first.time(3));
+    EXPECT_EQ(std::filesystem::last_write_time(file), modified);
+
+    const auto sim = astro::make_sim(recording, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+    EXPECT_EQ(sim.time(), 0);
+    EXPECT_EQ(sim.softening(), .25);
+    EXPECT_EQ(make_sim(recording.load(3), fixed::rk4(.1)).time(), .3);
+    std::ostringstream out;
+    recording.initial({.output = &out});
+    recording.frame(3, {.output = &out});
+    EXPECT_TRUE(out.str().contains("Frame 0"));
+    EXPECT_TRUE(out.str().contains("Frame 3"));
+}
+
+TEST_F(FileTest, RejectsConflictsWithoutReplacingTheFile)
+{
+    const io::hdf5 recording(file.string());
+    const auto binary = presets::binary();
+    const auto method = fixed::leapfrog(.01);
+    const auto original = recording.record(binary, method, 20);
+    EXPECT_THROW((void)recording.record(binary, method, 21), std::invalid_argument);
+    EXPECT_THROW((void)recording.record(binary, fixed::rk4(.01), 20), std::invalid_argument);
+    EXPECT_THROW((void)recording.record(binary, fixed::leapfrog(.02), 20), std::invalid_argument);
+    const initial_conditions softened{binary, 0, {.softening = .01}};
+    EXPECT_THROW((void)recording.record(softened, method, 20), std::invalid_argument);
+    const auto other = presets::binary({"A", .5}, {"B", .5}, {.semi_major_axis = 2});
+    EXPECT_THROW((void)recording.record(other, method, 20), std::invalid_argument);
+    EXPECT_EQ(recording.read().frame_count(), original.frame_count());
+    EXPECT_EQ(recording.record(binary, method, 20).frame_count(), original.frame_count());
+}
+
+TEST_F(FileTest, ChecksPhysicalDurationAndAdaptiveTolerances)
+{
+    const io::hdf5 recording(file);
+    const auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
+                                        units::astronomical);
+    const auto method = adaptive::dopri54(hours(1), {.rtol = 1e-9, .atol = 1e-12});
+    const auto first = recording.record(binary, method, days(1));
+    EXPECT_EQ(recording.record(binary, method, hours(24)).frame_count(), first.frame_count());
+    const auto different = adaptive::dopri54(hours(1), {.rtol = 1e-8, .atol = 1e-12});
+    EXPECT_THROW((void)recording.record(binary, different, days(1)), std::invalid_argument);
+}
+
+TEST_F(FileTest, DistinguishesInitialConditionsFromACompletedRecording)
+{
+    const io::hdf5 recording(file);
+    const auto binary = presets::binary();
+    recording.write(binary);
+    const auto sim = make_sim(recording, fixed::leapfrog(.01));
+    EXPECT_EQ(sim.time(), 0);
+    EXPECT_THROW((void)recording.record(binary, fixed::leapfrog(.01), 20), std::invalid_argument);
+    EXPECT_EQ(recording.read().frame_count(), 1u);
+}
+
 TYPED_TEST(ReaderTest, DiagnosticRangesUseSampleIndicesAndPreserveCounts)
 {
     using real = TypeParam;

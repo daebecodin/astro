@@ -892,9 +892,9 @@ With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following [examples](../exa
 - `astro_binary` displays a positions-only recording with `plots::trajectory::xy(history).show()`.
 - `astro_viewer` shows an inclined binary with a shared XY and XYZ playback clock.
 - `astro_hdf5_viewer` requires `ASTRO_HDF5`. It writes a binary trajectory to
-  `binary.h5` on the first run. It uses `io::read` for the stored trajectory and
-  `io::load` for the initial conditions of a fresh DOPRI54 run. The dashboard
-  compares the orbits and energy errors. Later runs reuse the file.
+  `binary.h5` on the first run. The [HDF5 example](../examples/hdf5.cpp) uses
+  `file.record(...)` to reuse a matching Leapfrog trajectory and `make_sim(file, method)`
+  to start DOPRI54 from its initial state. The dashboard compares orbits and energy errors.
 - `astro_figure_eight` compares Leapfrog and DOPRI54 over two million years
   with a shared reporting configuration and a 1,000-year sampling interval.
 - `astro_bench` displays the binary benchmark. Horizontal intervals show the

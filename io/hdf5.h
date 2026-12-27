@@ -6,6 +6,7 @@
 #include "core/simulation/simulation.h"
 #include "hdf5/hdf5_reader.h"
 #include "hdf5/hdf5_writer.h"
+#include "hdf5/recording.h"
 #include "reports/trajectory.h"
 
 namespace io
@@ -161,4 +162,79 @@ inline void frame(const std::filesystem::path &path, std::size_t index, format f
 {
     detail::print_frame(hdf5_reader<>(path), index, fmt);
 }
+
+/** Own a path and open HDF5 handles only for the duration of each operation. */
+class hdf5
+{
+    std::filesystem::path path_;
+
+  public:
+    /// Bind a filename without creating or opening it.
+    explicit hdf5(std::filesystem::path path) : path_(std::move(path))
+    {
+    }
+
+    /// Check the filesystem at the time of the call.
+    [[nodiscard]] bool exists() const
+    {
+        return std::filesystem::exists(path_);
+    }
+
+    /// Restore the complete trajectory.
+    template <astro::math::floating_point R = double> [[nodiscard]] auto read() const
+    {
+        return io::read<R>(path_);
+    }
+
+    /// Load the original state or a specific saved epoch.
+    template <astro::math::floating_point R = double> [[nodiscard]] auto load(
+        std::optional<std::size_t> index = {}) const
+    {
+        return io::load<R>(path_, index);
+    }
+
+    /// Write particles, initial conditions or a trajectory. Overwriting is opt-in.
+    void write(const auto &data, hdf5_options options = {}) const
+    {
+        io::write(path_, data, options);
+    }
+
+    /// Print the verified initial frame.
+    void initial(format fmt = {}) const
+    {
+        io::initial(path_, fmt);
+    }
+
+    /// Print a zero-based saved frame.
+    void frame(std::size_t index, format fmt = {}) const
+    {
+        io::frame(path_, index, fmt);
+    }
+
+    /// Reuse a matching recording or integrate once and create a new file exclusively.
+    template <class Source, class Solver>
+    [[nodiscard]] auto record(Source &&source, astro::nbody::method<Solver> method, astro::time_input duration) const
+    {
+        auto sim = astro::nbody::make_sim(std::forward<Source>(source), method);
+        const auto target = astro::ode::detail::target_time(sim.time(), sim.system().time_value(duration));
+        if (exists())
+        {
+            using real = decltype(sim.time());
+            return detail::reuse_recording(hdf5_reader<real>(path_), sim, target);
+        }
+        auto history = sim.run(duration, {.endpoint = astro::ode::endpoint_policy::exact});
+        write(history);
+        return history;
+    }
+};
 } // namespace io
+
+namespace astro
+{
+/// Start a fresh solver from the verified initial state without coupling the core to HDF5.
+template <class Solver> auto make_sim(const ::io::hdf5 &file, nbody::method<Solver> method)
+{
+    using real = decltype(std::declval<const Solver &>().get_dt());
+    return nbody::make_sim(file.load<real>(), method);
+}
+} // namespace astro

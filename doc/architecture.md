@@ -460,16 +460,33 @@ This is a design constraint for future I/O. The current build integration introd
 Link `astro_hdf5` to enable the file overloads in `io.h`. Paths accept
 `std::filesystem::path` and compatible strings. The library manages file handles.
 
+The `io::hdf5` wrapper owns a path. Construction performs no file I/O.
+Use `file.exists()` for an explicit check or let `file.record()` handle reuse.
+
 ```cpp
 using namespace astro;
-io::write("initial.h5", presets::binary());
-io::initial("initial.h5");
-const initial_conditions start = io::load("initial.h5");
-auto lf = make_sim(start, fixed::leapfrog(.01));
-auto dp = make_sim(start, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
-io::write("history.h5", lf.run(10));
-const auto restart = io::load("history.h5", 5);
+const io::hdf5 file("binary.h5");
+const auto reference = file.record(presets::binary(), fixed::leapfrog(.01), 20);
+file.initial();
+auto dp = make_sim(file, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+const auto history = dp.run(20, {.save_interval = .01});
+auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 ```
+
+`file.record(source, method, duration)` accepts a batch, shared system or initial
+conditions. If the path is missing, it integrates to the requested endpoint with
+the exact endpoint policy and saves every accepted step with velocities. It returns
+the complete trajectory in memory. For large runs, use the streaming
+`io::record(path, sim, duration, sampling)` overload.
+
+For an existing file, the wrapper checks the system, particle order and initial
+state, units, gravity, solver settings, recording cadence and time bounds. It
+compares the recorded endpoint with the requested target using the solver's
+roundoff tolerance. It reuses a matching trajectory without integrating again.
+An incomplete or conflicting recording raises an exception and remains untouched.
+
+Use `file.write(data)`, `file.read()`, `file.load()`, `file.initial()` and
+`file.frame(index)` for the corresponding path-based operations below.
 
 Writing a batch uses epoch zero and default gravity. Write `initial_conditions` to
 supply an epoch and gravity options. Both forms store a single frame with the method
