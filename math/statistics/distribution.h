@@ -16,6 +16,7 @@
 #include <numbers>
 #include <numeric>
 #include <random>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
@@ -336,17 +337,23 @@ constexpr real quantile(std::span<const real> values, std::type_identity_t<real>
     return quantiles(values, std::array{p}).front();
 }
 
-/** Population variance, Σ(xᵢ − μ)² / N. */
+/**
+ * Population variance, Σ(xᵢ − μ)² / N.
+ *
+ * The transform squares each deviation before fold_left adds it, as two separate operations.
+ * Combining them in one expression could let the compiler fuse the multiply and the add, which
+ * changes the last bits of the result.
+ */
 template <math::floating_point real> constexpr real variance(std::span<const real> values)
 {
-    real average{mean(values)};
-    real squared_deviations{
-        std::transform_reduce(values.begin(), values.end(), real{}, std::plus<real>{}, [average](real value) constexpr {
-            real deviation{value - average};
-            return deviation * deviation;
-        })};
-
-    return squared_deviations / static_cast<real>(values.size());
+    const real average{mean(values)};
+    const auto squared_deviation = [average](real value) {
+        const real deviation{value - average};
+        return deviation * deviation;
+    };
+    const real total{
+        std::ranges::fold_left(values | std::views::transform(squared_deviation), real{}, std::plus<real>{})};
+    return total / static_cast<real>(values.size());
 }
 
 /** Population standard deviation, √variance. */
