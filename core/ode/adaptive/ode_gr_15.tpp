@@ -1,9 +1,12 @@
 #pragma once
 
+#include "core/settings.h"
 #include "math/storage/vec3_soa.h"
+#include "math/vector/vec.h"
 #include "ode_gr_15.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -11,6 +14,86 @@
 
 namespace astro::ode
 {
+namespace detail::radau
+{
+/**
+ * Integrate b₀ s + … + bₙ sⁿ⁺¹ once and twice over a step fraction s with Horner's scheme.
+ * Returns the velocity and position terms, still missing the constant acceleration.
+ */
+template <math::floating_point wide, std::size_t terms>
+[[nodiscard]] constexpr std::pair<wide, wide> integrate(const std::array<wide, terms> &b, wide s)
+{
+    wide dv = 0, dr = 0;
+    for (int k = static_cast<int>(terms) - 1; k >= 0; --k)
+    {
+        const wide term = b[k] / (k + 2);
+        dv = s * (dv + term);
+        dr = s * (dr + term / (k + 3));
+    }
+    return {dv, dr};
+}
+
+/** Evaluate the polynomial at s, together with the sum of its term sizes to measure cancellation. */
+template <math::floating_point wide, std::size_t terms>
+[[nodiscard]] std::pair<wide, wide> evaluate(const std::array<wide, terms> &b, wide s)
+{
+    wide value = 0, magnitude = 0;
+    for (int k = static_cast<int>(terms) - 1; k >= 0; --k)
+    {
+        value = s * (b[k] + value);
+        magnitude = s * (std::abs(b[k]) + magnitude);
+    }
+    return {value, magnitude};
+}
+
+/** Largest absolute coordinate over all particles, or zero for an empty field. */
+template <math::floating_point wide, math::floating_point real>
+[[nodiscard]] wide largest_component(const vec3_soa<real> &field)
+{
+    const auto &[x, y, z] = field;
+    wide largest = 0;
+    for (std::size_t i = 0; i < x.size(); ++i)
+    {
+        largest = std::max({largest, std::abs(wide(x[i])), std::abs(wide(y[i])), std::abs(wide(z[i]))});
+    }
+    return largest;
+}
+
+/** Acceleration, dt · jerk and dt² · snap along one axis at the end of the step, where s = 1. */
+template <math::floating_point wide> struct endpoint_derivatives
+{
+    wide acceleration{}, jerk{}, snap{};
+};
+
+/** Differentiate a₀ + b₀ s + … + bₙ sⁿ⁺¹ and evaluate the results at s = 1. */
+template <math::floating_point wide, std::size_t terms>
+[[nodiscard]] constexpr endpoint_derivatives<wide> differentiate(const std::array<wide, terms> &b, wide initial)
+{
+    endpoint_derivatives<wide> result{.acceleration = initial};
+    auto &[acceleration, jerk, snap] = result;
+    for (std::size_t k = 0; k < terms; ++k)
+    {
+        acceleration += b[k];
+        jerk += (k + 1) * b[k];
+        snap += k * (k + 1) * b[k];
+    }
+    return result;
+}
+
+/** Inverse dynamical timescale of one body, √((j / a)² + s / a), from the sizes of its
+ * acceleration a, jerk j and snap s. */
+template <math::floating_point wide> [[nodiscard]] wide dynamical_rate(wide acceleration, wide jerk, wide snap)
+{
+    return std::hypot(jerk / acceleration, std::sqrt(snap / acceleration));
+}
+
+/** PRS23 step factor, √2 (scale · ε)^(1/order) / rate, for a rate already multiplied by dt. */
+template <math::floating_point wide> [[nodiscard]] wide prs23_factor(wide rate, wide scaled_tolerance, int order)
+{
+    return std::sqrt(wide{2}) * std::pow(scaled_tolerance, wide{1} / order) / rate;
+}
+} // namespace detail::radau
+
 template <math::floating_point real>
 ode_gr15<real>::ode_gr15(real dt, controller controller)
     : base_type("GR15", "Gauss-Radau 15", dt), controller_(controller)
@@ -32,7 +115,7 @@ template <math::floating_point real> void ode_gr15<real>::refine_coefficients(re
         auto &predicted = prediction_[i];
         trial.fill(0);
         predicted.fill(0);
-        if (q == 0 || q > 4)
+        if (q == 0 || q > limits.growth)
         {
             continue;
         }
@@ -62,14 +145,7 @@ template <math::floating_point real> void ode_gr15<real>::predict(wide s)
     const auto axis = [&](const auto &r, const auto &v, const auto &a, auto &pos, auto &vel) {
         for (std::size_t i = 0; i < r.size(); ++i)
         {
-            const auto &b = coefficients_[index++];
-            wide dv = 0, dr = 0;
-            for (int k = 6; k >= 0; --k)
-            {
-                const wide term = b[k] / (k + 2);
-                dv = s * (dv + term);
-                dr = s * (dr + term / (k + 3));
-            }
+            const auto [dv, dr] = detail::radau::integrate(coefficients_[index++], s);
             vel[i] = static_cast<real>(v[i] + h * (a[i] + dv));
             pos[i] = static_cast<real>(r[i] + h * (v[i] + h * (a[i] / wide{2} + dr)));
         }
@@ -92,13 +168,7 @@ template <math::floating_point real> bool ode_gr15<real>::correct(std::size_t no
         for (std::size_t i = 0; i < start.size(); ++i)
         {
             auto &b = coefficients_[index++];
-            wide increment = 0, magnitude = 0;
-            for (int k = 6; k >= 0; --k)
-            {
-                increment = s * (b[k] + increment);
-                magnitude = s * (std::abs(b[k]) + magnitude);
-            }
-
+            const auto [increment, magnitude] = detail::radau::evaluate(b, s);
             const wide residual = (wide(sampled[i]) - start[i]) - increment;
             if (!std::isfinite(residual))
             {
@@ -114,7 +184,7 @@ template <math::floating_point real> bool ode_gr15<real>::correct(std::size_t no
         }
     };
     math::detail::for_each_axis(axis, initial_acceleration_, slope_.dvdt);
-    return change <= 16 * std::numeric_limits<real>::epsilon() * scale;
+    return change <= numeric::roundoff<real>(settings::rounding::radau) * scale;
 }
 
 template <math::floating_point real>
@@ -137,32 +207,25 @@ void ode_gr15<real>::evaluate_acceleration(ode_function<real> auto &function, re
 /** The seventh coefficient scales as dt^7. Tolerances refer to acceleration. */
 template <math::floating_point real> auto ode_gr15<real>::global_timestep(real dt) const -> step_result
 {
-    wide highest = 0, acceleration = 0;
+    wide highest = 0;
     for (const auto &b : coefficients_)
     {
         highest = std::max(highest, std::abs(b.back()));
     }
-    const auto &[x, y, z] = slope_.dvdt;
-    for (std::size_t i = 0; i < x.size(); ++i)
-    {
-        acceleration = std::max({acceleration, std::abs(wide(x[i])), std::abs(wide(y[i])), std::abs(wide(z[i]))});
-    }
 
-    const wide scale = this->atol_ + this->rtol_ * acceleration;
+    const wide scale = this->atol_ + this->rtol_ * detail::radau::largest_component<wide>(slope_.dvdt);
     if (highest == 0)
     {
-        return {0, std::min(dt, std::numeric_limits<real>::max() / 4) * 4};
+        return {0, detail::scaled_timestep(dt, limits.growth)};
     }
     if (scale == 0)
     {
-        return {2, dt / 2};
+        return reject(dt);
     }
 
     const wide error = highest / scale;
-    const wide factor = std::clamp(0.9 * std::pow(error, -wide{1} / 7), wide{0.25}, wide{4});
     const real limit = std::numeric_limits<real>::max();
-    const real next = factor > 1 && dt >= limit / factor ? limit : static_cast<real>(dt * factor);
-    return {static_cast<real>(std::min(error, wide(limit))), next};
+    return {static_cast<real>(std::min(error, wide(limit))), detail::scaled_timestep(dt, limits.factor(error, terms))};
 }
 
 /** PRS23 (Pham, Rein and Spiegel). The fastest body limits the shared timestep.
@@ -172,7 +235,7 @@ template <math::floating_point real> auto ode_gr15<real>::global_timestep(real d
 template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt) const -> step_result
 {
     const auto n = this->get_size();
-    wide factor = 4;
+    wide factor = limits.growth;
     for (std::size_t i = 0; i < n; ++i)
     {
         const auto [ax, ay, az] = initial_acceleration_.at(i);
@@ -181,45 +244,30 @@ template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt
             continue;
         }
 
-        std::array<wide, 3> acceleration{ax, ay, az};
-        std::array<wide, 3> jerk{}, snap{};
-        for (std::size_t axis = 0; axis < 3; ++axis)
-        {
-            const auto &b = coefficients_[axis * n + i];
-            for (std::size_t k = 0; k < b.size(); ++k)
-            {
-                acceleration[axis] += b[k];
-                jerk[axis] += (k + 1) * b[k];
-                snap[axis] += k * (k + 1) * b[k];
-            }
-        }
-
-        const auto norm = [](const auto &vector) {
-            const auto &[x, y, z] = vector;
-            return std::hypot(x, y, z);
-        };
-        const wide a = norm(acceleration);
+        const auto x = detail::radau::differentiate(coefficients_[i], wide(ax));
+        const auto y = detail::radau::differentiate(coefficients_[n + i], wide(ay));
+        const auto z = detail::radau::differentiate(coefficients_[2 * n + i], wide(az));
+        const wide a = math::vec::magnitude(x.acceleration, y.acceleration, z.acceleration);
         if (a == 0)
         {
             continue;
         }
-        const wide rate = std::hypot(norm(jerk) / a, std::sqrt(norm(snap) / a));
+        const wide rate = detail::radau::dynamical_rate(a, math::vec::magnitude(x.jerk, y.jerk, z.jerk),
+                                                        math::vec::magnitude(x.snap, y.snap, z.snap));
         if (rate == 0)
         {
             continue;
         }
 
         const wide epsilon = this->rtol_ + this->atol_ / a;
-        const wide target = std::sqrt(wide{2}) * std::pow(coefficient_type::prs23_scale * epsilon, wide{1} / 7) / rate;
-        factor = std::min(factor, target);
+        factor =
+            std::min(factor, detail::radau::prs23_factor(rate, coefficient_type::prs23_scale * epsilon, terms));
     }
 
     /* PRS23 estimates a timescale, not an embedded error. Retry only when the
-     * proposed interval falls below one quarter of the attempted interval.
+     * proposed interval falls below limits.shrink times the attempted interval.
      */
-    const real limit = std::numeric_limits<real>::max();
-    const real next = factor > 1 && dt >= limit / factor ? limit : static_cast<real>(dt * factor);
-    return {factor < wide{0.25} ? real{2} : real{0}, next};
+    return {factor < limits.shrink ? rejected_error : real{0}, detail::scaled_timestep(dt, factor)};
 }
 
 template <math::floating_point real>
@@ -238,7 +286,7 @@ auto ode_gr15<real>::step_(ode_function<real> auto &function, real dt) -> step_r
     refine_coefficients(dt);
 
     /* TODO: Track stagnation if force evaluations dominate difficult encounters. */
-    for (unsigned sweep = 0; sweep < 12; ++sweep)
+    for (unsigned sweep = 0; sweep < max_sweeps; ++sweep)
     {
         bool converged = true;
         for (std::size_t node = 1; node < coefficient_type::nodes.size(); ++node)
@@ -259,7 +307,7 @@ auto ode_gr15<real>::step_(ode_function<real> auto &function, real dt) -> step_r
             return controller_ == controller::prs23 ? prs23_timestep(dt) : global_timestep(dt);
         }
     }
-    return {2, dt / 2};
+    return reject(dt);
 }
 
 template <math::floating_point real> void ode_gr15<real>::commit_() noexcept
@@ -268,7 +316,7 @@ template <math::floating_point real> void ode_gr15<real>::commit_() noexcept
     /* Only a translated prediction has a meaningful residual. A reset or a
      * cold start clears history even when storage is reused for the same bodies.
      */
-    const bool warm = this->nstep_ != 0 && wide(trial_dt_) / previous_dt_ <= 4;
+    const bool warm = this->nstep_ != 0 && wide(trial_dt_) / previous_dt_ <= limits.growth;
     for (std::size_t i = 0; i < coefficients_.size(); ++i)
     {
         for (std::size_t k = 0; k < coefficients_[i].size(); ++k)

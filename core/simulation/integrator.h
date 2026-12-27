@@ -50,16 +50,19 @@ template <class Solver> class method
         Solver solver(astro::resolve<R>(step_, units));
         if constexpr (adaptive)
         {
+            /* Convert only the options that were set. An empty option keeps the solver's own default. */
             const auto &[relative, absolute, minimum, maximum, retries] = options_;
             if (absolute || relative)
             {
-                solver.set_tolerances(absolute ? numeric::checked_cast<R>(*absolute) : solver.get_atol(),
-                                      relative ? numeric::checked_cast<R>(*relative) : solver.get_rtol());
+                constexpr auto narrow = numeric::checked_cast<R, double>;
+                solver.set_tolerances(absolute.transform(narrow).value_or(solver.get_atol()),
+                                      relative.transform(narrow).value_or(solver.get_rtol()));
             }
             if (minimum || maximum)
             {
-                solver.set_dt_bounds(minimum ? astro::resolve<R>(*minimum, units) : solver.get_dt_min(),
-                                     maximum ? astro::resolve<R>(*maximum, units) : solver.get_dt_max());
+                const auto resolved = [&](const time_input &dt) { return astro::resolve<R>(dt, units); };
+                solver.set_dt_bounds(minimum.transform(resolved).value_or(solver.get_dt_min()),
+                                     maximum.transform(resolved).value_or(solver.get_dt_max()));
             }
             if (retries)
             {

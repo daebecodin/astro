@@ -3,6 +3,7 @@
 #include "core/particle/particle_batch.h"
 #include "core/physics/gravity/grav.h"
 #include "core/physics/mechanics/mechanics.h"
+#include "math/vector/vec_arithmetic.h"
 #include "units/quantity/quantity_input.h"
 
 #include <cmath>
@@ -19,13 +20,6 @@ template <math::floating_point real> void check_primary(real mass)
     {
         throw std::invalid_argument("Primary requires a positive finite mass");
     }
-}
-
-template <math::floating_point real> vec3<real> translate(vec3<real> point, vec3<real> offset)
-{
-    const auto [x, y, z] = point;
-    const auto [dx, dy, dz] = offset;
-    return {x + dx, y + dy, z + dz};
 }
 
 /** Preserve recovered geometry, including parabolas, in the destination units. */
@@ -96,7 +90,7 @@ auto particle_batch<real>::orbital_state(particle_id primary, real mass, const O
     const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
 
     const auto &[pos, vel] = initial_state_;
-    return std::pair{detail::translate(position, pos.at(slot)), detail::translate(velocity, vel.at(slot))};
+    return std::pair{position + pos.at(slot), velocity + vel.at(slot)};
 }
 
 template <math::floating_point real>
@@ -157,12 +151,12 @@ std::pair<particle_id, particle_id> particle_batch<real>::add_binary(
 template <math::floating_point real> void particle_batch<real>::shift_to_barycentric_frame()
 {
     auto &[pos, vel] = initial_state_;
-    const auto [x, y, z] = math::mech::center_of_mass(masses(), pos);
-    const auto [vx, vy, vz] = math::mech::center_of_mass_velocity(masses(), vel);
+    const auto center = math::mech::center_of_mass(masses(), pos);
+    const auto drift = math::mech::center_of_mass_velocity(masses(), vel);
     for (std::size_t i = 0; i < size(); ++i)
     {
-        pos.set(i, detail::translate(pos.at(i), {-x, -y, -z}));
-        vel.set(i, detail::translate(vel.at(i), {-vx, -vy, -vz}));
+        pos.set(i, pos.at(i) - center);
+        vel.set(i, vel.at(i) - drift);
     }
 }
 } // namespace astro::particle

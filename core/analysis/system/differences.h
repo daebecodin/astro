@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "core/settings.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "math/numeric/error.h"
 
@@ -11,8 +12,8 @@ namespace astro::analysis
 /// Allow a small relative rounding error in the representation of the same epoch.
 template <math::floating_point R> constexpr bool same_epoch(R first, R second) noexcept
 {
-    const R scale = std::max(std::abs(first), std::abs(second));
-    return std::abs(first - second) <= 8 * std::numeric_limits<R>::epsilon() * scale;
+    const R tolerance = numeric::relative_roundoff(first, second, settings::rounding::same_epoch);
+    return std::abs(first - second) <= tolerance;
 }
 
 /** Per-epoch maxima of Euclidean differences in the common coordinate system. */

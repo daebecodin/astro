@@ -56,7 +56,9 @@ template <typename Descriptor> class quantity_input
 
     template <math::floating_point real> [[nodiscard]] constexpr real resolve(const unit_system &scales) const
     {
-        const auto result = source_ ? scales.convert(value_, *source_) : value_;
+        /* A plain number has no source unit and is already in simulation units. */
+        const auto in_scales = [&](const Descriptor &unit) { return scales.convert(value_, unit); };
+        const auto result = source_.transform(in_scales).value_or(value_);
         return numeric::checked_cast<real>(result);
     }
 };

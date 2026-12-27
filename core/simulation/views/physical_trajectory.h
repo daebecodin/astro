@@ -17,7 +17,7 @@ template <typename History> class physical_trajectory
 
     template <units::unit_type U, typename Get> auto samples(Get get) const
     {
-        return std::views::iota(std::size_t{}, history_.frame_count()) |
+        return std::views::iota(0uz, history_.frame_count()) |
                std::views::transform([source = &history_, scales = scales_, get](std::size_t i) {
                    return units::restore<U>(scales, get(*source, i));
                });

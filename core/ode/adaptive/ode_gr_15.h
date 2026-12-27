@@ -39,8 +39,28 @@ template <math::floating_point real = double> class ode_gr15 : public ode_adapti
     /* Divided differences amplify rounding. Keep the polynomial at least double. */
     using wide = std::common_type_t<real, double>;
     using coefficient_type = coefficients::gr15<wide>;
-    using polynomial = std::array<wide, 7>;
+    /* Coefficients b₀ … b₆ of the acceleration polynomial. Its last term scales as dt^terms. */
+    static constexpr int terms = 7;
+    using polynomial = std::array<wide, terms>;
     using typename base_type::step_result;
+
+    /*
+     * Both controllers share these limits. A step that grew by more than limits.growth cannot
+     * come from a controller, so the stored polynomial is not extrapolated across it.
+     */
+    static constexpr detail::step_limits<wide> limits{.safety = 0.9, .shrink = 0.25, .growth = 4};
+
+    /* Corrector passes before the step is rejected and halved. */
+    static constexpr unsigned max_sweeps = 12;
+
+    /* The base class retries a step whose error exceeds one. Use this when no estimate exists. */
+    static constexpr real rejected_error = 2;
+
+    /** Ask for a retry with half the timestep. */
+    static constexpr step_result reject(real dt)
+    {
+        return {rejected_error, dt / 2};
+    }
 
     /* Each axis occupies one contiguous block of particle polynomials. */
     controller controller_;

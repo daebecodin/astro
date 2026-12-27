@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/settings.h"
 #include "orbit.h"
 #include "units/angle/angle.h"
 
@@ -54,7 +55,7 @@ constexpr real resolve_axis(real axis, const std::optional<Period> &period, real
         return derived;
     }
 
-    const auto tolerance = 16 * epsilon * derived;
+    const auto tolerance = settings::rounding::orbit_size * epsilon * derived;
     if (!numeric::less_than_or_equal(std::abs(axis - derived), tolerance))
     {
         throw std::invalid_argument("Semi-major axis and orbital period disagree");

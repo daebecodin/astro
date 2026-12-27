@@ -6,19 +6,24 @@ namespace astro::particle
 {
 namespace detail
 {
-/** Omitted mass and GM describe a massless tracer. */
+/**
+ * Choose a particle's mass in simulation units.
+ *
+ * Use the explicit mass, or else a gravitational parameter converted with m = GM / G, or
+ * else zero. Zero describes a massless tracer, which feels gravity without producing any.
+ * check_gravity_inputs() runs first and rejects a body that supplies both mass and GM.
+ *
+ * transform() converts a value that is present, or_else() tries the next source only
+ * when the previous one is empty, and value_or() supplies the final default.
+ */
 template <math::floating_point Real> constexpr Real resolve_mass(const body_properties &body, const unit_system &scales)
 {
     check_gravity_inputs(body);
-    if (body.mass)
-    {
-        return body.mass->resolve<Real>(scales);
-    }
-    if (body.mu)
-    {
-        return body.mu->resolve_mass<Real>(scales);
-    }
-    return Real{0};
+    const auto from_mass = [&](const mass_input &mass) { return mass.resolve<Real>(scales); };
+    const auto from_mu = [&](const gm_input &mu) { return mu.resolve_mass<Real>(scales); };
+    return body.mass.transform(from_mass)
+        .or_else([&] { return body.mu.transform(from_mu); })
+        .value_or(Real{0});
 }
 } // namespace detail
 

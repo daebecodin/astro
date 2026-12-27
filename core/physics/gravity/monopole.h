@@ -3,7 +3,6 @@
 #include "core/physics/physical_validation.h"
 #include "math/vector/vec3.h"
 
-#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -43,10 +42,7 @@ template <floating_point real> [[nodiscard]] constexpr monopole<real> combine(mo
     {
         std::swap(a, b);
     }
-    const auto &[ax, ay, az] = a.center;
-    const auto &[bx, by, bz] = b.center;
-    const real weight = b.mass / total;
-    return {total, {std::lerp(ax, bx, weight), std::lerp(ay, by, weight), std::lerp(az, bz, weight)}};
+    return {total, numeric::linear_interpolation(a.center, b.center, b.mass / total)};
 }
 
 /** Accept a distant cell when 2h/d < θ. Always open the target's own cell. */

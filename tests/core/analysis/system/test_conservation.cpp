@@ -1,7 +1,10 @@
 #include "core/analysis/system/conservation.h"
+#include "core/analysis/system/differences.h"
 #include "core/ode/ode.h"
+#include "math/vector/vec_arithmetic.h"
 
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace
 {
@@ -78,5 +81,19 @@ TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
     EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);
     history = sim.record_steps(1, subset);
     EXPECT_THROW((void)analysis::measure(history, 0), std::invalid_argument);
+}
+TYPED_TEST(ConservationTest, RoundoffAndScaledVectorsMatchTheirFormulas)
+{
+    using real = TypeParam;
+    constexpr real epsilon = std::numeric_limits<real>::epsilon();
+    static_assert(numeric::roundoff<real>(8) == 8 * epsilon);
+    EXPECT_EQ(numeric::relative_roundoff(real{-4}, real{2}, 8), 32 * epsilon);
+    EXPECT_EQ(numeric::relative_roundoff(real{0}, real{0}, 8), real{0});
+    EXPECT_TRUE(analysis::same_epoch(real{1}, 1 + 4 * epsilon));
+    EXPECT_FALSE(analysis::same_epoch(real{1}, 1 + 16 * epsilon));
+
+    constexpr vec3<real> start{1, 2, 3}, direction{4, -2, 0};
+    static_assert(math::vec::add_scaled(start, direction, real{0.5}) == vec3<real>{3, 1, 3});
+    static_assert(math::vec::weighted_sum(2, start, real{0.5}, direction) == vec3<real>{4, 3, 6});
 }
 } // namespace

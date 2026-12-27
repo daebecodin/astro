@@ -3,8 +3,6 @@
 #include "ode_embedded.h"
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 #include <span>
 #include <utility>
 
@@ -65,14 +63,7 @@ auto ode_embedded<Integrator, real>::estimate(const state<real> &high, real dt, 
     const auto &[high_pos, high_vel] = high;
     const auto &[low_pos, low_vel] = low_;
     const real error = std::max(field_error(pos, high_pos, low_pos), field_error(vel, high_vel, low_vel));
-    constexpr real safety = real{9} / 10;
-    constexpr real shrink = real{1} / 5;
-    constexpr real growth = real{5};
-    const real factor = error == 0 ? growth : std::clamp(safety * std::pow(error, -real{1} / (p + 1)), shrink, growth);
-
-    /* Saturate before multiplying if the proposed growth would overflow. */
-    const real limit = std::numeric_limits<real>::max();
-    const real next = factor > 1 && dt >= limit / factor ? limit : dt * factor;
-    return {error, next};
+    constexpr detail::step_limits<real> limits{.safety = real{9} / 10, .shrink = real{1} / 5, .growth = 5};
+    return {error, detail::scaled_timestep(dt, limits.factor(error, p + 1))};
 }
 } // namespace astro::ode

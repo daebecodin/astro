@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/physics/physical_validation.h"
+#include "core/settings.h"
 #include "units/angle/angle.h"
 #include "units/quantity/quantity_input.h"
 
@@ -359,9 +360,7 @@ constexpr vec3<real> perifocal_to_cartesian(const vec2<real> &vector, const vec3
                                             const vec3<real> &q_axis)
 {
     const auto &[x, y] = vector;
-    const auto &[px, py, pz] = p_axis;
-    const auto &[qx, qy, qz] = q_axis;
-    return {x * px + y * qx, x * py + y * qy, x * pz + y * qz};
+    return math::vec::weighted_sum(x, p_axis, y, q_axis);
 }
 
 /** All nondegenerate conics admit p > 0, including parabolic trajectories. */
@@ -493,7 +492,7 @@ constexpr vec3<real> orbital_normal(const vec3<real> &position, const vec3<real>
 }
 
 template <math::floating_point real>
-inline constexpr real angle_tolerance = real{32} * std::numeric_limits<real>::epsilon();
+inline constexpr real angle_tolerance = numeric::roundoff<real>(settings::rounding::orbit_shape);
 
 /** Treat roundoff near a circle as zero so all angle measurements agree. */
 template <math::floating_point real> constexpr real checked_eccentricity(const vec3<real> &vector)

@@ -2,6 +2,7 @@
 
 #include "core/physics/gravity/grav.h"
 #include "core/physics/gravity/monopole.h"
+#include "core/settings.h"
 #include "math/spatial/octree.h"
 #include "math/storage/vec3_soa.h"
 
@@ -21,7 +22,7 @@ template <math::floating_point real = double> class barnes_hut
     using monopole = math::barnes_hut::monopole<calc>;
     using point_type = vec3<calc>;
     using indices_view = std::span<std::size_t>;
-    using octants = std::array<std::size_t, 8>;
+    using octants = std::array<std::size_t, math::octree::octant_count>;
 
     static constexpr std::size_t leaf_capacity = 8;
     static constexpr std::size_t max_depth = 64;
@@ -68,14 +69,15 @@ template <math::floating_point real = double> class barnes_hut
   public:
     /** Supply separate, equally sized fields. θ = 0 opens every internal node. */
     void operator()(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration, calc G,
-                    real softening, real opening_angle = real{0.5});
+                    real softening, real opening_angle = settings::default_opening_angle<real>);
 };
 
 /** For repeated evaluations, keep a BarnesHut instance to reuse its allocations. */
 template <math::floating_point real>
 void barnes_hut_acceleration(const vec3_soa<real> &positions, std::span<const std::type_identity_t<real>> masses,
                              vec3_soa<real> &acceleration, math::grav::constant_type<real> G,
-                             std::type_identity_t<real> softening, std::type_identity_t<real> opening_angle = real{0.5})
+                             std::type_identity_t<real> softening,
+                             std::type_identity_t<real> opening_angle = settings::default_opening_angle<real>)
 {
     barnes_hut<real>{}(positions, masses, acceleration, G, softening, opening_angle);
 }

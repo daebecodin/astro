@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/settings.h"
 #include "kepler.h"
 #include "physical_elements.h"
 #include "quantity_orbit.h"
@@ -37,7 +38,8 @@ template <position_vector P, velocity_vector V, gravity_source Source>
 constexpr conic_data orbital_invariants(const P &position, const V &velocity, const Source &source)
 {
     constexpr auto tolerance =
-        32 * std::max({input_epsilon<component_t<P>>, input_epsilon<component_t<V>>, input_epsilon<Source>});
+        settings::rounding::orbit_shape *
+        std::max({input_epsilon<component_t<P>>, input_epsilon<component_t<V>>, input_epsilon<Source>});
     const auto r = spatial_coordinates(si_vector(position));
     const auto v = spatial_coordinates(si_vector(velocity));
     const auto mu = orbital_mu(source).value();
@@ -88,10 +90,9 @@ template <position_vector P, velocity_vector V, gravity_source Source>
     {
         result.semi_major_axis = meters(numeric::checked_cast<long double>(raw.semi_major_axis));
     }
-    if (raw.orbital_period)
-    {
-        result.orbital_period = seconds(detail::positive_or_throw(*raw.orbital_period));
-    }
+    /* Only bound orbits have a period. An empty period stays empty for the other conics. */
+    result.orbital_period =
+        raw.orbital_period.transform([](auto period) { return seconds(detail::positive_or_throw(period)); });
     return result;
 }
 

@@ -1,12 +1,12 @@
 /** @file */
 #pragma once
 
+#include "core/settings.h"
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <stdexcept>
 
 namespace astro::ode
@@ -110,7 +110,7 @@ template <math::floating_point real> real target_time(real t, real duration)
  */
 template <math::floating_point real> [[nodiscard]] real roundoff_tolerance(real t, real dt) noexcept
 {
-    constexpr real factor = real{100} * std::numeric_limits<real>::epsilon();
+    constexpr real factor = numeric::roundoff<real>(settings::rounding::timestep);
     return factor * std::abs(t) + factor * std::abs(dt);
 }
 

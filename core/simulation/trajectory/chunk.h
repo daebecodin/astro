@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/settings.h"
 #include "math/storage/vec3_soa.h"
 
 #include <algorithm>
@@ -56,14 +57,13 @@ template <math::floating_point real> struct chunk_type
     /** Budget one timestamp and three or six coordinates per particle per frame. */
     [[nodiscard]] static constexpr std::size_t capacity(std::size_t particles, bool velocities) noexcept
     {
-        constexpr std::size_t available = 8 * 1024 * 1024 / sizeof(real);
-        constexpr std::size_t max_frames = 4096;
+        constexpr std::size_t available = settings::max_batch_bytes / sizeof(real);
         const std::size_t components = velocities ? 6 : 3;
         if (particles > (available - 1) / components)
         {
             return 1;
         }
-        return std::min(available / (1 + particles * components), max_frames);
+        return std::min(available / (1 + particles * components), settings::max_batch_rows);
     }
 
     /** Reserve timestamps last so their capacity signals that all fields are ready. */

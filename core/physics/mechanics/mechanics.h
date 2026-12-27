@@ -9,6 +9,7 @@
 
 #include "math/numeric/numerical.h"
 #include "math/vector/vec.h"
+#include "math/vector/vec_arithmetic.h"
 
 #include <cstddef>
 #include <span>
@@ -54,13 +55,6 @@ template <math::floating_point real> constexpr void add_weighted(vec2<real> &sum
     total_y += weight * y;
 }
 
-template <math::floating_point real> constexpr vec2<real> relative(const vec2<real> &value, const vec2<real> &center)
-{
-    const auto &[x, y] = value;
-    const auto &[cx, cy] = center;
-    return {x - cx, y - cy};
-}
-
 template <math::floating_point real> constexpr void add_weighted(vec3<real> &sum, const vec3<real> &value, real weight)
 {
     auto &[total_x, total_y, total_z] = sum;
@@ -68,13 +62,6 @@ template <math::floating_point real> constexpr void add_weighted(vec3<real> &sum
     total_x += weight * x;
     total_y += weight * y;
     total_z += weight * z;
-}
-
-template <math::floating_point real> constexpr vec3<real> relative(const vec3<real> &value, const vec3<real> &center)
-{
-    const auto &[x, y, z] = value;
-    const auto &[cx, cy, cz] = center;
-    return {x - cx, y - cy, z - cz};
 }
 
 /** Normalize each weight by the checked total mass before accumulating vectors. */
@@ -128,8 +115,8 @@ constexpr auto angular_momentum(std::span<const real> masses, const auto &positi
     decltype(vec::cross(center, drift)) momentum{};
     for (std::size_t i = 0; i < masses.size(); ++i)
     {
-        const auto r = relative(positions[i], center);
-        const auto v = relative(velocities[i], drift);
+        const auto r = positions[i] - center;
+        const auto v = velocities[i] - drift;
         if constexpr (floating_point<decltype(momentum)>)
         {
             momentum += masses[i] * vec::cross(r, v);

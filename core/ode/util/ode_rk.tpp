@@ -49,6 +49,8 @@ void ode_rk<real, stages>::combine_slopes(state<real> &out, const state<real> &i
         const auto &[vx0, vy0, vz0] = initial.vel;
         auto &[px, py, pz] = out.pos;
         auto &[ux, uy, uz] = out.vel;
+        /* Round start + dt · slope once, after the wide sum over all stages is complete. */
+        const auto advance = [dt](real start, weight slope) { return static_cast<real>(start + dt * slope); };
         for (std::size_t i = 0; i < initial.size(); ++i)
         {
             weight x{}, y{}, z{}, vx{}, vy{}, vz{};
@@ -65,12 +67,12 @@ void ode_rk<real, stages>::combine_slopes(state<real> &out, const state<real> &i
                 vy += w * ay[i];
                 vz += w * az[i];
             }
-            px[i] = static_cast<real>(x0[i] + dt * x);
-            py[i] = static_cast<real>(y0[i] + dt * y);
-            pz[i] = static_cast<real>(z0[i] + dt * z);
-            ux[i] = static_cast<real>(vx0[i] + dt * vx);
-            uy[i] = static_cast<real>(vy0[i] + dt * vy);
-            uz[i] = static_cast<real>(vz0[i] + dt * vz);
+            px[i] = advance(x0[i], x);
+            py[i] = advance(y0[i], y);
+            pz[i] = advance(z0[i], z);
+            ux[i] = advance(vx0[i], vx);
+            uy[i] = advance(vy0[i], vy);
+            uz[i] = advance(vz0[i], vz);
         }
     }
 }

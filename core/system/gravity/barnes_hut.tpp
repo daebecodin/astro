@@ -36,7 +36,7 @@ auto barnes_hut<real>::partition(const stage_view &stage, indices_view sources, 
     {
         ++counts[octant(i)];
     }
-    std::exclusive_scan(counts.begin(), counts.end(), next.begin(), std::size_t{0});
+    std::exclusive_scan(counts.begin(), counts.end(), next.begin(), 0uz);
     for (auto i : sources)
     {
         scratch_[next[octant(i)]++] = i;

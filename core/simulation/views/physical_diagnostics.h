@@ -48,7 +48,7 @@ template <math::floating_point R> class physical_diagnostics
     /** The first sample follows exactly save_every accepted steps in this recording. */
     [[nodiscard]] auto accepted_steps() const
     {
-        return std::views::iota(std::size_t{}, data_.times.size()) |
+        return std::views::iota(0uz, data_.times.size()) |
                std::views::transform([every = cadence_](std::size_t i) { return (i + 1) * every; });
     }
 };

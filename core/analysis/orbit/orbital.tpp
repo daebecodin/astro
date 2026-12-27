@@ -1,5 +1,6 @@
 #pragma once
 
+#include "math/vector/vec_arithmetic.h"
 #include "orbital.h"
 
 #include <limits>
@@ -19,9 +20,7 @@ template <math::floating_point real> struct pair_view
 
     vec3<real> relative(const vec3_soa_view<real> &field) const
     {
-        const auto [x, y, z] = field.at(reference);
-        const auto [tx, ty, tz] = field.at(target);
-        return {tx - x, ty - y, tz - z};
+        return field.at(target) - field.at(reference);
     }
 
     auto position() const

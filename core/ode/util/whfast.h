@@ -16,9 +16,7 @@ namespace astro::ode::whfast
 template <math::floating_point real> void drift_center(state<real> &state, real dt)
 {
     auto &[pos, vel] = state;
-    const auto [x, y, z] = pos.at(0);
-    const auto [vx, vy, vz] = vel.at(0);
-    pos.set(0, {x + dt * vx, y + dt * vy, z + dt * vz});
+    pos.set(0, math::vec::add_scaled(pos.at(0), vel.at(0), dt));
 }
 
 /** Drift each relative orbit under the gravity of its cumulative interior mass. */
@@ -43,15 +41,12 @@ void drift(state<real> &state, const math::orbit::jacobi_transform<real> &transf
 template <math::floating_point real>
 vec3<real> interaction(const vec3<real> &q, const vec3<real> &acceleration, real mu)
 {
-    const auto &[x, y, z] = q;
-    const auto &[ax, ay, az] = acceleration;
     const real r = math::vec::magnitude(q);
     if (!numeric::positive_finite(r))
     {
         throw std::domain_error("Invalid Jacobi separation");
     }
-    const real scale = mu / r / r / r;
-    return {ax + scale * x, ay + scale * y, az + scale * z};
+    return math::vec::add_scaled(acceleration, q, mu / r / r / r);
 }
 
 /** The callback supplies full inertial accelerations, including the innermost pair. */

@@ -2,10 +2,12 @@
 #pragma once
 
 #include "core/physics/physical_validation.h"
+#include "core/settings.h"
 
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 #include "math/vector/vec.h"
+#include "math/vector/vec_arithmetic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +20,22 @@ namespace astro::math::orbit
 {
 namespace detail
 {
+/**
+ * Numerical limits of the universal-variable solver.
+ *
+ * They bound the work and choose between two formulas for the same functions. Each loop normally
+ * stops at roundoff well before its limit.
+ */
+struct kepler_limits
+{
+    /** Use the power series while |αx²| is below this, where the closed forms cancel. */
+    static constexpr double series_range = 0.5;
+    /** Largest factorial index in the series, whose terms fall as z^(k/2) / k!. */
+    static constexpr int last_term = 32;
+    /** Newton and bisection steps before the solver reports failure. */
+    static constexpr int max_iterations = 128;
+};
+
 /** Universal functions of the dimensionless anomaly x. */
 template <floating_point real> struct universal_functions
 {
@@ -49,7 +67,7 @@ template <floating_point real> constexpr universal_functions<real> stumpff_serie
     real s = real{1} / 6;
     real dc = c;
     real ds = s;
-    for (int k = 4; k <= 32; k += 2)
+    for (int k = 4; k <= kepler_limits::last_term; k += 2)
     {
         if (series_term(z, k, c, s, dc, ds))
         {
@@ -74,7 +92,7 @@ template <floating_point real> constexpr universal_functions<real> evaluate_univ
 {
     const real z = alpha * x * x;
     /* Series avoid cancellation near the parabolic limit and for short steps. */
-    if (std::abs(z) < real{0.5})
+    if (std::abs(z) < real{kepler_limits::series_range})
     {
         return stumpff_series(x, z);
     }
@@ -118,7 +136,7 @@ template <floating_point real> constexpr real refine_anomaly(real x, real error,
 
 template <floating_point real> constexpr bool converged(real error, real tau)
 {
-    constexpr real tolerance = 8 * std::numeric_limits<real>::epsilon();
+    constexpr real tolerance = numeric::roundoff<real>(settings::rounding::kepler);
     return std::abs(error) <= tolerance * tau;
 }
 
@@ -146,7 +164,7 @@ template <floating_point real> constexpr universal_functions<real> solve_kepler(
     auto [lo, hi] = bracket_anomaly(tau, alpha, sigma);
     real x = hi;
     universal_functions<real> u{};
-    for (int iteration = 0; iteration < 128; ++iteration)
+    for (int iteration = 0; iteration < kepler_limits::max_iterations; ++iteration)
     {
         if (kepler_iteration(tau, alpha, sigma, x, lo, hi, u))
         {
@@ -184,30 +202,17 @@ template <floating_point real> constexpr real reduced_time(real tau, real alpha)
     return tau;
 }
 
-template <floating_point real> constexpr vec3<real> scaled_sum(const vec3<real> &r, const vec3<real> &v, real f, real g)
-{
-    const auto &[rx, ry, rz] = r;
-    const auto &[vx, vy, vz] = v;
-    return {f * rx + g * vx, f * ry + g * vy, f * rz + g * vz};
-}
-
 template <floating_point real> constexpr vec3<real> divide(const vec3<real> &value, real scale)
 {
     const auto &[x, y, z] = value;
     return {x / scale, y / scale, z / scale};
 }
 
-template <floating_point real> constexpr vec3<real> multiply(const vec3<real> &value, real scale)
-{
-    const auto &[x, y, z] = value;
-    return {scale * x, scale * y, scale * z};
-}
-
 template <floating_point real>
 constexpr std::pair<vec3<real>, vec3<real>> restore_units(const vec3<real> &q, const vec3<real> &w, real r0, real speed)
 {
-    const auto pos = multiply(q, r0);
-    const auto vel = multiply(w, speed);
+    const auto pos = r0 * q;
+    const auto vel = speed * w;
     if (!numeric::finite(pos) || !numeric::finite(vel))
     {
         throw std::range_error("Non-finite Kepler drift result");
@@ -222,13 +227,13 @@ constexpr std::pair<vec3<real>, vec3<real>> drift_orbit(const vec3<real> &r, con
     /* Solve for positive elapsed time and restore the direction in the drift coefficients. */
     const real sign = std::copysign(real{1}, tau);
     const auto [u1, u2, u3] = solve_kepler(std::abs(tau), alpha, sign * vec::dot(r, v));
-    const auto q = scaled_sum(r, v, 1 - u2, tau - sign * u3);
+    const auto q = math::vec::weighted_sum(1 - u2, r, tau - sign * u3, v);
     const real radius = vec::magnitude(q);
     if (!numeric::positive_finite(radius))
     {
         throw std::range_error("Singular Kepler drift");
     }
-    const auto w = scaled_sum(r, v, -sign * u1 / radius, 1 - u2 / radius);
+    const auto w = math::vec::weighted_sum(-sign * u1 / radius, r, 1 - u2 / radius, v);
     return restore_units(q, w, r0, speed);
 }
 

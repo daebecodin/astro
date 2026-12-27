@@ -3,12 +3,52 @@
 #include "math/numeric/error.h"
 #include "ode_base.h"
 
+#include <algorithm>
+#include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <limits>
 #include <type_traits>
 
 namespace astro::ode
 {
+namespace detail
+{
+/**
+ * How far one error estimate may change the next timestep.
+ *
+ * A controller proposes dt_next = dt · clamp(safety · error^(−1/order), shrink, growth). The
+ * bounds stop one unusually small or large estimate from causing an extreme step.
+ */
+template <math::floating_point real> struct step_limits
+{
+    real safety; /**< Below one, so the next step is likely to pass on its first attempt. */
+    real shrink; /**< Smallest factor applied to the timestep. */
+    real growth; /**< Largest factor applied to the timestep. */
+
+    /**
+     * Factor suggested by a normalized error, where the error scales as dt^order.
+     * A zero error gives no information about the scale, so the step grows by the maximum.
+     */
+    [[nodiscard]] real factor(real error, std::integral auto order) const
+    {
+        return error == 0 ? growth : std::clamp(safety * std::pow(error, -real{1} / order), shrink, growth);
+    }
+};
+
+/**
+ * Multiply a timestep without overflowing. The check divides first, so a product too large for
+ * the type becomes the largest finite value. The factor may be wider than the timestep.
+ */
+template <math::floating_point real, math::floating_point wide>
+[[nodiscard]] constexpr real scaled_timestep(real dt, wide factor)
+{
+    constexpr real largest = std::numeric_limits<real>::max();
+    const bool overflows = factor > 1 && dt >= largest / factor;
+    return overflows ? largest : static_cast<real>(dt * factor);
+}
+} // namespace detail
+
 /** Shared configuration and rejection tracking for adaptive solvers. */
 template <typename Integrator, math::floating_point real = double>
 class ode_adaptive : public ode_base<Integrator, real>
