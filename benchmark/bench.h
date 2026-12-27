@@ -31,7 +31,13 @@ template <math::floating_point R = double> class bench
 
     /// Register an independent solver factory outside the timed integration loop.
     template <class Solver> void add(R step, std::optional<tolerance> error);
-    /// Dispatch a solver identifier and expand tolerance choices for adaptive methods.
+    /**
+     * Register one row per tolerance, in the order given, or a single row with the solver's
+     * default tolerances when the list is empty. against() and method sweeps both use this, so
+     * the same settings always produce the same rows. A fixed solver rejects any tolerance.
+     */
+    template <class Solver> void add_each(R step, std::span<const tolerance> errors);
+    /// Dispatch a solver identifier. Fixed methods ignore the tolerances of a mixed sweep.
     void register_method(integrator id, R step, std::span<const tolerance> errors);
     /// Capture wall timestamps at accepted steps and optionally resample on a physical grid.
     template <class Solver>
@@ -72,9 +78,26 @@ template <math::floating_point R = double> class bench
     }
     /// Select a numerical comparison solution sampled on the same physical grid.
     template <class Solver> bench &reference(time_input step, std::optional<tolerance> error = {});
-    /// Register a fresh solver configuration for each supplied step and tolerance.
+    /**
+     * Register one row for every combination of step and tolerance.
+     *
+     * Rows follow the order of the arguments: all tolerances for the first step, then all
+     * tolerances for the next one. Each row starts from its own fresh solver.
+     *
+     *   compare.against<fixed::rk4>(steps{.02, .01});                              // 2 rows
+     *   compare.against<adaptive::dopri54>(steps{.02, .01}, tolerances{1e-6, 1e-8}); // 4 rows
+     *
+     * @param sizes  Fixed timesteps, or the initial timesteps of an adaptive solver.
+     * @param errors Tolerances for an adaptive solver. Leave them out to register one row per
+     *               step with the solver's default tolerances. Fixed solvers must leave them out.
+     * @return This benchmark, so that calls can be chained.
+     * @throws std::invalid_argument if a fixed solver is given tolerances.
+     *
+     * The default is written as tolerances<T>{} because that constructor is explicit, and a
+     * plain {} cannot call an explicit constructor.
+     */
     template <class Solver, std::size_t S, std::size_t T = 0>
-    bench &against(const steps<S> &sizes, const tolerances<T> &errors = {});
+    bench &against(const steps<S> &sizes, const tolerances<T> &errors = tolerances<T>{});
     /// Interleave warmups and trials before recording one separate profile per setting.
     [[nodiscard]] std::vector<result> run(time_input span) const;
 };

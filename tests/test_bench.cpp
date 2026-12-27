@@ -180,6 +180,83 @@ TEST(Bench, AllMethodsAndBuilder)
     EXPECT_THROW((void)steps{0.}, std::invalid_argument);
     EXPECT_THROW((void)tolerances{-1.}, std::invalid_argument);
 }
+
+/// A method sweep and explicit against() calls must register the same rows in the same order.
+template <math::floating_point R, std::size_t T> void expect_matching_rows(const tolerances<T> &errors)
+{
+    particle::particle_batch<R> bodies(units::normalized());
+    bodies.add({"A", R{0.5}, 0, {R{0.5}, 0, 0}, {0, R{0.5}, 0}});
+    bodies.add({"B", R{0.5}, 0, {R{-0.5}, 0, 0}, {0, R{-0.5}, 0}});
+    const auto initial = make_system(bodies);
+    constexpr bench_options once{.trials = 1, .warmup = 0};
+    constexpr steps sizes{.02, .01};
+    constexpr integrators solvers{rk4, rkf45, dopri54, rkf78, vern65, gr15};
+
+    using A = ode::adaptive<R>;
+    bench<R> chained(initial, once);
+    /* A sweep drops the tolerances for a fixed method, so rk4 is registered without them here. */
+    chained.template against<typename ode::fixed<R>::rk4>(sizes)
+        .template against<typename A::rkf45>(sizes, errors)
+        .template against<typename A::dopri54>(sizes, errors)
+        .template against<typename A::rkf78>(sizes, errors)
+        .template against<typename A::vern65>(sizes, errors)
+        .template against<typename A::gr15>(sizes, errors);
+    const auto expected = chained.run(.04);
+    const auto rows = bench<R>(initial, methods{solvers, sizes, errors}, once).run(.04);
+
+    /* Two steps for rk4, then two steps with every tolerance for each of the five adaptive methods. */
+    ASSERT_EQ(rows.size(), 2 + 10 * std::max(T, 1uz));
+    ASSERT_EQ(rows.size(), expected.size());
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const auto &[method, step, error, failure] = rows[i].settings();
+        const auto &[expected_method, expected_step, expected_error, expected_failure] = expected[i].settings();
+        EXPECT_EQ(method, expected_method) << i;
+        EXPECT_EQ(step, expected_step) << i;
+        EXPECT_EQ(failure, "") << i;
+        EXPECT_EQ(expected_failure, "") << i;
+        ASSERT_EQ(error.has_value(), expected_error.has_value()) << i;
+        if (error)
+        {
+            EXPECT_EQ(error->rtol, expected_error->rtol) << i;
+            EXPECT_EQ(error->atol, expected_error->atol) << i;
+        }
+    }
+}
+
+TEST(Bench, SweepsAndAgainstRegisterTheSameRows)
+{
+    constexpr tolerances<0> defaults{};
+    constexpr tolerances chosen{1e-3, tolerance{.rtol = 1e-4, .atol = 1e-5}};
+    expect_matching_rows<float>(defaults);
+    expect_matching_rows<float>(chosen);
+    expect_matching_rows<double>(defaults);
+    expect_matching_rows<double>(chosen);
+}
+
+/// Leaving out the tolerances registers one row per step with the solver's defaults.
+TEST(Bench, AgainstStepsWithoutTolerances)
+{
+    bench compare(presets::binary(), {.trials = 1, .warmup = 0});
+    compare.against<fixed::rk4>(steps{.02, .01}).against<adaptive::dopri54>(steps{.02, .01});
+    const auto rows = compare.run(.1);
+    ASSERT_EQ(rows.size(), 4u);
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const auto &[method, step, error, failure] = rows[i].settings();
+        EXPECT_EQ(step, i % 2 == 0 ? .02 : .01) << i;
+        EXPECT_FALSE(error.has_value()) << i;
+        EXPECT_TRUE(rows[i].complete()) << failure;
+    }
+}
+
+TEST(Bench, FixedSolverRejectsExplicitTolerances)
+{
+    bench compare(presets::binary(), {.trials = 1, .warmup = 0});
+    EXPECT_THROW(compare.against<fixed::rk4>(steps{.01}, tolerances{1e-6}), std::invalid_argument);
+    /* The rejected call registers nothing. */
+    EXPECT_THROW((void)compare.run(.1), std::invalid_argument);
+}
 } // namespace
 
 TEST(Bench, FailedMethodAndZeroEnergy)

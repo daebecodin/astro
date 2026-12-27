@@ -6,6 +6,7 @@
 #include "core/analysis/system/conservation.h"
 #include "methods.h"
 #include "core/analysis/system/differences.h"
+#include "math/statistics/distribution.h"
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -14,6 +15,35 @@
 
 namespace astro
 {
+namespace detail
+{
+/** Largest and root-mean-square distance of a series from its first value. */
+template <math::floating_point R> struct change_summary
+{
+    R largest{};
+    long double rms{}; /**< √(Σ (xᵢ − x₀)² / N), kept wide until the caller scales it. */
+};
+
+/** Summarize a nonempty series. Throws std::domain_error if any difference is not finite. */
+template <math::floating_point R> change_summary<R> changes_from_first(std::span<const R> values)
+{
+    change_summary<R> result;
+    long double sum{};
+    for (R value : values)
+    {
+        const R change = value - values.front();
+        if (!std::isfinite(change))
+        {
+            throw std::domain_error("Nonfinite energy change");
+        }
+        result.largest = std::max(result.largest, std::abs(change));
+        sum += static_cast<long double>(change) * change;
+    }
+    result.rms = std::sqrt(sum / values.size());
+    return result;
+}
+} // namespace detail
+
 /** A setting is dominated if another improves either metric without worsening the other. */
 inline bool dominated(double cost, double error, std::span<const double> runtimes, std::span<const double> errors)
 {
@@ -103,21 +133,18 @@ template <math::floating_point R> struct bench_result
         {
             throw std::domain_error("Expected completed trials and a quantile in [0,1]");
         }
-        auto sorted = trials;
-        std::ranges::sort(sorted);
-        const double index = p * (sorted.size() - 1);
-        const auto i = static_cast<std::size_t>(index);
-        return std::lerp(sorted[i], sorted[std::min(i + 1, sorted.size() - 1)], index - i);
+        return math::stats::quantile(std::span<const double>(trials), p);
     }
     /// Return the median duration of completed timed solves in seconds.
     [[nodiscard]] double runtime() const
     {
-        return quantile(.5);
+        return quantile(math::stats::quartile<double>::median);
     }
     /// Return the difference between the 75th and 25th runtime percentiles in seconds.
     [[nodiscard]] double iqr() const
     {
-        return quantile(.75) - quantile(.25);
+        using quartile = math::stats::quartile<double>;
+        return quantile(quartile::upper) - quantile(quartile::lower);
     }
     /// Return the peak absolute relative energy change when the baseline is nonzero.
     [[nodiscard]] auto energy_error() const
@@ -144,22 +171,14 @@ template <math::floating_point R> struct bench_result
         }
         const auto &[times, energies] = sampled ? sampled_energy : accepted_energy;
         const R initial = energies.front();
-        long double sum{};
-        for (R energy : energies)
-        {
-            const R change = energy - initial;
-            if (!std::isfinite(change))
-            {
-                throw std::domain_error("Nonfinite energy change");
-            }
-            absolute_peak = std::max(absolute_peak, std::abs(change));
-            sum += static_cast<long double>(change) * change;
-        }
-        if (!numeric::zero(initial))
+        const auto [largest, rms_change] = detail::changes_from_first(std::span<const R>(energies));
+        absolute_peak = largest;
+        /* All three stay empty when the initial energy is zero. */
+        final_error = analysis::relative_change(energies.back(), initial);
+        if (final_error)
         {
             peak = absolute_peak / std::abs(initial);
-            final_error = (energies.back() - initial) / std::abs(initial);
-            rms = std::sqrt(sum / energies.size()) / std::abs(initial);
+            rms = rms_change / std::abs(initial);
         }
     }
 };

@@ -18,8 +18,9 @@ inline void benchmark_row(const auto &result, const format &fmt)
     std::print(out, "{:<18} {:>12} ", method, fmt.number(step));
     if (result.complete())
     {
-        const auto peak = result.energy_error();
-        std::print(out, "{:>16} {:>16}", fmt.number(result.runtime()), peak ? fmt.number(*peak) : "undefined");
+        /* The relative error is empty when the initial energy is zero. */
+        const auto peak = result.energy_error().transform([&](auto error) { return fmt.number(error); });
+        std::print(out, "{:>16} {:>16}", fmt.number(result.runtime()), peak.value_or("undefined"));
     }
     else
     {

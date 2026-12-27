@@ -39,22 +39,27 @@ bench<R>::bench(source initial, const astro::methods<I, S, T> &methods, bench_op
     }
 }
 
-/// Dispatch a solver identifier and expand tolerance choices for adaptive methods.
+/// Register one row per tolerance, or a single row with the solver's defaults.
+template <math::floating_point R>
+template <class Solver>
+void bench<R>::add_each(R step, std::span<const tolerance> errors)
+{
+    if (errors.empty())
+    {
+        add<Solver>(step, {});
+    }
+    for (auto error : errors)
+    {
+        add<Solver>(step, error);
+    }
+}
+
+/// Dispatch a solver identifier. Fixed methods ignore the tolerances of a mixed sweep.
 template <math::floating_point R>
 void bench<R>::register_method(integrator id, R step, std::span<const tolerance> errors)
 {
     using F = ode::fixed<R>;
     using A = ode::adaptive<R>;
-    auto adaptive_method = [&]<class Solver>() {
-        if (errors.empty())
-        {
-            add<Solver>(step, {});
-        }
-        for (auto error : errors)
-        {
-            add<Solver>(step, error);
-        }
-    };
     using enum integrator;
     switch (id)
     {
@@ -71,15 +76,15 @@ void bench<R>::register_method(integrator id, R step, std::span<const tolerance>
     case whfast:
         return add<typename F::whfast>(step, {});
     case rkf45:
-        return adaptive_method.template operator()<typename A::rkf45>();
+        return add_each<typename A::rkf45>(step, errors);
     case dopri54:
-        return adaptive_method.template operator()<typename A::dopri54>();
+        return add_each<typename A::dopri54>(step, errors);
     case rkf78:
-        return adaptive_method.template operator()<typename A::rkf78>();
+        return add_each<typename A::rkf78>(step, errors);
     case vern65:
-        return adaptive_method.template operator()<typename A::vern65>();
+        return add_each<typename A::vern65>(step, errors);
     case gr15:
-        return adaptive_method.template operator()<typename A::gr15>();
+        return add_each<typename A::gr15>(step, errors);
     }
     throw std::invalid_argument("Unknown integrator");
 }
@@ -100,7 +105,7 @@ bench<R> &bench<R>::reference(time_input step, std::optional<tolerance> error)
     return *this;
 }
 
-/// Register a fresh solver configuration for each supplied step and tolerance.
+/// Register one row for every combination of step and tolerance.
 template <math::floating_point R>
 template <class Solver, std::size_t S, std::size_t T>
 bench<R> &bench<R>::against(const steps<S> &sizes, const tolerances<T> &errors)
@@ -109,14 +114,7 @@ bench<R> &bench<R>::against(const steps<S> &sizes, const tolerances<T> &errors)
     const auto &[settings] = errors;
     for (auto dt : times)
     {
-        if constexpr (T == 0)
-        {
-            against<Solver>(dt);
-        }
-        for (auto error : settings)
-        {
-            against<Solver>(dt, error);
-        }
+        add_each<Solver>(system_->time_value(dt), settings);
     }
     return *this;
 }

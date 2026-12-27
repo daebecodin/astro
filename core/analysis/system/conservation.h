@@ -17,6 +17,26 @@ template <math::floating_point real> struct conservation_error
     real momentum_drift, angular_momentum_drift, center_of_mass_drift;
 };
 
+/**
+ * Signed change of a conserved quantity relative to its initial size, (E − E₀) / |E₀|.
+ *
+ * Dividing by the magnitude keeps the sign of the change, so a bound orbit with negative energy
+ * still reports a positive value when it gains energy. The result is empty when the initial
+ * value is zero, because the ratio is undefined there. Callers choose what that means:
+ *
+ *   relative_change(energy, initial).value_or(0)       // use a default
+ *   relative_change(energy, initial).transform(...)    // continue only when it is defined
+ */
+template <math::floating_point real>
+[[nodiscard]] constexpr std::optional<real> relative_change(real value, real initial)
+{
+    if (numeric::zero(initial))
+    {
+        return std::nullopt;
+    }
+    return (value - initial) / numeric::absolute_value(initial);
+}
+
 /** Compare R(t) with the inertial trajectory R₀ + V₀(t − t₀). */
 template <math::floating_point real>
 [[nodiscard]] constexpr conservation_error<real> conservation(const measurements<real> &initial,
@@ -24,14 +44,10 @@ template <math::floating_point real>
 {
     using math::error::absolute_error;
     const auto dt = current.time - initial.time;
-    const auto &[x, y, z] = initial.center;
-    const auto &[vx, vy, vz] = initial.center_velocity;
-    const vec3<real> expected{x + dt * vx, y + dt * vy, z + dt * vz};
-    std::optional<real> relative;
-    if (!numeric::zero(initial.energy()))
-    {
-        relative = math::error::relative_error(current.energy(), initial.energy());
-    }
+    const auto expected = math::vec::add_scaled(initial.center, initial.center_velocity, dt);
+    const auto relative = relative_change(current.energy(), initial.energy()).transform([](real change) {
+        return numeric::absolute_value(change);
+    });
 
     return {.time = current.time,
             .energy_error = absolute_error(current.energy(), initial.energy()),

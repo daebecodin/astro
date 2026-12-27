@@ -72,6 +72,19 @@ TYPED_TEST(ConservationTest, ZeroBaselineStillReportsAbsoluteErrors)
     EXPECT_EQ(center_of_mass_drift, 1);
 }
 
+TYPED_TEST(ConservationTest, RelativeChangeKeepsTheSignOfTheChange)
+{
+    using real = TypeParam;
+    /* A bound orbit has negative energy. Gaining energy is still a positive change. */
+    EXPECT_EQ(analysis::relative_change(real{-3}, real{-4}), real{0.25});
+    EXPECT_EQ(analysis::relative_change(real{-5}, real{-4}), real{-0.25});
+    EXPECT_EQ(analysis::relative_change(real{5}, real{4}), real{0.25});
+    EXPECT_EQ(analysis::relative_change(real{4}, real{4}), real{0});
+    EXPECT_FALSE(analysis::relative_change(real{1}, real{0}));
+    EXPECT_FALSE(analysis::relative_change(real{0}, -real{0}));
+    static_assert(analysis::relative_change(real{-3}, real{-4}) == real{0.25});
+}
+
 TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
 {
     auto sim = this->simulation();
