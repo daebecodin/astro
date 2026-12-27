@@ -4,16 +4,15 @@
 
 namespace astro::ode::coefficients
 {
-    template<math::floating_point real>
-    struct dopri54
-    {
-        static constexpr unsigned lower_order = 4;
+template <math::floating_point real> struct dopri54
+{
+    static constexpr unsigned lower_order = 4;
 
-        /* The seventh stage is evaluated at the fifth-order endpoint. */
-        static constexpr std::array<real, 7> endpoint_ {
-            real{35}/384, 0, real{500}/1113, real{125}/192, -real{2187}/6784, real{11}/84, 0
-        };
+    /* The seventh stage is evaluated at the fifth-order endpoint. */
+    static constexpr std::array<real, 7> endpoint_{
+        real{35} / 384, 0, real{500} / 1113, real{125} / 192, -real{2187} / 6784, real{11} / 84, 0};
 
+    // clang-format off
         static constexpr butcher_tableau<real, 7> tableau {
             .a = {{
                 {},
@@ -29,5 +28,6 @@ namespace astro::ode::coefficients
                       -real{92097}/339200, real{187}/2100, real{1}/40},
             .c = {0, real{1}/5, real{3}/10, real{4}/5, real{8}/9, 1, 1}
         };
-    };
-}
+    // clang-format on
+};
+} // namespace astro::ode::coefficients

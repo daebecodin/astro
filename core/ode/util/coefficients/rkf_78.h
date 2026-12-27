@@ -4,12 +4,12 @@
 
 namespace astro::ode::coefficients
 {
-    template<math::floating_point real>
-    struct rkf78
-    {
-        static constexpr unsigned lower_order = 7;
+template <math::floating_point real> struct rkf78
+{
+    static constexpr unsigned lower_order = 7;
 
-        /** Fehlberg 7(8). Stages 12 and 13 revisit the start and end times with new states. */
+    /** Fehlberg 7(8). Stages 12 and 13 revisit the start and end times with new states. */
+    // clang-format off
         static constexpr butcher_tableau<real, 13> tableau {
             .a = {{
                 {},
@@ -37,5 +37,6 @@ namespace astro::ode::coefficients
             .c = {0, real{2}/27, real{1}/9, real{1}/6, real{5}/12, real{1}/2, real{5}/6,
                   real{1}/6, real{2}/3, real{1}/3, 1, 0, 1}
         };
-    };
-}
+    // clang-format on
+};
+} // namespace astro::ode::coefficients

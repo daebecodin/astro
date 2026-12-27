@@ -4,9 +4,7 @@
 
 namespace astro::ode
 {
-    template<math::floating_point real>
-    ode_vern65<real>::ode_vern65(real dt)
-        : base_type("Vern65", "Verner 6(5)", dt)
-    {
-    }
+template <math::floating_point real> ode_vern65<real>::ode_vern65(real dt) : base_type("Vern65", "Verner 6(5)", dt)
+{
 }
+} // namespace astro::ode

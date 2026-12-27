@@ -5,10 +5,24 @@
 
 namespace plots
 {
-    enum class marker
-    {
-        none, circle, square, diamond, up, down, left, right, cross, plus, asterisk,
-        vertical, horizontal, star, pentagon, hexagon,
-        triangle = up
-    };
-}
+enum class marker
+{
+    none,
+    circle,
+    square,
+    diamond,
+    up,
+    down,
+    left,
+    right,
+    cross,
+    plus,
+    asterisk,
+    vertical,
+    horizontal,
+    star,
+    pentagon,
+    hexagon,
+    triangle = up
+};
+} // namespace plots

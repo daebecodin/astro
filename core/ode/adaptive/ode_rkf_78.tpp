@@ -4,9 +4,7 @@
 
 namespace astro::ode
 {
-    template<math::floating_point real>
-    ode_rkf78<real>::ode_rkf78(real dt)
-        : base_type("RKF78", "Fehlberg 7(8)", dt)
-    {
-    }
+template <math::floating_point real> ode_rkf78<real>::ode_rkf78(real dt) : base_type("RKF78", "Fehlberg 7(8)", dt)
+{
 }
+} // namespace astro::ode

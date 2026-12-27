@@ -1,9 +1,9 @@
 /** @file
  * Save a binary trajectory and replay the recording from HDF5.
  */
+#include "io/hdf5.h"
 #include "astro.h"
 #include "plot.h"
-#include "io/hdf5.h"
 
 #include <filesystem>
 
@@ -20,5 +20,5 @@ int main()
     const auto history = astro::io::read(file);
     auto xy = plots::trajectory::xy(history);
     auto xyz = plots::trajectory::xyz(history);
-    plots::show(plots::matrix({xy, xyz}).animate().legend(), {.interface=true});
+    plots::show(plots::matrix({xy, xyz}).animate().legend(), {.interface = true});
 }

@@ -6,23 +6,27 @@
 
 namespace astro::ode::coefficients
 {
-    template<math::floating_point real>
-    struct vern65
-    {
-        static constexpr unsigned lower_order = 5;
+template <math::floating_point real> struct vern65
+{
+    static constexpr unsigned lower_order = 5;
 
-        /* Opposing weights above 170 amplify rounding in single precision. */
-        using weight = std::common_type_t<real, double>;
+    /* Opposing weights above 170 amplify rounding in single precision. */
+    using weight = std::common_type_t<real, double>;
 
-        /* J. Verner, RKV65.IIIXb.Efficient.00000144617.081204.
-         * Stage nine evaluates the sixth-order endpoint for the lower estimate.
-         */
-        static constexpr std::array<weight, 9> endpoint_ {
-            weight{0.03438957868357036009279L}, 0, 0, weight{0.2582624555633503404660L},
-            weight{0.4209371189673537150643L}, weight{4.405396469669310170149L},
-            -weight{176.4831190242986576152L}, weight{172.3641334014150730294L}, 0
-        };
+    /* J. Verner, RKV65.IIIXb.Efficient.00000144617.081204.
+     * Stage nine evaluates the sixth-order endpoint for the lower estimate.
+     */
+    static constexpr std::array<weight, 9> endpoint_{weight{0.03438957868357036009279L},
+                                                     0,
+                                                     0,
+                                                     weight{0.2582624555633503404660L},
+                                                     weight{0.4209371189673537150643L},
+                                                     weight{4.405396469669310170149L},
+                                                     -weight{176.4831190242986576152L},
+                                                     weight{172.3641334014150730294L},
+                                                     0};
 
+    // clang-format off
         static constexpr butcher_tableau<weight, 9> tableau {
             .a = {{
                 {},
@@ -48,5 +52,6 @@ namespace astro::ode::coefficients
             .c = {0, weight{0.06L}, weight{1439}/15000, weight{0.1439L}, weight{0.4973L},
                   weight{0.9725L}, weight{0.9995L}, 1, 1}
         };
-    };
-}
+    // clang-format on
+};
+} // namespace astro::ode::coefficients

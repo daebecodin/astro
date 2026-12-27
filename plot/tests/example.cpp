@@ -19,23 +19,44 @@ int main()
     }
 
     const plots::series time("Time", t, "s");
-    const auto warm = plots::style().color(plots::rgb(255, 120, 40)).width(2)
-        .pattern(plots::pattern::dashed).marker(plots::marker::diamond, 5)
-        .marker_every(25).marker_width(1.5f).hollow();
-    const auto cool = plots::style().color(plots::cyan).width(2).opacity(.9f)
-        .pattern(plots::pattern::dashdot).marker(plots::marker::star, 6)
-        .marker_every(40).marker_offset(10).marker_fill(plots::white);
+    const auto warm = plots::style()
+                          .color(plots::rgb(255, 120, 40))
+                          .width(2)
+                          .pattern(plots::pattern::dashed)
+                          .marker(plots::marker::diamond, 5)
+                          .marker_every(25)
+                          .marker_width(1.5f)
+                          .hollow();
+    const auto cool = plots::style()
+                          .color(plots::cyan)
+                          .width(2)
+                          .opacity(.9f)
+                          .pattern(plots::pattern::dashdot)
+                          .marker(plots::marker::star, 6)
+                          .marker_every(40)
+                          .marker_offset(10)
+                          .marker_fill(plots::white);
     const plots::series sine("sin(t)", y, warm), cosine("cos(t)", x, cool);
     const auto waves = plots::group("Amplitude", {sine, cosine});
     const auto guide = plots::style().pattern(plots::pattern::dotted).color(plots::gray);
-    auto wave = plots::figure::xy().line(time, waves).ylim(-1.1, 1.1)
-        .hline(0, "Zero", guide).vline(2 * std::numbers::pi, "One period", guide)
-        .yformat(plots::format::fixed, 1).animate(time);
+    auto wave = plots::figure::xy()
+                    .line(time, waves)
+                    .ylim(-1.1, 1.1)
+                    .hline(0, "Zero", guide)
+                    .vline(2 * std::numbers::pi, "One period", guide)
+                    .yformat(plots::format::fixed, 1)
+                    .animate(time);
 
     const auto dots = plots::style().marker(plots::marker::diamond, 3);
     const auto curve = plots::scatter("Curve", x, y, t, dots).color_by(time).size_by(time, 2, 5);
-    auto helix = plots::figure::xyz().title("Helix").equal().xyplane(0, plots::style().color(plots::blue).opacity(.12f))
-        .scatter(curve).colormap(plots::viridis).colorbar()
-        .animate(time).focus("Curve", 3);
+    auto helix = plots::figure::xyz()
+                     .title("Helix")
+                     .equal()
+                     .xyplane(0, plots::style().color(plots::blue).opacity(.12f))
+                     .scatter(curve)
+                     .colormap(plots::viridis)
+                     .colorbar()
+                     .animate(time)
+                     .focus("Curve", 3);
     plots::show(plots::matrix({wave, helix}), {.interface = true});
 }
