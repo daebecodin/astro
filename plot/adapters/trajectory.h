@@ -8,8 +8,11 @@
 #include "plot/figure.h"
 #include "recording.h"
 
+#include <limits>
+#include <optional>
 #include <ranges>
 #include <unordered_map>
+#include <utility>
 
 namespace plots::trajectory
 {
@@ -152,7 +155,7 @@ template <class R> class frame
     /// Lazily project one particle through the selected frame at its recorded epochs.
     auto path(astro::particle::particle_id id) const &
     {
-        return std::views::iota(std::size_t{}, frame_count()) |
+        return std::views::iota(0uz, frame_count()) |
                std::views::transform([this, id](auto i) { return position(i, id); });
     }
 };
@@ -242,6 +245,19 @@ template <class Real> double coordinate(Real value)
     return static_cast<double>(value);
 }
 
+/**
+ * Convert an optional measurement to a plotted coordinate.
+ *
+ * Some quantities are undefined for part of a run, such as the period of an unbound orbit.
+ * An empty value becomes NaN, so it keeps its place on the time axis without inventing a
+ * number. Defined values use the overload above and keep its overflow check.
+ */
+template <class Real> double coordinate(const std::optional<Real> &value)
+{
+    return value.transform([](Real defined) { return coordinate(defined); })
+        .value_or(std::numeric_limits<double>::quiet_NaN());
+}
+
 /// Convert recorded epochs once without retaining a reference to the source.
 inline series timeline(std::size_t count, const std::string &unit, auto epoch)
 {
@@ -251,7 +267,7 @@ inline series timeline(std::size_t count, const std::string &unit, auto epoch)
     {
         times.push_back(coordinate(epoch(i)));
     }
-    return series("Time", times, unit);
+    return series("Time", std::move(times), unit);
 }
 
 /** In-memory paths yield XYZ points. HDF5 paths own three coordinate arrays. */
@@ -309,7 +325,7 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         const auto &[meters, symbol] = *Unit;
         unit = symbol;
     }
-    constexpr std::array coordinates{"X", "Y", "Z"};
+    constexpr auto &coordinates = plots::detail::axis_names;
     constexpr std::array selected{coordinates[axes]...};
     for (auto body : source.ids())
     {
@@ -338,22 +354,24 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
                 }
             }
         }
+        /* Each column is finished here, so the series below take the buffers instead of copying them. */
         const auto name = std::string(prefix) + labels.label(body);
         const auto [key] = body;
         const auto &cycle = theme::dark.series_colors();
         const auto ink = prefix.empty() ? style().color(cycle[key % cycle.size()]) : style{};
         if constexpr (sizeof...(axes) == 2)
         {
-            const auto &[x, y] = columns;
-            fig.line(series(selected[0], x, unit), series(name, y, unit), ink);
+            auto &[x, y] = columns;
+            fig.line(series(selected[0], std::move(x), unit), series(name, std::move(y), unit), ink);
         }
         else
         {
-            const auto &[x, y, z] = columns;
-            fig.line(series("X", x, unit), series("Y", y, unit), series(name, z, unit), ink);
+            auto &[x, y, z] = columns;
+            fig.line(series(coordinates[0], std::move(x), unit), series(coordinates[1], std::move(y), unit),
+                     series(name, std::move(z), unit), ink);
         }
     }
-    const auto title = [&](std::string axis) { return unit.empty() ? axis : axis + " (" + unit + ")"; };
+    const auto title = [&](std::string axis) { return plots::detail::label_with_unit(axis, unit); };
     fig.xlabel(title(selected[0])).ylabel(title(selected[1])).equal();
     if constexpr (sizeof...(axes) == 3)
     {

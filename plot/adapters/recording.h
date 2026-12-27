@@ -21,8 +21,7 @@ inline auto recording_fields(const auto &source)
     {
         throw std::invalid_argument("Missing run settings");
     }
-    const auto &[name, method, dt, adaptive, gravity, units, references, size, bodies, cadence, interval, times,
-                 velocities, initial, final, diagnostics] = *settings;
+    const auto &[gravity, units, references, size, bodies] = settings->source();
     return std::tie(units, references, bodies);
 }
 

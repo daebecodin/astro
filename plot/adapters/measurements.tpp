@@ -114,17 +114,17 @@ group measurements<R>::components(std::string name, std::string unit, auto proje
     auto component = [&](std::string axis, auto select) {
         return column(axis, unit, [&](const auto &frame) { return select(project(frame)); });
     };
-    return group(name, {component("X",
+    return group(name, {component(detail::axis_names[0],
                                   [](auto v) {
                                       const auto [x, y, z] = v;
                                       return x;
                                   }),
-                        component("Y",
+                        component(detail::axis_names[1],
                                   [](auto v) {
                                       const auto [x, y, z] = v;
                                       return y;
                                   }),
-                        component("Z", [](auto v) {
+                        component(detail::axis_names[2], [](auto v) {
                             const auto [x, y, z] = v;
                             return z;
                         })});
@@ -160,8 +160,10 @@ template <astro::math::floating_point R> series measurements<R>::energy_error() 
     {
         throw std::domain_error("Relative energy error requires nonzero initial energy");
     }
-    return column("Signed relative energy error", {},
-                  [initial](const auto &frame) { return (frame.energy() - initial) / std::abs(initial); });
+    /* The check above guarantees a value for every frame. */
+    return column("Signed relative energy error", {}, [initial](const auto &frame) {
+        return *astro::analysis::relative_change(frame.energy(), initial);
+    });
 }
 
 /// Return the XYZ components of the sum of mass times velocity.

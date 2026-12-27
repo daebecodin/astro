@@ -5,7 +5,11 @@
 
 #include "benchmark/results.h"
 #include "histories.h"
+#include "math/statistics/distribution.h"
+#include <array>
 #include <format>
+#include <span>
+#include <utility>
 
 namespace plots
 {
@@ -16,7 +20,7 @@ class bench_series
     series position_, velocity_, epochs_;
     std::string label_;
 
-    /// Compute signed energy change divided by the magnitude of the initial energy.
+    /// Project signed relative energy changes, or return an empty series for zero initial energy.
     static series relative(const std::string &label, const auto &energies)
     {
         const auto initial = energies.front();
@@ -24,8 +28,10 @@ class bench_series
         {
             return {};
         }
-        return detail::numeric_column(
-            label, energies | std::views::transform([initial](auto e) { return (e - initial) / std::abs(initial); }));
+        /* The check above guarantees a value for every energy. */
+        return detail::numeric_column(label, energies | std::views::transform([initial](auto energy) {
+                                                 return *astro::analysis::relative_change(energy, initial);
+                                             }));
     }
 
   public:
@@ -151,20 +157,21 @@ template <> class comparison<void>
             }
             runs_.emplace_back(row, label);
             unit = runs_.back().time().unit();
-            const double low = row.quantile(.25), median = row.runtime(), high = row.quantile(.75);
+            const auto [low, median, high] = astro::math::stats::quantiles(std::span<const double>(row.trials),
+                                                                           astro::math::stats::quartile<double>::ranks);
             runtime.push_back(median);
             spread.push_back(high - low);
             steps.push_back(trajectory::detail::coordinate(dt));
-            peaks.push_back(peak ? trajectory::detail::coordinate(*peak) : std::numeric_limits<double>::quiet_NaN());
+            peaks.push_back(trajectory::detail::coordinate(peak));
             if (detail::positive(peaks.back()) && detail::positive(low))
             {
                 costs_.push_back({label, {low, median, high}, peaks.back()});
             }
         }
-        runtime_ = series("Median runtime", runtime, "s");
-        spread_ = series("Runtime IQR", spread, "s");
-        steps_ = series("Initial step", steps, unit);
-        peak_ = series("Peak relative energy error", peaks);
+        runtime_ = series("Median runtime", std::move(runtime), "s");
+        spread_ = series("Runtime IQR", std::move(spread), "s");
+        steps_ = series("Initial step", std::move(steps), unit);
+        peak_ = series("Peak relative energy error", std::move(peaks));
     }
 
     /// Display total energy against profiled elapsed seconds.

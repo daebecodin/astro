@@ -7,6 +7,9 @@
 #include "core/analysis/system/conservation.h"
 #include "trajectory.h"
 
+#include <utility>
+#include <vector>
+
 namespace io
 {
 template <astro::math::floating_point R> class hdf5_reader;
@@ -86,16 +89,9 @@ inline series numeric_column(std::string name, const auto &values, std::string u
     data.reserve(values.size());
     for (const auto &value : values)
     {
-        if constexpr (requires { value.has_value(); })
-        {
-            data.push_back(value ? trajectory::detail::coordinate(*value) : std::numeric_limits<double>::quiet_NaN());
-        }
-        else
-        {
-            data.push_back(trajectory::detail::coordinate(value));
-        }
+        data.push_back(trajectory::detail::coordinate(value));
     }
-    return series(std::move(name), data, std::move(unit));
+    return series(std::move(name), std::move(data), std::move(unit));
 }
 } // namespace detail
 

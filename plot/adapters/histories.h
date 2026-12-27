@@ -115,7 +115,9 @@ template <class R = double> class comparison
     /// Resolve solver names from metadata and disambiguate repeated configurations.
     comparison &add(const history &source)
     {
-        const auto base = source.metadata() ? source.metadata()->settings->method : "Run";
+        /* Manual trajectories have no run metadata and therefore no method name. */
+        const auto base =
+            source.metadata().transform([](const auto &run) { return run.settings->method; }).value_or("Run");
         std::string label = base.empty() ? "Run" : base;
         const auto original = label;
         for (std::size_t i = 2; contains(label); ++i)
