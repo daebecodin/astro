@@ -132,6 +132,31 @@ TYPED_TEST(OdeFixedTest, ExactEndpoint)
     EXPECT_EQ(this->solver.get_dt(), 0.25);
 }
 
+TYPED_TEST(OdeFixedTest, ExactEndpointRemovesAccumulatedRoundoff)
+{
+    for (const TypeParam target : {TypeParam{1}, TypeParam{3}, TypeParam{7}})
+    {
+        TestIntegrator<TypeParam> solver{TypeParam{1} / 100};
+        solver.initialize(0, this->initial);
+        TypeParam last{};
+        auto accepted = [&] { last = solver.get_t(); };
+        solver.solve(this->system, target, accepted, endpoint_policy::exact);
+        EXPECT_EQ(solver.get_t(), target);
+        EXPECT_EQ(last, target);
+    }
+}
+
+TYPED_TEST(OdeFixedTest, NearestEndpointKeepsAccumulatedTime)
+{
+    TestIntegrator<TypeParam> solver{TypeParam{1} / 100};
+    solver.initialize(0, this->initial);
+    TypeParam expected{};
+    auto accepted = [&] { expected += TypeParam{1} / 100; };
+    solver.solve(this->system, 3, accepted, endpoint_policy::fixed_step_nearest);
+    EXPECT_EQ(solver.get_t(), expected);
+    EXPECT_NE(solver.get_t(), 3);
+}
+
 TYPED_TEST(OdeFixedTest, BeforeEndpoint)
 {
     this->solver.solve(this->system, 0.6875, endpoint_policy::fixed_step_before);

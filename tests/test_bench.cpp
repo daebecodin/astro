@@ -4,6 +4,9 @@
 #include "astro.h"
 #include "io.h"
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <format>
+#include <optional>
 #include <sstream>
 
 namespace
@@ -61,6 +64,23 @@ TEST(Bench, CompileTimeSweep)
         EXPECT_NEAR(path->time(wall.size() - 1), .1, 1e-15);
         EXPECT_EQ(grid->frame_count(), 6u);
         EXPECT_TRUE(peak.has_value());
+    }
+}
+
+/// Independent solvers must finish on one shared epoch before their states can be compared.
+TEST(Bench, ReferenceMatchesEverySolverEndpoint)
+{
+    constexpr methods sweep{integrators{leapfrog, rk4, dopri54}, steps{.01}, tolerances{1e-8}};
+    for (const double span : {3., 7.})
+    {
+        bench compare(presets::binary(), sweep, {.trials = 1, .warmup = 0, .save_interval = .1});
+        compare.reference<adaptive::gr15>(.01);
+        for (const auto &row : compare.run(span))
+        {
+            ASSERT_TRUE(row.complete()) << row.name() << " to " << span << ": " << row.failure;
+            const auto &path = row.history();
+            EXPECT_EQ(path.time(path.frame_count() - 1), span) << row.name();
+        }
     }
 }
 

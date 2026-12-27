@@ -2,7 +2,6 @@
 
 #include "ode_fixed.h"
 
-#include <algorithm>
 
 namespace astro::ode
 {
@@ -64,12 +63,14 @@ void ode_fixed<Integrator, real>::solve(ode_function<real> auto &function, real 
         {
             break;
         }
-        step(function, exact ? std::min(this->dt_, target - this->t_) : this->dt_);
-        accepted();
+        step(function, exact ? detail::remaining_step(this->t_, this->dt_, target) : this->dt_);
+
+        /* Remove accumulated roundoff so independent solvers report the same endpoint. */
         if (exact && detail::solve_done(this->t_, this->dt_, target))
         {
-            break;
+            this->t_ = target;
         }
+        accepted();
     }
 }
 

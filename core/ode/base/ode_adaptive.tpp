@@ -130,14 +130,14 @@ void ode_adaptive<Integrator, real>::solve(ode_function<real> auto &function, re
     while (this->t_ < target)
     {
         const real start = this->t_;
-        advance(function, std::min(this->dt_, target - start));
-        accepted();
+        advance(function, detail::remaining_step(start, this->dt_, target));
 
         /* Scale roundoff by the accepted interval, not the controller's next proposal. */
         if (detail::solve_done(this->t_, this->t_ - start, target))
         {
-            break;
+            this->t_ = target;
         }
+        accepted();
     }
 }
 

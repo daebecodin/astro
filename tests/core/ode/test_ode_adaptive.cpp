@@ -426,4 +426,45 @@ TYPED_TEST(OdeAdaptiveTest, SolveAvoidsExtraRoundoffStep)
     EXPECT_EQ(solver.get_nstep(), 10u);
     EXPECT_NEAR(solver.get_t(), 1, 4 * std::numeric_limits<TypeParam>::epsilon());
 }
+
+TYPED_TEST(OdeAdaptiveTest, SolveEndsOnTargetDespiteRoundoff)
+{
+    ode::state<TypeParam> initial;
+    initial.resize(1);
+    for (const std::size_t steps : {10, 100})
+    {
+        AdaptiveSolver<TypeParam> solver{TypeParam{1} / steps};
+        solver.initialize(0, initial);
+        const TypeParam dt = solver.get_dt();
+        solver.results.assign(steps, {0, dt});
+        TypeParam last{};
+        auto accepted = [&] { last = solver.get_t(); };
+        solver.solve(this->system, 1, accepted);
+        EXPECT_EQ(solver.get_nstep(), steps);
+        EXPECT_EQ(solver.get_t(), 1);
+        EXPECT_EQ(last, 1);
+    }
+}
+TYPED_TEST(OdeAdaptiveTest, StepFactorStaysWithinItsLimits)
+{
+    using real = TypeParam;
+    constexpr ode::detail::step_limits<real> limits{.safety = real{0.5}, .shrink = real{0.25}, .growth = 4};
+    /* 16^(−1/2) = 1/4 and (1/16)^(−1/2) = 4, before the safety factor of one half. */
+    EXPECT_EQ(limits.factor(real{1}, 2), real{0.5});
+    EXPECT_EQ(limits.factor(real{0.0625}, 2), real{2});
+    EXPECT_EQ(limits.factor(real{16}, 2), limits.shrink);
+    EXPECT_EQ(limits.factor(real{1e-20}, 2), limits.growth);
+    EXPECT_EQ(limits.factor(real{0}, 2), limits.growth);
+}
+
+TYPED_TEST(OdeAdaptiveTest, ScaledTimestepSaturatesInsteadOfOverflowing)
+{
+    using real = TypeParam;
+    constexpr real largest = std::numeric_limits<real>::max();
+    EXPECT_EQ(ode::detail::scaled_timestep(real{2}, 3.0), real{6});
+    EXPECT_EQ(ode::detail::scaled_timestep(real{2}, 0.25), real{0.5});
+    EXPECT_EQ(ode::detail::scaled_timestep(largest, 0.5), largest / 2);
+    EXPECT_EQ(ode::detail::scaled_timestep(largest / 2, 4.0), largest);
+    EXPECT_EQ(ode::detail::scaled_timestep(largest / 4, 4.0), largest);
+}
 } // namespace

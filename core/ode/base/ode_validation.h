@@ -5,6 +5,7 @@
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -86,6 +87,12 @@ template <math::floating_point real> real next_time(real t, real dt)
         throw std::range_error("Timestep must advance time to a finite value");
     }
     return next_t;
+}
+
+/** Shorten the last step so the integration cannot pass its target. */
+template <math::floating_point real> [[nodiscard]] constexpr real remaining_step(real t, real dt, real target) noexcept
+{
+    return std::min(dt, target - t);
 }
 
 /** Reject durations lost to rounding before entering the integration loop. */
