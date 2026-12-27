@@ -4,7 +4,7 @@
 #pragma once
 
 #include "color.h"
-#include "validation.h"
+#include "../detail/validation.h"
 #include "marker.h"
 #include "pattern.h"
 #include <concepts>

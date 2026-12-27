@@ -1,7 +1,7 @@
 /** @file
  * Verify marker and line appearance inheritance and explicit overrides.
  */
-#include "style.h"
+#include "../config/style.h"
 #include "plot.h"
 #include <gtest/gtest.h>
 #include <limits>

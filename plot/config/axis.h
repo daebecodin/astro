@@ -3,10 +3,12 @@
  */
 #pragma once
 
-#include "data/series.h"
+#include "format.h"
+#include "../data/series.h"
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -29,6 +31,23 @@ namespace plots
 
     namespace detail
     {
+        struct axis_options
+        {
+            std::optional<bool> fit;
+            bool invert{};
+            std::optional<limits> bounds, zoom;
+            std::shared_ptr<const tick_set> ticks;
+            std::optional<tick_format> numbers;
+        };
+
+        /// Validate increasing finite bounds and any positive-domain constraint.
+        inline limits checked_range(double lo, double hi, bool positive)
+        {
+            if (!valid_range(lo, hi, positive))
+                throw std::invalid_argument("Expected increasing finite bounds in the axis domain");
+            return {lo, hi};
+        }
+
         /** Resolve labels when building a figure so redraws never inspect series metadata. */
         struct axis_state
         {

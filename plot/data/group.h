@@ -3,8 +3,8 @@
  */
 #pragma once
 
-#include "../line.h"
-#include "../scatter.h"
+#include "../primitives/line.h"
+#include "../primitives/scatter.h"
 
 #include <initializer_list>
 #include <stdexcept>

@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "../style.h"
+#include "../config/style.h"
 
 #include <concepts>
 #include <cstddef>

@@ -2,7 +2,14 @@
  * Define reusable axis-aligned lines and planes with optional legend entries.
  */
 #pragma once
-#include "config.h"
+
+#include "../config/style.h"
+
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace plots
 {

@@ -3,8 +3,8 @@
  */
 #pragma once
 
-#include "../pattern.h"
-#include "../axis.h"
+#include "../config/pattern.h"
+#include "../config/axis.h"
 
 #include <algorithm>
 #include <array>

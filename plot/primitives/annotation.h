@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "text_style.h"
+#include "../config/text_style.h"
 #include <string>
 #include <utility>
 

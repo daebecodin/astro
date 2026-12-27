@@ -3,10 +3,13 @@
  */
 #pragma once
 
-#include "annotation.h"
-#include "reference.h"
-#include "line.h"
-#include "scatter.h"
+#include "config/axis.h"
+#include "config/config.h"
+#include "config/legend.h"
+#include "primitives/annotation.h"
+#include "primitives/reference.h"
+#include "primitives/line.h"
+#include "primitives/scatter.h"
 #include "data/group.h"
 
 #include <algorithm>

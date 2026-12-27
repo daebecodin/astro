@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "../axis.h"
+#include "../config/axis.h"
 
 #include <memory>
 

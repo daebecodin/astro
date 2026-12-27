@@ -65,7 +65,7 @@ when adding new storage or transformations.
 
 ## Reusable styles
 
-Pass a reusable [style](../plot/style.h) as the last argument to a series,
+Pass a reusable [style](../plot/config/style.h) as the last argument to a series,
 line or scatter constructor. The final coordinate supplies the default style.
 A dataset can override individual properties, and a figure can override them
 again without changing the original. Numerical buffers stay shared.
@@ -115,7 +115,7 @@ with white diamonds at samples 2, 12, 22 and so on. Indices start at zero.
 The stroke still connects every sample. The same style on a scatter dataset
 draws just the diamonds.
 
-Choose a [preset](../plot/pattern.h) with `.pattern(plots::pattern::dashed)`.
+Choose a [preset](../plot/config/pattern.h) with `.pattern(plots::pattern::dashed)`.
 The API accepts only the enum. The renderer measures distances in projected
 pixels, including on logarithmic axes and rotated 3D views. Phase continues
 across vertices and resets at a nonfinite projected point.
@@ -130,7 +130,7 @@ across vertices and resets at a nonfinite projected point.
 | `dense_dash`, `dense_dot` | Narrower gaps |
 | `loose_dash`, `loose_dot` | Wider gaps |
 
-Choose a [marker](../plot/marker.h) in either dimension.
+Choose a [marker](../plot/config/marker.h) in either dimension.
 
 - Closed shapes include `circle`, `square`, `diamond`, `up`, `down`, `left`,
   `right`, `star`, `pentagon` and `hexagon`. The alias `triangle` means `up`.
@@ -166,7 +166,7 @@ hide the legend to preserve drawing space.
 ## Independently sampled lines and scatter
 
 Each integrator can produce a different number of benchmark results. Construct
-each [line](../plot/line.h) with its own coordinates, then group the lines.
+each [line](../plot/primitives/line.h) with its own coordinates, then group the lines.
 
 ```cpp
 const double error_a[]{1e-8, 1e-6, 1e-4}, seconds_a[]{8, 2, 0.5};
@@ -185,7 +185,7 @@ auto fig = plots::figure::xy().line(methods).loglog()
 
 The group name identifies the collection. It does not replace a physical axis
 label. Each member has a separate legend entry. A group contains one kind of
-dataset in one dimension. To mix lines and [scatter](../plot/scatter.h), add
+dataset in one dimension. To mix lines and [scatter](../plot/primitives/scatter.h), add
 them separately to the figure. For example, `.line(a).scatter("Samples",
 error_b, seconds_b, light)` draws a line and a set of points.
 
@@ -389,7 +389,7 @@ figures using `.fit()`. Explicit limits and the radius set by `.focus()` stay fi
 
 Use `annotate(x, y, text, style)` or `annotate(x, y, z, text, style)` for a
 fixed data coordinate. The style is optional. Pass a reusable
-[`plots::annotation`](../plot/annotation.h) to mark the same event in multiple
+[`plots::annotation`](../plot/primitives/annotation.h) to mark the same event in multiple
 figures or restrict when it appears.
 
 ```cpp
@@ -418,7 +418,7 @@ auto orbit = plots::figure::xyz()
   units. At playback fraction `f`, the scientific time is
   `lerp(first, last, clamp(f, 0, 1))`, including between samples. Static figures
   show all annotations regardless of time bounds.
-- [Text styles](../plot/text_style.h) inherit the host text color and size by
+- [Text styles](../plot/config/text_style.h) inherit the host text color and size by
   default. Opacity applies to the whole annotation. Offsets are screen pixels
   from the anchor to the nearest box edge. The default is 10 right and 10 up.
   Zero centers the box along that axis. An arrow points back to the anchor
@@ -467,7 +467,7 @@ constexpr plots::theme midnight{.window = {12, 15, 22}, .plot = {17, 20, 27}};
 plots::show(fig, {.interface = true, .overlay = false, .theme = midnight});
 ```
 
-The [session configuration](../plot/config.h) works with `show(figure, config)`,
+The [session configuration](../plot/config/config.h) works with `show(figure, config)`,
 `show(matrix, config)` and embedded `playback(matrix, config)`. The settings
 apply only while drawing that session. Explicit pane grid and legend settings
 override their window defaults. Use `matrix.legend(key)` for one shared legend.
