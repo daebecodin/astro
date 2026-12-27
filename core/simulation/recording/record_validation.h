@@ -100,8 +100,10 @@ inline void check_cadence(std::size_t every, const auto &interval, bool schedule
 
 template <math::floating_point real> void check_settings(const run_settings<real> &settings)
 {
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-                 initial, final, diagnostics] = settings;
+    const auto &[name, method, dt, adaptive] = settings.solver();
+    const auto &[config, labels, refs, size, bodies] = settings.source();
+    const auto &[every, interval, schedule] = settings.cadence();
+    const auto &[velocities, initial, final] = settings.contents();
     if (!valid_config(config) || size < bodies.size())
     {
         throw std::invalid_argument("Invalid recorded system");
@@ -151,13 +153,12 @@ template <math::floating_point real> void check_run(const run_metadata<real> &ru
     {
         throw std::invalid_argument("Metadata does not match trajectory dimensions");
     }
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule,
-                 has_velocities, initial, final, diagnostics] = *settings;
-    if (has_velocities != velocities)
+    if (settings->velocities != velocities)
     {
         throw std::invalid_argument("Metadata does not match trajectory dimensions");
     }
-    if (method == "initial_conditions" && (frames != 1 || start != end || counts != run_counts{} || interrupted))
+    if (settings->method == "initial_conditions" &&
+        (frames != 1 || start != end || counts != run_counts{} || interrupted))
     {
         throw std::invalid_argument("Expected one initial state without integration");
     }

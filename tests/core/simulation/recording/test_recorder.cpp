@@ -57,6 +57,110 @@ template <math::floating_point real> class RecorderTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(RecorderTest, Scalars);
 
+template <class Settings>
+concept grouped_settings = requires(Settings settings) {
+    settings.solver();
+    settings.source();
+    settings.cadence();
+    settings.contents();
+};
+
+/// Settings stay an aggregate, and each group borrows with the constness of its owner.
+TYPED_TEST(RecorderTest, SettingsGroupsBorrowTheirFields)
+{
+    using settings_type = nbody::run_settings<TypeParam>;
+    static_assert(std::is_aggregate_v<settings_type>);
+    static_assert(grouped_settings<settings_type &> && grouped_settings<const settings_type &>);
+
+    settings_type settings{
+        .name = "Leapfrog", .method = "leapfrog", .initial_dt = 1, .system_size = 2, .save_every = 3};
+    auto [name, method, dt, adaptive] = settings.solver();
+    auto [every, interval, times] = settings.cadence();
+    static_assert(std::same_as<decltype(name), std::string &>);
+    static_assert(std::same_as<decltype(every), std::size_t &>);
+    dt = 0.5;
+    every = 4;
+    EXPECT_EQ(settings.initial_dt, 0.5);
+    EXPECT_EQ(settings.save_every, 4u);
+
+    const auto &view = settings;
+    const auto [gravity, units, references, size, particles] = view.source();
+    const auto [velocities, initial, final] = view.contents();
+    static_assert(std::same_as<decltype(size), const std::size_t &>);
+    static_assert(std::same_as<decltype(final), const bool &>);
+    EXPECT_EQ(&gravity, &settings.gravity);
+    EXPECT_EQ(&units, &settings.units);
+    EXPECT_EQ(&references, &settings.references);
+    EXPECT_EQ(&size, &settings.system_size);
+    EXPECT_EQ(&particles, &settings.particles);
+    EXPECT_EQ(&velocities, &settings.velocities);
+    EXPECT_EQ(&initial, &settings.initial);
+    EXPECT_EQ(&final, &settings.final);
+    EXPECT_EQ(&method, &settings.method);
+    EXPECT_EQ(&adaptive, &settings.adaptive);
+    EXPECT_EQ(&interval, &settings.save_interval);
+    EXPECT_EQ(&times, &settings.save_times);
+}
+
+/// Counters add and subtract field by field, as when joining recorded segments.
+TEST(RunCounts, CombineEveryCounter)
+{
+    constexpr nbody::run_counts before{3, 1, 12}, after{10, 4, 40};
+    static_assert(after - before == nbody::run_counts{7, 3, 28});
+    auto total = before;
+    EXPECT_EQ(&(total += after - before), &total);
+    EXPECT_EQ(total, after);
+}
+
+/// Changing any one field must make two otherwise identical run descriptions differ.
+TYPED_TEST(RecorderTest, RunDescriptionsCompareEveryField)
+{
+    using settings_type = nbody::run_settings<TypeParam>;
+    using body_type = nbody::recorded_particle<TypeParam>;
+    const auto differs = [](const auto &reference, auto change) {
+        auto other = reference;
+        EXPECT_EQ(other, reference);
+        change(other);
+        return other != reference;
+    };
+
+    const body_type body{Id{4}, "A", 2, 1};
+    EXPECT_TRUE(differs(body, [](auto &b) { b.id = Id{5}; }));
+    EXPECT_TRUE(differs(body, [](auto &b) { b.name = "B"; }));
+    EXPECT_TRUE(differs(body, [](auto &b) { b.mass = 3; }));
+    EXPECT_TRUE(differs(body, [](auto &b) { b.radius = 0; }));
+
+    const nbody::physical_scales scales{1, 2, 3, unit_system_mode::physical};
+    EXPECT_TRUE(differs(scales, [](auto &s) { s.meters = 4; }));
+    EXPECT_TRUE(differs(scales, [](auto &s) { s.gm = 4; }));
+    EXPECT_TRUE(differs(scales, [](auto &s) { s.seconds = 4; }));
+    EXPECT_TRUE(differs(scales, [](auto &s) { s.mode = unit_system_mode::normalized_physical; }));
+
+    settings_type run{.name = "Leapfrog", .method = "leapfrog", .initial_dt = 1, .system_size = 1, .save_every = 1};
+    run.particles = {body};
+    EXPECT_TRUE(differs(run, [](auto &s) { s.name = "RK4"; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.method = "rk4"; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.initial_dt = 2; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.adaptive.emplace(); }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.gravity.softening = 1; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.units.length = "km"; }));
+    EXPECT_TRUE(differs(run, [&](auto &s) { s.references = scales; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.system_size = 2; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.particles.front().mass = 3; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.save_every = 2; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.save_interval = 1; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.save_times = {1}; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.velocities = !s.velocities; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.initial = !s.initial; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.final = !s.final; }));
+    EXPECT_TRUE(differs(run, [](auto &s) { s.diagnostics.save_every = 5; }));
+}
+
+/// A temporary cannot lend its fields, because the references would dangle.
+template <class Settings>
+concept lends_from_temporary = requires { Settings{}.solver(); };
+static_assert(!lends_from_temporary<nbody::run_settings<double>>);
+
 TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
 {
     auto sim = this->fixed();

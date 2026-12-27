@@ -18,11 +18,8 @@ inline void check_record_options(const record_options &options)
 {
     const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
                  diagnostics] = options;
-    std::optional<double> interval;
-    if (spacing)
-    {
-        interval = spacing->value;
-    }
+    /* Drop the unit but keep the empty state, which means that no interval was requested. */
+    const std::optional<double> interval = spacing.transform([](const auto &time) { return time.value; });
     check_cadence(every, interval, !schedule.empty());
 
     if (cadence && diagnostics.save_every)
@@ -164,12 +161,7 @@ void recorder<real>::start_session(const std::shared_ptr<const system<real>> &sy
 template <math::floating_point real> run_counts recorder<real>::current_counts(const auto &solver) const
 {
     auto counts = metadata_.value().counts;
-    auto &[accepted, rejected, evaluations] = counts;
-    const auto &[steps, retries, calls] = detail::solver_counts(solver);
-    const auto &[first_step, first_retry, first_call] = baseline_;
-    accepted += steps - first_step;
-    rejected += retries - first_retry;
-    evaluations += calls - first_call;
+    counts += detail::solver_counts(solver) - baseline_;
     return counts;
 }
 

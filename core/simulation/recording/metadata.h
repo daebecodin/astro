@@ -6,6 +6,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace astro::nbody
@@ -23,6 +24,9 @@ template <math::floating_point real> struct recorded_particle
     particle::particle_id id;
     std::string name;
     real mass, radius;
+
+    /** Exact match, including the ID and name. */
+    bool operator==(const recorded_particle &) const = default;
 };
 
 template <math::floating_point real> struct adaptive_settings
@@ -62,6 +66,9 @@ struct physical_scales
         (void)result.G<long double>();
         return result;
     }
+
+    /** Compare the stored reference values exactly. Display labels are not part of the scales. */
+    constexpr bool operator==(const physical_scales &) const = default;
 };
 
 /** Immutable settings shared by a recorder and its output without retaining the system. */
@@ -80,13 +87,73 @@ template <math::floating_point real> struct run_settings
     std::vector<real> save_times;
     bool velocities, initial, final;
     diagnostic_options diagnostics{};
+
+    /**
+     * Answer whether two runs were set up identically.
+     *
+     * Every field must match exactly, including names, labels and the recording cadence. For a
+     * narrower question, compare one group, as in `a.solver() == b.solver()`.
+     */
+    bool operator==(const run_settings &) const = default;
+
+    /*
+     * Borrow related fields so callers can unpack only what they use:
+     *
+     *   const auto &[name, method, dt, adaptive] = settings.solver();
+     *
+     * Each function returns a tuple of references and copies nothing. The explicit object
+     * parameter (C++23) lets one definition serve both mutable and const settings: `self`
+     * takes the constness of the object, and so do the references. Temporaries are rejected
+     * because the references would outlive them.
+     */
+
+    /** Integrator label, method identifier, first timestep and adaptive controls, if any. */
+    [[nodiscard]] constexpr auto solver(this auto &self) noexcept
+    {
+        return std::tie(self.name, self.method, self.initial_dt, self.adaptive);
+    }
+    /** Gravity, display labels, physical scales, full particle count and recorded particles. */
+    [[nodiscard]] constexpr auto source(this auto &self) noexcept
+    {
+        return std::tie(self.gravity, self.units, self.references, self.system_size, self.particles);
+    }
+    /** Step interval, physical-time interval and explicit schedule. At most one replaces every step. */
+    [[nodiscard]] constexpr auto cadence(this auto &self) noexcept
+    {
+        return std::tie(self.save_every, self.save_interval, self.save_times);
+    }
+    /** Whether frames hold velocities and whether the initial and final states are forced. */
+    [[nodiscard]] constexpr auto contents(this auto &self) noexcept
+    {
+        return std::tie(self.velocities, self.initial, self.final);
+    }
 };
 
 struct run_counts
 {
     std::size_t accepted{}, rejected{}, evaluations{};
 
-    bool operator==(const run_counts &) const = default;
+    constexpr bool operator==(const run_counts &) const = default;
+
+    /** Add another segment's work to these totals. */
+    constexpr run_counts &operator+=(const run_counts &other) noexcept
+    {
+        accepted += other.accepted;
+        rejected += other.rejected;
+        evaluations += other.evaluations;
+        return *this;
+    }
+
+    /**
+     * Work done between two readings of the same cumulative counters.
+     * Subtract the earlier reading from the later one. The counters are unsigned, so the
+     * opposite order wraps around to a huge value.
+     */
+    [[nodiscard]] friend constexpr run_counts operator-(const run_counts &later, const run_counts &earlier) noexcept
+    {
+        return {later.accepted - earlier.accepted, later.rejected - earlier.rejected,
+                later.evaluations - earlier.evaluations};
+    }
 };
 
 /** Times bound the recorded run, even if boundary samples are disabled. */

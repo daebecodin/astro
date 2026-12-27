@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/physics/gravity/grav.h"
+#include "core/settings.h"
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 #include "units/quantity/quantity_input.h"
@@ -19,7 +20,7 @@ template <math::floating_point real = double> struct system_options
     /** Raw values use batch length units. Tagged lengths resolve once at construction. */
     length_input softening{};
     gravity_solver gravity = gravity_solver::direct;
-    real opening_angle = real{0.5};
+    real opening_angle = settings::default_opening_angle<real>;
 
     /** Subtract the initial center-of-mass position and velocity once. */
     bool shift_to_barycentric_frame = false;
@@ -35,7 +36,10 @@ template <math::floating_point real = double> struct system_config
     real softening{};
 
     gravity_solver gravity = gravity_solver::direct;
-    real opening_angle = real{0.5};
+    real opening_angle = settings::default_opening_angle<real>;
+
+    /** Two configurations match only if every setting is exactly equal, with no roundoff tolerance. */
+    bool operator==(const system_config &) const = default;
 };
 
 /** Require finite G > 0 and finite nonnegative softening and opening angle. */

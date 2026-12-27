@@ -178,6 +178,22 @@ TYPED_TEST(SystemTest, RejectsEmptyBatchAndInvalidConfiguration)
     EXPECT_THROW((void)system_type(this->bodies, this->config), std::invalid_argument);
 }
 
+/// Every field takes part in the comparison, so no changed gravity setting goes unnoticed.
+TYPED_TEST(SystemTest, ConfigurationsCompareEveryField)
+{
+    const nbody::system_config<TypeParam> reference{.G = 2, .softening = 0.25, .opening_angle = 0.75};
+    EXPECT_EQ(reference, (nbody::system_config<TypeParam>{.G = 2, .softening = 0.25, .opening_angle = 0.75}));
+    const auto differs = [&](auto change) {
+        auto other = reference;
+        change(other);
+        return other != reference;
+    };
+    EXPECT_TRUE(differs([](auto &config) { config.G = 3; }));
+    EXPECT_TRUE(differs([](auto &config) { config.softening = 0; }));
+    EXPECT_TRUE(differs([](auto &config) { config.gravity = nbody::gravity_solver::barnes_hut; }));
+    EXPECT_TRUE(differs([](auto &config) { config.opening_angle = 0.5; }));
+}
+
 TYPED_TEST(SystemTest, FactoryPreservesStorageOnFailureAndTransfersItOnRetry)
 {
     auto &bodies = this->bodies;
