@@ -3,20 +3,23 @@
 ## Handoff for the next chat
 
 The [standalone plotting guide](plotting.md) defines the current API and mathematical
-reading convention. Build and test generic numerical figures independently first.
-Then implement the run contract and Astro adapters. Stage numbers below identify
-work packages. The generic part of 19.2 precedes Astro integration. Keep the user's
-review workflow for subsequent code changes.
+reading convention. The standalone renderer is implemented through P4.10.
+The [Stage 19 usage guide](plotting.md#astro-runs-and-benchmarks) covers the
+run API, trajectory frames, scientific measurements, benchmark sweeps, HDF5
+and offscreen PNG output. The [viewer](../apps/viewer.cpp) and
+[benchmark comparison](../apps/bench.cpp) are separate applications.
+The research inventory below includes longer-term goals. See the
+[plotting TODOs](plotting.md#plotting-todos) for deferred work.
 
 The goal is to run a gravitational system and see useful figures without writing recording, conversion, analysis or GUI boilerplate. Advanced users retain direct access to every layer. Keep C++23, existing namespaces, structured bindings, checked conversions, lazy views, and the current structure-of-arrays storage. Keep GUI libraries optional.
 
 ## Approved user workflows
 
-Each example starts from a fresh simulation. These are target APIs. The present library supports setup and `record`. The adapter header and scientific calls are planned.
+Each example starts from a fresh simulation. Use the optional GUI target for the blocking convenience calls.
 
 ```cpp
 #include "astro.h"
-#include "plot/astro.h"
+#include "plot/adapters/show.h"
 
 using namespace astro;
 
@@ -91,7 +94,7 @@ The default `presets::binary()` uses numerical normalized units, equal masses, s
 
 ## Stage 19.1 — Run and reporting contract
 
-The following implementation choices are recommendations to review.
+The [run options](../core/simulation/run.h) and simulation implementation follow this contract.
 
 1. Start with `sim.run(span, run_options = {})` returning the existing owning trajectory. Use the same time resolution, validation, recorder and solver path as `record`. Add a result wrapper only if additional ownership or profiling data requires one. Retain all existing recording and streaming overloads.
 2. Keep `run_options` aggregate-initializable with the approved field order. Map the shared fields into `record_options` in one place. Avoid inheritance that breaks designated initializers. Forward explicit intervals, times, selections, diagnostics and endpoint flags. Keep console settings out of the recorder's physical metadata.
@@ -101,10 +104,12 @@ The following implementation choices are recommendations to review.
 
 ## Stage 19.2 — Plot architecture and ownership
 
-The numerical API in `plot/plot.h` builds figures and pane grids. The optional
+The numerical API in `plot/plot.h` builds figures and matrices. The optional
 `plot/render.h` API provides standalone windows and embedded playback. Run the
 standalone tests in `plot/tests/` before adding any Astro adapters. Future scientific
-figures, including benchmark charts, all feed `plots::pane::grid`. Use the legend
+figures, including benchmark charts, all feed `plots::matrix`. Pass a flat list
+for automatic placement or nested rows for different pane counts per row.
+The matrix handles pane geometry internally. Use the legend
 and endpoint hover for details. Focus is chosen at configuration time.
 
 - The optional GUI target uses a private SDL3 renderer with Conan packages for SDL3, ImGui, ImPlot and ImPlot3D. Keep platform-specific code inside that target.
@@ -239,10 +244,11 @@ For future stability maps, [REBOUND's MEGNO example](https://rebound.hanno-rein.
 | 19.2 | Optional plotting target and window host | GUI-off build remains independent. Open, resize, close and reopen a plot without leaks or duplicate contexts |
 | 19.3 | Headless data adapters and first 2D system plot | Both binaries render, equal axes, stable names and colors, unit changes preserve geometry, no extra solve |
 | 19.4 | Energy, momentum and linked time panels | Three plots from one run, independently validated values, actionable errors for incomplete records |
-| 19.5 | ImPlot3D system view | Inclined binary, rotation, pan, zoom, synchronized camera and frame selection, no artificial flattening |
+| 19.5 | ImPlot3D system view | Inclined binary, [initial view and live rotation](plotting.md#p497--3d-view-controls) via arrow keys, two-finger press-and-drag and right-button drag, pan, zoom, synchronized camera and frame selection, no artificial flattening |
 | 19.6 | Benchmark runner and energy comparison figures | Real monotonic timings, identical physical horizon, reproducible sweeps, error and cost panels, failed runs visible |
 | 19.7 | Orbital, conservation and solver diagnostics | Gaps, irregular samples, reordered selections, center motion, optional periods, diagnostics on their own time axis |
 | 19.8 | Interaction, export and saved runs | Linked plots, selected IDs, legend visibility, display units, screenshots and numeric exports, HDF5 replay |
+| 19.9 | Scientific validation and cleanup | Check binary convergence, compile headers independently and verify plotting with and without the renderer |
 | Later | Research and SPH plots | Add in small groups after each prerequisite calculation is scientifically verified |
 
 ### Test cases to retain
@@ -253,6 +259,19 @@ For future stability maps, [REBOUND's MEGNO example](https://rebound.hanno-rein.
 - Test the first, last and chunk-boundary frames, reordered particle IDs, empty selections, duplicate names, absent velocities, metadata-free histories, irregular outputs, partial HDF5 reads, zero initial energy and unbound orbits. A missing observable must not silently become zero.
 - Check run counters before and after plotting. Renderers must not mutate a simulation or history. Verify borrowing and temporary ownership under sanitizers. Verify that idle redraws do not rebuild every sample or repeat energy analysis.
 - Benchmark tests should check shapes, monotonicity, timestamps, complete horizons and analytic accuracy. Avoid hard-coded machine-specific runtime rankings. Keep performance tests separate from correctness tests.
+
+### Stage 19.9 validation
+
+`Bench.CircularBinaryConvergence` evolves the normalized binary to t = 1 with steps
+1/16, 1/32 and 1/64. For each body's signed initial coordinate x₀, the exact
+position is (x₀ cos t, x₀ sin t, 0) and the velocity is (−y, x, 0).
+The error E(h) is the largest Euclidean position or velocity error across both
+bodies in normalized units. Each step halving must give log₂(E(h)/E(h/2))
+within 0.15 of 2 for Leapfrog and 4 for RK4.
+
+Check the core benchmark without plotting or HDF5, then verify recorded runs,
+HDF5 replay and PNG export with the optional features enabled. A successful
+export checks the rendering path. Use separate trials for performance comparisons.
 
 ### Baseline commands
 
@@ -274,9 +293,10 @@ sources before proposing changes. The generic numerical builder lives in plot/
 and has its own CMake project and tests. Keep it independent of Astro.
 Use astro, plots and units. Put future Astro plotting functions in an adapter.
 
-Review the 19.1 run and reporting contract before connecting recorded data.
-One owning trajectory should supply system, energy and momentum figures.
-Reuse the pane grid for benchmark figures. Preserve energy vs measured elapsed
+Review the Stage 19 usage guide and current TODOs. Run, trajectory projections,
+scientific measurements, astro::bench, PNG export and HDF5 convenience functions
+are implemented. Keep the GUI optional and preserve the independent solver clock.
+Reuse `plots::matrix` for benchmark figures. Preserve energy vs measured elapsed
 runtime and error vs runtime at a fixed physical horizon.
 
 Show the proposed API, files and tests before editing. Wait for an explicit

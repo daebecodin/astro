@@ -14,6 +14,14 @@ These decisions can evolve. Ask the project owner for approval before changing t
   for reads and `auto&` for updates. Use values for small returned views. Keep
   method calls intact and keep direct access to unions or layout-sensitive
   third-party fields at the library boundary.
+- Apply the same structured-binding rules to plotting builders, renderer
+  state, controls and tests. Prefer named accessors for individual properties
+  of large configuration objects.
+- Implement shared plotting features once. Use a unified public API and reuse
+  configuration, validation, projection and drawing across dimensions. Use
+  compile-time dimension selection where practical. Keep ImPlot and ImPlot3D
+  calls, flags and type conversions at the rendering boundary. Live controls
+  edit session settings without modifying scientific samples.
 - Use named predicates for validation and `constexpr` where appropriate. Check
   dimensions, numerical conversions and size narrowing before use.
 - Document public interfaces with Doxygen. For scientific calculations, state
