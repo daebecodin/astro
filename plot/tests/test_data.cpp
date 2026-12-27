@@ -1,3 +1,6 @@
+/** @file
+ * Verify immutable series storage, labels and sample alignment.
+ */
 #include "plot.h"
 #include <gtest/gtest.h>
 
@@ -33,7 +36,7 @@ namespace
             double input[]{1, 2, 3};
             const series time("Time", input, "s");
             input[0] = 99;
-            return figure::d2().line(time, series("Energy", std::vector<double>{4, 5, 6}))
+            return figure::xy().line(time, series("Energy", std::vector<double>{4, 5, 6}))
                                .animate(time);
         }();
         const auto& [label, x, y, z] = *fig.lines().front();
@@ -49,42 +52,59 @@ namespace
     {
         const series time("Time", t, "s");
         const series kinetic("Kinetic", e, "J");
-        auto fig = figure::d2().line(time, kinetic)
+        auto fig = figure::xy().line(time, kinetic)
                                .line(time, series("Potential", e))
                                .line(time, series("Total", e))
                                .animate(time);
-        const auto other = figure::d2().line(time, kinetic);
+        const auto other = figure::xy().line(time, kinetic);
         for (const auto& line : fig.lines())
-            EXPECT_EQ(line->x.values().data(), time.values().data());
+        {
+            const auto& [label, x, y, z] = *line;
+            EXPECT_EQ(x.values().data(), time.values().data());
+        }
         EXPECT_EQ(fig.times().data(), time.values().data());
-        EXPECT_EQ(other.lines()[0]->y.values().data(), kinetic.values().data());
-        EXPECT_EQ(fig.lines()[0]->y.name(), kinetic.name());
-        EXPECT_EQ(fig.lines()[0]->y.unit(), kinetic.unit());
+        const auto& [other_label, other_x, other_y, other_z] = *other.lines().front();
+        const auto& [label, x, y, z] = *fig.lines().front();
+        EXPECT_EQ(other_y.values().data(), kinetic.values().data());
+        EXPECT_EQ(y.name(), kinetic.name());
+        EXPECT_EQ(y.unit(), kinetic.unit());
     }
 
     TEST(Series, KeepsCartesianOrderAndFocusInThreeDimensions)
     {
         constexpr double z[]{8, 9, 10};
-        auto fig = figure::d3().line(series("X", t), series("Y", e), series("Z", z)).focus("Z", 2);
+        auto fig = figure::xyz().line(series("X", t), series("Y", e), series("Z", z)).focus("Z", 2);
         const auto [xs, ys, zs] = fig.lines().front()->coordinates();
         EXPECT_EQ(xs.front(), -1);
         EXPECT_EQ(ys.front(), 3);
         EXPECT_EQ(zs.front(), 8);
-        EXPECT_EQ(fig.focus()->index, 0u);
+        ASSERT_TRUE(fig.focus());
+        const auto& [index, radius] = *fig.focus();
+        EXPECT_EQ(index, 0u);
     }
 
     TEST(Series, RejectsInvalidShapesLabelsAndClocksWithoutChangingFigure)
     {
         constexpr double two[]{1, 2};
         const series time("Time", t), energy("Energy", e), short_data("Short", two);
-        auto fig = figure::d2().line(time, energy).animate(time);
+        auto fig = figure::xy().line(time, energy).animate(time);
         EXPECT_THROW(fig.line(time, short_data), std::invalid_argument);
         EXPECT_THROW(fig.line(time, energy), std::invalid_argument);
         EXPECT_THROW(fig.line(time, series("", e)), std::invalid_argument);
-        EXPECT_THROW(figure::d3().line(time, energy, short_data), std::invalid_argument);
+        EXPECT_THROW(figure::xyz().line(time, energy, short_data), std::invalid_argument);
         EXPECT_THROW(fig.animate(short_data), std::invalid_argument);
         EXPECT_THROW(fig.animate({}), std::invalid_argument);
         EXPECT_EQ(fig.lines().size(), 1u);
         EXPECT_EQ(fig.times().data(), time.values().data());
     }
+}
+
+TEST(Series, TooltipSamples)
+{
+    constexpr double x[]{1,2}, y[]{3,4}, t[]{10,20};
+    auto fig = plots::figure::xy().line("A", x, y).tooltip(plots::series("Time", t, "s"));
+    EXPECT_THROW(fig.tooltip(plots::series("Time", plots::samples(t,1))), std::invalid_argument);
+    const auto& [kind, ink, mapping] = fig.styles().front();
+    ASSERT_NE(ink.tooltip(), nullptr);
+    EXPECT_EQ(ink.tooltip()->values()[1], 20);
 }

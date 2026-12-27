@@ -1,10 +1,13 @@
+/** @file
+ * Exercise figure builders, matrix placement and linked navigation.
+ */
 #include "plot.h"
 #include <gtest/gtest.h>
 
 namespace
 {
     using plots::figure;
-    using plots::pane;
+    using plots::matrix;
     constexpr double t[]{-2, -1, 2};
     constexpr double x[]{1, 2, 3};
     constexpr double y[]{2, 4, 8};
@@ -14,8 +17,8 @@ namespace
         { fig.title("Test").line(args...) } -> std::same_as<Builder&>;
     };
 
-    using flat = decltype(figure::d2());
-    using spatial = decltype(figure::d3());
+    using flat = decltype(figure::xy());
+    using spatial = decltype(figure::xyz());
     using plots::samples;
     static_assert(accepts_line<flat, const char*, samples, samples>);
     static_assert(!accepts_line<flat, const char*, samples, samples, samples>);
@@ -29,29 +32,33 @@ namespace
     TEST(Figure, OwnsSamplesAndSharesImmutableLines)
     {
         double data[]{3, 2, 1};
-        auto a = figure::d2().line("a", t, data);
+        auto a = figure::xy().line("a", t, data);
         data[0] = 4;
         auto b = a;
         b.line("b", t, y);
-        EXPECT_EQ(a.lines().size(), 1u);
+        ASSERT_EQ(a.lines().size(), 1u);
         EXPECT_EQ(b.lines().size(), 2u);
         EXPECT_EQ(a.lines()[0], b.lines()[0]);
-        EXPECT_EQ(a.lines()[0]->y.front(), 3);
+        const auto& [label, horizontal, vertical, depth] = *a.lines().front();
+        EXPECT_EQ(vertical.front(), 3);
     }
 
     TEST(Figure, RejectsInvalidSeries)
     {
         const double one[]{0};
-        EXPECT_THROW(figure::d3().line("a", x, y, one), std::invalid_argument);
-        EXPECT_THROW(figure::d2().line("a", x, one), std::invalid_argument);
-        EXPECT_THROW(figure::d2().line("a", {}, {}), std::invalid_argument);
-        EXPECT_THROW(figure::d2().line("a", x, y).line("a", x, y), std::invalid_argument);
+        EXPECT_THROW(figure::xyz().line("a", x, y, one), std::invalid_argument);
+        EXPECT_THROW(figure::xy().line("a", x, one), std::invalid_argument);
+        EXPECT_THROW(figure::xy().line("a", {}, {}), std::invalid_argument);
+        EXPECT_THROW(figure::xy().line("a", x, y).line("a", x, y), std::invalid_argument);
     }
 
     TEST(Figure, IrregularPlaybackAndFocus)
     {
-        auto fig = figure::d3().line("a", t, x, y).line("b", x, t, y).animate(t, 5).focus("b", 1);
-        EXPECT_EQ(fig.focus()->index, 1u);
+        auto fig = figure::xyz().line("a", t, x, y).line("b", x, t, y).animate(t, 5).focus("b", 1);
+        ASSERT_TRUE(fig.focus());
+        const auto& [index, radius] = *fig.focus();
+        EXPECT_EQ(index, 1u);
+        EXPECT_EQ(radius, 1);
         EXPECT_EQ(fig.visible(0), 1u);
         EXPECT_EQ(fig.visible(.24), 1u);
         EXPECT_EQ(fig.visible(.25), 2u);
@@ -63,7 +70,7 @@ namespace
     TEST(Figure, ValidatesPlaybackAndFocus)
     {
         const double repeated[]{1, 1, 2}, two[]{1, 2};
-        auto fig = figure::d2().line("a", x, y);
+        auto fig = figure::xy().line("a", x, y);
         EXPECT_THROW(fig.focus("b", 1), std::invalid_argument);
         EXPECT_THROW(fig.focus("a", 0), std::invalid_argument);
         EXPECT_THROW(fig.animate(repeated), std::invalid_argument);
@@ -73,17 +80,75 @@ namespace
         EXPECT_THROW(fig.line("b", two, two), std::invalid_argument);
     }
 
-    TEST(Pane, RowMajorMixedGrid)
+    TEST(Matrix, RowMajorMixedGrid)
     {
-        auto a = figure::d2().line("a", x, y);
-        auto b = figure::d3().line("b", x, y, t);
-        auto grid = pane::grid(1, 2, {a, b});
+        auto a = figure::xy().line("a", x, y);
+        auto b = figure::xyz().line("b", x, y, t);
+        auto grid = matrix(1, 2, {a, b});
         EXPECT_EQ(grid.rows(), 1u);
         EXPECT_EQ(grid.columns(), 2u);
         EXPECT_FALSE(grid.figures()[0].spatial());
         EXPECT_TRUE(grid.figures()[1].spatial());
-        EXPECT_THROW(pane::grid(2, 2, {a, b}), std::invalid_argument);
-        EXPECT_THROW(pane::grid(0, 0, {}), std::invalid_argument);
-        EXPECT_THROW(pane::grid(1, 1, {figure::d2()}), std::invalid_argument);
+        EXPECT_THROW(matrix(1, 1, {a, b}), std::invalid_argument);
+        EXPECT_THROW(matrix(0, 0, {}), std::invalid_argument);
+        EXPECT_THROW(matrix(1, 1, {figure::xy()}), std::invalid_argument);
     }
+
+    TEST(Matrix, AutomaticAndExplicitRows)
+    {
+        const auto a = figure::xy().line("A", t, x);
+        const auto b = figure::xy().line("B", t, y);
+        const auto c = figure::xyz().line("C", x, y, t);
+        auto automatic = matrix({c, a, b});
+        EXPECT_EQ(automatic.size(), 3u);
+        EXPECT_EQ(&automatic.at(0, 0), &automatic.at(1, 0));
+        EXPECT_TRUE(automatic.at(1, 0).spatial());
+        automatic.add(a).add(b);
+        EXPECT_EQ(automatic.rows(), 2u);
+        EXPECT_EQ(automatic.columns(), 3u);
+        EXPECT_THROW((void)automatic.at(1, 2), std::out_of_range);
+        auto rows = matrix({{c}, {a, b}, {a, b, c}}).spacing(4);
+        EXPECT_EQ(rows.rows(), 3u);
+        EXPECT_EQ(rows.columns(), 3u);
+        EXPECT_EQ(rows.size(), 6u);
+        EXPECT_TRUE(rows.at(2, 2).spatial());
+        EXPECT_THROW((void)rows.at(0, 1), std::out_of_range);
+        EXPECT_THROW(matrix({{a}, {}}), std::invalid_argument);
+        EXPECT_THROW(rows.spacing(-1), std::invalid_argument);
+    }
+
+    TEST(Matrix, IncrementalFillAndLinkValidation)
+    {
+        auto a = figure::xy().line("A", x, y);
+        auto b = figure::xy().line("B", x, y);
+        auto fixed = matrix(2, 2);
+        fixed.add(a).add(b).sharex().sharey().legend();
+        EXPECT_EQ(fixed.size(), 2u);
+        EXPECT_EQ(fixed.capacity(), 4u);
+        EXPECT_THROW(fixed.add(a.logx()), std::invalid_argument);
+        EXPECT_EQ(fixed.size(), 2u);
+        fixed.add(b).add(b);
+        EXPECT_THROW(fixed.add(b), std::length_error);
+        auto stack = matrix({{b}, {b}}).sharex();
+        EXPECT_EQ(stack.rows(), 2u);
+        EXPECT_EQ(stack.columns(), 1u);
+        auto c = figure::xy().line("C", x, y).xlim(1, 2);
+        EXPECT_THROW(matrix({c, b.xlim(1, 3)}).sharex(), std::invalid_argument);
+        auto time = figure::xy().line(plots::series("t", x, "s"), plots::series("y", y));
+        auto length = figure::xy().line(plots::series("x", x, "m"), plots::series("y", y));
+        EXPECT_THROW(matrix({time, length}).sharex(), std::invalid_argument);
+    }
+}
+
+TEST(Figure, InitialViewInDegrees)
+{
+    const auto [elevation, azimuth] = plots::figure::xyz().initial_view();
+    EXPECT_EQ(elevation, 22.5);
+    EXPECT_EQ(azimuth, -45);
+    const plots::figure fig = plots::figure::xyz({.elevation = 30, .azimuth = 45});
+    const auto [pitch, heading] = fig.initial_view();
+    EXPECT_EQ(pitch, 30);
+    EXPECT_EQ(heading, 45);
+    EXPECT_THROW((void)plots::figure::xyz({.elevation = NAN}), std::invalid_argument);
+    EXPECT_THROW((void)plots::figure::xyz({.azimuth = INFINITY}), std::invalid_argument);
 }

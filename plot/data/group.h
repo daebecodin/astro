@@ -1,50 +1,103 @@
+/** @file
+ * Collect datasets with a shared quantity or independent coordinate arrays.
+ */
 #pragma once
 
-#include "series.h"
+#include "../line.h"
+#include "../scatter.h"
 
+#include <initializer_list>
 #include <stdexcept>
 #include <unordered_set>
+#include <variant>
 
 namespace plots
 {
-    /** Related series share an axis title and unit while retaining separate legend entries. */
+    /** A shared-axis series group or a collection of independently sampled datasets. */
     class group
     {
+        using collection = std::variant<std::vector<series>,
+                                        std::vector<line<2>>, std::vector<line<3>>,
+                                        std::vector<scatter<2>>, std::vector<scatter<3>>>;
+
         public:
+            /// Collect named members with a common quantity and validate their labels.
             group(std::string name, std::vector<series> members)
                 : name_(std::move(name)), members_(std::move(members))
             {
-                if (name_.empty() || members_.empty())
-                    throw std::invalid_argument("A group needs a name and at least one series");
-                validate();
+                const auto& values = this->members();
+                validate_names(values);
+                const auto& first = values.front();
+                for (const auto& member : values)
+                {
+                    if (member.empty() || member.size() != first.size())
+                        throw std::invalid_argument("Group series need matching nonempty samples");
+                    if (member.unit() != first.unit())
+                        throw std::invalid_argument("Group series must use the same unit label");
+                }
             }
 
+            /// Collect named members with a common quantity and validate their labels.
+            template<class Item>
+                requires std::constructible_from<collection, std::vector<Item>>
+            group(std::string name, std::vector<Item> items)
+                : name_(std::move(name)), members_(std::move(items))
+            {
+                validate_names(datasets<Item>());
+            }
+
+            /// Collect named members with a common quantity and validate their labels.
+            template<class Item>
+                requires std::constructible_from<collection, std::vector<Item>>
+            group(std::string name, std::initializer_list<Item> items)
+                : group(std::move(name), std::vector(items)) {}
+
+            /// Borrow the quantity name for the shared axis.
             [[nodiscard]] const std::string& name() const & noexcept { return name_; }
-            [[nodiscard]] const auto& members() const & noexcept { return members_; }
+            /// Prevent a borrowed view from outliving its temporary owner.
             const std::string& name() const && = delete;
+
+            /// Borrow the series sharing an independent coordinate array.
+            [[nodiscard]] const std::vector<series>& members() const &
+            {
+                const auto* values = std::get_if<std::vector<series>>(&members_);
+                if (!values)
+                    throw std::invalid_argument("Independent datasets already supply their coordinates");
+                return *values;
+            }
+            /// Prevent a borrowed view from outliving its temporary owner.
             const std::vector<series>& members() const && = delete;
 
-        private:
-            void validate() const
+            /// Borrow independent datasets of the requested primitive and dimension.
+            template<class Item>
+            [[nodiscard]] const auto& datasets() const &
             {
-                const auto& first = members_.front();
-                const auto count = first.size();
-                const auto& expected_unit = first.unit();
+                const auto* values = std::get_if<std::vector<Item>>(&members_);
+                if (!values)
+                    throw std::invalid_argument("Expected a group with matching plot type and dimension");
+                return *values;
+            }
+            /// Borrow independent datasets of the requested primitive and dimension.
+            template<class Item>
+            const auto& datasets() const && = delete;
+
+        private:
+            /// Reject an empty group and unnamed or duplicate members.
+            void validate_names(const auto& items) const
+            {
+                if (name_.empty() || items.empty())
+                    throw std::invalid_argument("A group needs a name and at least one member");
                 std::unordered_set<std::string> names;
-                for (const auto& member : members_)
+                for (const auto& item : items)
                 {
-                    if (member.empty() || member.size() != count)
-                        throw std::invalid_argument("Group series need matching nonempty samples");
-                    const auto [name, unit] = member.labels();
-                    if (unit != expected_unit)
-                        throw std::invalid_argument("Group series must use the same unit label");
-                    const auto [position, inserted] = names.insert(name);
-                    if (name.empty() || !inserted)
-                        throw std::invalid_argument("Group series need distinct nonempty names");
+                    const auto& label = item.name();
+                    const auto [position, inserted] = names.insert(label);
+                    if (label.empty() || !inserted)
+                        throw std::invalid_argument("Group members need distinct nonempty names");
                 }
             }
 
             std::string name_;
-            std::vector<series> members_;
+            collection members_;
     };
 }

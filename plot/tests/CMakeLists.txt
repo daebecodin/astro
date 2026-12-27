@@ -1,6 +1,17 @@
+# Keep numerical checks available when the optional renderer is disabled.
 find_package(GTest REQUIRED)
 include(GoogleTest)
-add_executable(plots_tests test_plot.cpp test_data.cpp test_axes.cpp)
+add_executable(plots_tests
+    test_config.cpp
+    test_annotation.cpp
+    test_plot.cpp
+    test_data.cpp
+    test_axes.cpp
+    test_colors.cpp
+    test_style.cpp
+    test_primitives.cpp
+    test_stroke.cpp
+)
 target_link_libraries(plots_tests PRIVATE plots GTest::gtest_main)
 if(PLOTS_GUI)
     target_sources(plots_tests PRIVATE test_render.cpp test_sdl.cpp)

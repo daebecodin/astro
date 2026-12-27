@@ -1,3 +1,6 @@
+/** @file
+ * Check series label inheritance, unit compatibility and logarithmic limits.
+ */
 #include "plot.h"
 #include <gtest/gtest.h>
 
@@ -20,40 +23,58 @@ namespace
     template<typename T>
     concept has_loglog = requires(T f) { f.loglog(); };
 
-    using flat = decltype(figure::d2());
-    using spatial = decltype(figure::d3());
+    using flat = decltype(figure::xy());
+    using spatial = decltype(figure::xyz());
     static_assert(!has_z<flat> && has_z<spatial>);
     static_assert(has_group<flat> && !has_group<spatial>);
     static_assert(has_loglog<flat> && !has_loglog<spatial>);
 
+    /// Read the resolved label without copying the axis.
+    const auto& axis_label(const axis& settings)
+    {
+        const auto& [label, range, mode] = settings;
+        return label;
+    }
+
+    /// Read the active transform for one coordinate.
+    scale axis_scale(const axis& settings)
+    {
+        const auto& [label, range, mode] = settings;
+        return mode;
+    }
+
     TEST(Group, SharedAxisSeparateLegendsAndPlayback)
     {
         auto energy = group("Energy", {kinetic, potential});
-        auto fig = figure::d2().line(clock_data, energy).animate(clock_data).focus("Potential", 2);
+        auto fig = figure::xy().line(clock_data, energy).animate(clock_data).focus("Potential", 2);
         EXPECT_EQ(fig.title(), "Energy vs Time");
-        EXPECT_EQ(fig.xaxis().label, "Time (s)");
-        EXPECT_EQ(fig.yaxis().label, "Energy (J)");
+        EXPECT_EQ(axis_label(fig.xaxis()), "Time (s)");
+        EXPECT_EQ(axis_label(fig.yaxis()), "Energy (J)");
         ASSERT_EQ(fig.lines().size(), 2u);
-        EXPECT_EQ(fig.lines()[0]->label, "Kinetic");
-        EXPECT_EQ(fig.lines()[1]->label, "Potential");
-        EXPECT_EQ(fig.focus()->index, 1u);
-        EXPECT_EQ(fig.lines()[1]->y.values().data(), potential.values().data());
-        for (const auto& line : fig.lines())
-            EXPECT_EQ(line->x.values().data(), fig.times().data());
+        const auto& [first, x1, y1, z1] = *fig.lines()[0];
+        const auto& [second, x2, y2, z2] = *fig.lines()[1];
+        ASSERT_TRUE(fig.focus());
+        const auto& [index, radius] = *fig.focus();
+        EXPECT_EQ(first, "Kinetic");
+        EXPECT_EQ(second, "Potential");
+        EXPECT_EQ(index, 1u);
+        EXPECT_EQ(y2.values().data(), potential.values().data());
+        EXPECT_EQ(x1.values().data(), fig.times().data());
+        EXPECT_EQ(x2.values().data(), fig.times().data());
     }
 
     TEST(Group, ReferenceAndManualOverridesInEitherOrder)
     {
         const group energy("Energy", {kinetic, potential});
         const series ref("Reference", k, "J");
-        auto a = figure::d2().line(clock_data, ref).line(clock_data, energy);
-        auto b = figure::d2().line(clock_data, energy).line(clock_data, ref);
-        EXPECT_EQ(a.yaxis().label, "Energy (J)");
-        EXPECT_EQ(b.yaxis().label, a.yaxis().label);
-        auto c = figure::d2().title("Custom").ylabel("E").line(clock_data, energy).xlabel("t");
+        auto a = figure::xy().line(clock_data, ref).line(clock_data, energy);
+        auto b = figure::xy().line(clock_data, energy).line(clock_data, ref);
+        EXPECT_EQ(axis_label(a.yaxis()), "Energy (J)");
+        EXPECT_EQ(axis_label(b.yaxis()), axis_label(a.yaxis()));
+        auto c = figure::xy().title("Custom").ylabel("E").line(clock_data, energy).xlabel("t");
         EXPECT_EQ(c.title(), "Custom");
-        EXPECT_EQ(c.yaxis().label, "E");
-        EXPECT_EQ(c.xaxis().label, "t");
+        EXPECT_EQ(axis_label(c.yaxis()), "E");
+        EXPECT_EQ(axis_label(c.xaxis()), "t");
     }
 
     TEST(Group, RejectsInvalidMembersAndRollsBackOnConflict)
@@ -64,56 +85,62 @@ namespace
         EXPECT_THROW(group("Energy", {kinetic, kinetic}), std::invalid_argument);
         EXPECT_THROW(group("Energy", {kinetic, clock_data}), std::invalid_argument);
         EXPECT_THROW(group("Energy", {kinetic, series("Other", one, "J")}), std::invalid_argument);
-        auto fig = figure::d2().line(clock_data, potential);
+        auto fig = figure::xy().line(clock_data, potential);
         EXPECT_THROW(fig.line(clock_data, group("Energy", {kinetic, potential})), std::invalid_argument);
         EXPECT_EQ(fig.lines().size(), 1u);
-        EXPECT_EQ(fig.yaxis().label, "Potential (J)");
+        EXPECT_EQ(axis_label(fig.yaxis()), "Potential (J)");
         EXPECT_EQ(fig.title(), "Potential vs Time");
     }
 
     TEST(Axes, SingleSeriesAndUngroupedFallbacks)
     {
-        auto fig = figure::d2().line(clock_data, kinetic);
+        auto fig = figure::xy().line(clock_data, kinetic);
         EXPECT_EQ(fig.title(), "Kinetic vs Time");
-        EXPECT_EQ(fig.yaxis().label, "Kinetic (J)");
+        EXPECT_EQ(axis_label(fig.yaxis()), "Kinetic (J)");
         fig.line(clock_data, potential);
-        EXPECT_EQ(fig.yaxis().label, "J");
+        EXPECT_EQ(axis_label(fig.yaxis()), "J");
         EXPECT_TRUE(fig.title().empty());
         EXPECT_THROW(fig.line(clock_data, series("Other", k, "kJ")), std::invalid_argument);
-        const auto raw = figure::d3().line("Path", t, k, u);
-        EXPECT_EQ(raw.xaxis().label, "X");
-        EXPECT_EQ(raw.yaxis().label, "Y");
-        EXPECT_EQ(raw.zaxis().label, "Z");
+        const auto raw = figure::xyz().line("Path", t, k, u);
+        EXPECT_EQ(axis_label(raw.xaxis()), "X");
+        EXPECT_EQ(axis_label(raw.yaxis()), "Y");
+        EXPECT_EQ(axis_label(raw.zaxis()), "Z");
     }
 
     TEST(Axes, ThreeDimensionalLimitsAndScaling)
     {
-        auto fig = figure::d3().xlim(-1, 4).ylim(-7, 1).zlim(1, 5)
+        auto fig = figure::xyz().xlim(-1, 4).ylim(-7, 1).zlim(1, 5)
                                .line("Curve", t, u, k).zlabel("Height").fit().logz();
-        EXPECT_EQ(fig.xaxis().range->lower, -1);
-        EXPECT_EQ(fig.yaxis().range->upper, 1);
-        EXPECT_EQ(fig.zaxis().label, "Height");
-        EXPECT_EQ(fig.zaxis().scaling, scale::logarithmic);
+        const auto& [x, horizontal, xs] = fig.xaxis();
+        const auto& [y, vertical, ys] = fig.yaxis();
+        const auto& [z, depth, zs] = fig.zaxis();
+        ASSERT_TRUE(horizontal && vertical);
+        const auto& [left, right] = *horizontal;
+        const auto& [bottom, top] = *vertical;
+        EXPECT_EQ(left, -1);
+        EXPECT_EQ(top, 1);
+        EXPECT_EQ(z, "Height");
+        EXPECT_EQ(zs, scale::logarithmic);
         EXPECT_TRUE(fig.auto_fit());
         EXPECT_THROW(fig.equal(), std::invalid_argument);
-        EXPECT_TRUE(figure::d2().equal().line("Orbit", k, u).equal_scale());
+        EXPECT_TRUE(figure::xy().equal().line("Orbit", k, u).equal_scale());
     }
 
     TEST(Axes, RejectsInvalidLimitsAndLogDataInEitherOrder)
     {
-        auto fig = figure::d2().line("Signed", k, u);
+        auto fig = figure::xy().line("Signed", k, u);
         EXPECT_THROW(fig.xlim(1, 1), std::invalid_argument);
         EXPECT_THROW(fig.ylim(2, 1), std::invalid_argument);
         EXPECT_THROW(fig.ylim(1, std::numeric_limits<double>::infinity()), std::invalid_argument);
         EXPECT_THROW(fig.loglog(), std::invalid_argument);
-        EXPECT_EQ(fig.xaxis().scaling, scale::linear);
+        EXPECT_EQ(axis_scale(fig.xaxis()), scale::linear);
         EXPECT_THROW(fig.xlim(0, 1).logx(), std::invalid_argument);
-        EXPECT_THROW(figure::d2().logy().ylim(0, 2), std::invalid_argument);
-        EXPECT_THROW(figure::d2().logx().line("Zero", t, k), std::invalid_argument);
-        EXPECT_THROW(figure::d2().equal().logy(), std::invalid_argument);
-        auto positive = figure::d2().line("Positive", k, k).loglog();
-        EXPECT_EQ(positive.xaxis().scaling, scale::logarithmic);
-        EXPECT_EQ(positive.yaxis().scaling, scale::logarithmic);
+        EXPECT_THROW(figure::xy().logy().ylim(0, 2), std::invalid_argument);
+        EXPECT_THROW(figure::xy().logx().line("Zero", t, k), std::invalid_argument);
+        EXPECT_THROW(figure::xy().equal().logy(), std::invalid_argument);
+        auto positive = figure::xy().line("Positive", k, k).loglog();
+        EXPECT_EQ(axis_scale(positive.xaxis()), scale::logarithmic);
+        EXPECT_EQ(axis_scale(positive.yaxis()), scale::logarithmic);
         EXPECT_THROW(positive.focus("Positive", 1), std::invalid_argument);
     }
 }
