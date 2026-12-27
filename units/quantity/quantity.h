@@ -70,6 +70,9 @@ constexpr std::partial_ordering compare_magnitudes(long double a, long double b)
     }
     return compare_products(-b, Coarse::scale, -a, Fine::scale);
 }
+
+/** Lets the formatters in format.h print nonfinite ratios, which value() rejects. */
+struct stored_magnitude;
 } // namespace detail
 
 /**
@@ -79,6 +82,7 @@ constexpr std::partial_ordering compare_magnitudes(long double a, long double b)
 template <units::unit_type Unit, math::floating_point Real = double> class quantity
 {
     template <units::unit_type, math::floating_point> friend class quantity;
+    friend struct detail::stored_magnitude;
 
     Real value_{};
 

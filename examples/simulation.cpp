@@ -4,6 +4,8 @@
 #include "astro.h"
 #include "io.h"
 
+#include <print>
+
 /// Run one physical year with a daily step and a ten-day recording interval.
 int main()
 {
@@ -27,4 +29,8 @@ int main()
     });
 
     io::print(history, 0);
+
+    /* Quantities print with their units, here the period of the initial orbit. */
+    const auto period = orbital_period(au(2), 2 * constants::solar_gm);
+    std::println("Orbital period  {:.3f}", years(period));
 }

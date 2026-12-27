@@ -109,7 +109,8 @@ const auto& live = radau_run.state();
 
 `astro.h` remains the application entry point. The independent `math/` headers contain
 numeric, vector, storage, statistics and spatial operations. Physical quantities and
-reference systems live in `units/`. Equations and their typed wrappers live together
+reference systems live in `units/`. Only `units/quantity/format.h` includes `<format>`, so
+`astro.h` leaves it out and `io.h` includes it. Equations and their typed wrappers live together
 in `core/physics/`. Particle initialization, system construction, integrators, recording,
 analysis and presets are separate modules under `core/`. Reports and optional HDF5 storage
 live in `io/`, solver comparisons in `benchmark/` and the standalone plotting library in

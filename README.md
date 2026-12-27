@@ -90,6 +90,18 @@ const auto speed = kilometers_per_second(circular_velocity(radius, mu));
 const auto period = days(orbital_period(radius, mu));
 ```
 
+Print a quantity with its unit through `std::format` or `std::println`. The format applies to the number. `io.h` includes the support, or include `units/quantity/format.h` on its own.
+
+```cpp
+std::println("{}", kilometers(5));            // 5 km
+std::println("{:.3f}", au(1.52366));          // 1.524 AU
+std::println("{:.2f}", degrees(23.44));       // 23.44 deg
+std::println("{}", au(1, 0, 0));              // (1, 0, 0) AU
+std::println("{}", kilograms(3) * meters(2)); // 6 kg m
+```
+
+A named unit prints the stored number without converting it. A product or quotient without a name of its own prints in SI base units. Convert first to choose another unit, as in `kilometers(radius)`.
+
 Choose SI, astronomical, galactic, normalized, or custom units. Plain numbers use the simulation's selected units.
 
 ## Numerical integrators
