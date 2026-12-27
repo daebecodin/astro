@@ -128,7 +128,8 @@ template <astro::math::floating_point real = double> class hdf5_writer
     explicit hdf5_writer(const std::filesystem::path &path, hdf5_options options = {})
     {
         const auto &[compression, overwrite, flush_on_record] = options;
-        if (compression > 9)
+        constexpr unsigned max_compression = 9; /* The strongest gzip level. */
+        if (compression > max_compression)
         {
             throw std::invalid_argument("Invalid HDF5 compression level");
         }

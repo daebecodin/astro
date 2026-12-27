@@ -114,6 +114,65 @@ TEST_F(FileTest, ChecksPhysicalDurationAndAdaptiveTolerances)
     EXPECT_THROW((void)recording.record(binary, different, days(1)), std::invalid_argument);
 }
 
+TEST_F(FileTest, OversizedInitialStepCannotHideADifferentDuration)
+{
+    const auto binary = presets::binary();
+    const auto check = [&](const std::string &path, auto method) {
+        const io::hdf5 recording(path);
+        const auto original = recording.record(binary, method, 1);
+        EXPECT_THROW((void)recording.record(binary, method, 2), std::invalid_argument);
+        EXPECT_EQ(recording.record(binary, method, 1).frame_count(), original.frame_count());
+    };
+    check(file.string(), fixed::leapfrog(1e14));
+    std::filesystem::remove(file);
+    check(file.string(), adaptive::dopri54(1e14));
+}
+
+TEST_F(FileTest, ZeroStepRecordingNeverSatisfiesADuration)
+{
+    const io::hdf5 recording(file.string());
+    const auto binary = presets::binary();
+    const auto method = fixed::leapfrog(1e14);
+    const auto history = make_sim(binary, method).run(1);
+    ASSERT_EQ(history.frame_count(), 1u);
+    recording.write(history);
+    EXPECT_THROW((void)recording.record(binary, method, 1), std::invalid_argument);
+}
+
+/// Full steps reproduce the accumulated endpoint of recordings made before solves landed on the target.
+TEST_F(FileTest, ReusesARecordingThatStopsWithinRoundoff)
+{
+    const io::hdf5 recording(file.string());
+    const auto binary = presets::binary();
+    const auto method = fixed::leapfrog(.01);
+    const auto history = make_sim(binary, method).run(3);
+    const auto last = history.frame_count() - 1;
+    ASSERT_NE(history.time(last), 3);
+    recording.write(history);
+    const auto reused = recording.record(binary, method, 3);
+    EXPECT_EQ(reused.frame_count(), history.frame_count());
+    EXPECT_EQ(reused.time(last), history.time(last));
+    EXPECT_THROW((void)recording.record(binary, method, 3.01), std::invalid_argument);
+}
+
+/// Coincident bodies fail on the first force evaluation, so a file error proves that no step ran.
+TEST_F(FileTest, UnusablePathFailsBeforeIntegrating)
+{
+    particle::particle_batch<double> bodies(units::normalized());
+    bodies.add({"A", 1, 0, {1, 0, 0}, {}});
+    bodies.add({"B", 1, 0, {1, 0, 0}, {}});
+    const auto method = fixed::leapfrog(.01);
+    const io::hdf5 missing(file / "missing.h5");
+    EXPECT_THROW((void)missing.record(bodies, method, 1), HighFive::FileException);
+    EXPECT_FALSE(missing.exists());
+
+    /* A failed run leaves the path free for the next attempt. */
+    const io::hdf5 recording(file);
+    EXPECT_THROW((void)recording.record(bodies, method, 1), std::domain_error);
+    EXPECT_FALSE(recording.exists());
+    EXPECT_EQ(recording.record(presets::binary(), method, 1).frame_count(), recording.read().frame_count());
+}
+
 TEST_F(FileTest, DistinguishesInitialConditionsFromACompletedRecording)
 {
     const io::hdf5 recording(file);

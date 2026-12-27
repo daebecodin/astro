@@ -71,11 +71,15 @@ struct read_fields
     }
 };
 
-/** Each field name is shared by the reader and writer. */
+/**
+ * Each field name is shared by the reader and writer.
+ *
+ * The accessors return references with the constness of `settings`. A writer passes const
+ * settings and reads through them, while a reader passes mutable settings and fills them in.
+ */
 inline void solver_fields(auto fields, auto &settings)
 {
-    auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-           initial, final, diagnostics] = settings;
+    auto [name, method, dt, adaptive] = settings.solver();
     fields("name", name);
     fields("method", method);
     fields("initial_dt", dt);
@@ -84,7 +88,7 @@ inline void solver_fields(auto fields, auto &settings)
         return;
     }
     auto &[atol, rtol, min_dt, max_dt, max_retries, controller] = *adaptive;
-    fields("atol", atol);
+    fields(schema::field::absolute_tolerance, atol);
     fields("rtol", rtol);
     fields("min_dt", min_dt);
     fields("max_dt", max_dt);
@@ -94,16 +98,16 @@ inline void solver_fields(auto fields, auto &settings)
 
 inline void recording_fields(auto fields, auto &settings)
 {
-    auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-           initial, final, diagnostics] = settings;
-    fields("system_size", size);
+    auto [every, interval, schedule] = settings.cadence();
+    auto [velocities, initial, final] = settings.contents();
+    fields("system_size", settings.system_size);
     fields("save_every", every);
     fields("initial", initial);
     fields("final", final);
     fields("velocities", velocities);
     if (interval)
     {
-        fields("save_interval", *interval);
+        fields(schema::field::save_interval, *interval);
     }
 }
 
@@ -117,9 +121,9 @@ inline void statistics(auto fields, auto &run)
     fields("accepted", accepted);
     fields("rejected", rejected);
     fields("evaluations", evaluations);
-    if (interrupted || fields.group.hasAttribute("interrupted"))
+    if (interrupted || fields.group.hasAttribute(schema::field::interrupted))
     {
-        fields("interrupted", interrupted);
+        fields(schema::field::interrupted, interrupted);
     }
 }
 
@@ -127,8 +131,8 @@ inline void statistics(auto fields, auto &run)
 inline void gravity_method(read_fields fields, auto &config)
 {
     auto &[G, softening, solver, opening] = config;
-    const bool method = fields.group.hasAttribute("solver");
-    const bool angle = fields.group.hasAttribute("opening_angle");
+    const bool method = fields.group.hasAttribute(schema::field::gravity_solver);
+    const bool angle = fields.group.hasAttribute(schema::field::opening_angle);
     if (method != angle)
     {
         throw std::invalid_argument("Incomplete gravity settings");
@@ -139,8 +143,8 @@ inline void gravity_method(read_fields fields, auto &config)
     }
 
     std::string name;
-    fields("solver", name);
-    fields("opening_angle", opening);
+    fields(schema::field::gravity_solver, name);
+    fields(schema::field::opening_angle, opening);
     if (name == "BarnesHut")
     {
         solver = astro::nbody::gravity_solver::barnes_hut;
@@ -155,8 +159,8 @@ inline void gravity_method(write_fields fields, const auto &config)
 {
     auto &[G, softening, solver, opening] = config;
     const bool tree = solver == astro::nbody::gravity_solver::barnes_hut;
-    fields("solver", std::string(tree ? "BarnesHut" : "Direct"));
-    fields("opening_angle", opening);
+    fields(schema::field::gravity_solver, std::string(tree ? "BarnesHut" : "Direct"));
+    fields(schema::field::opening_angle, opening);
 }
 
 /** All four reference attributes are optional as a group for legacy and numerical files. */
@@ -168,16 +172,17 @@ inline void reference_fields(write_fields fields, const std::optional<astro::nbo
     }
     (void)refs->system();
     const auto &[meters, gm, seconds, mode] = *refs;
-    fields("meters", meters);
-    fields("gm", gm);
-    fields("seconds", seconds);
-    fields("mode", std::uint8_t(mode == astro::unit_system_mode::normalized_physical));
+    fields(schema::field::meters, meters);
+    fields(schema::field::gm, gm);
+    fields(schema::field::seconds, seconds);
+    fields(schema::field::mode, std::uint8_t(mode == astro::unit_system_mode::normalized_physical));
 }
 
 inline void reference_fields(read_fields fields, std::optional<astro::nbody::physical_scales> &refs)
 {
-    unsigned count = 0;
-    for (const char *key : {"meters", "gm", "seconds", "mode"})
+    constexpr auto &keys = schema::field::references;
+    std::size_t count = 0;
+    for (const char *key : keys)
     {
         count += fields.group.hasAttribute(key);
     }
@@ -185,24 +190,23 @@ inline void reference_fields(read_fields fields, std::optional<astro::nbody::phy
     {
         return;
     }
-    if (count != 4)
+    if (count != keys.size())
     {
         throw std::invalid_argument("Incomplete physical references");
     }
     auto &scales = refs.emplace();
     auto &[meters, gm, seconds, mode] = scales;
-    fields("meters", meters);
-    fields("gm", gm);
-    fields("seconds", seconds);
+    fields(schema::field::meters, meters);
+    fields(schema::field::gm, gm);
+    fields(schema::field::seconds, seconds);
     bool normalized{};
-    fields("mode", normalized);
+    fields(schema::field::mode, normalized);
     mode = normalized ? astro::unit_system_mode::normalized_physical : astro::unit_system_mode::physical;
 }
 
 inline void physical_fields(auto gravity, auto units, auto &settings)
 {
-    auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-           initial, final, diagnostics] = settings;
+    auto [config, labels, refs, size, bodies] = settings.source();
     auto &[length, mass, time] = labels;
     auto &[G, softening, solver, opening] = config;
     gravity("G", G);
@@ -217,28 +221,26 @@ inline void physical_fields(auto gravity, auto units, auto &settings)
 template <astro::math::floating_point real> void write_settings(File &file,
                                                                 const astro::nbody::run_settings<real> &settings)
 {
-    auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-           initial, final, diagnostics] = settings;
     auto particles = file.getGroup(schema::particles);
     using body_type = astro::nbody::recorded_particle<real>;
     const auto column = [&]<typename T>(const char *name, T body_type::*member) {
         std::vector<T> values;
-        values.reserve(bodies.size());
-        for (const auto &body : bodies)
+        values.reserve(settings.particles.size());
+        for (const auto &body : settings.particles)
         {
             values.push_back(body.*member);
         }
         particles.createDataSet(name, values);
     };
-    column("name", &body_type::name);
-    column("mass", &body_type::mass);
-    column("radius", &body_type::radius);
+    column(schema::field::name, &body_type::name);
+    column(schema::field::mass, &body_type::mass);
+    column(schema::field::radius, &body_type::radius);
     solver_fields(write_fields{file.createGroup(schema::solver)}, settings);
     auto recording = file.createGroup(schema::recording);
     recording_fields(write_fields{recording}, settings);
-    if (!schedule.empty())
+    if (!settings.save_times.empty())
     {
-        recording.createDataSet(schema::save_times, schedule);
+        recording.createDataSet(schema::save_times, settings.save_times);
     }
     physical_fields(write_fields{file.createGroup(schema::gravity)}, write_fields{file.createGroup(schema::units)},
                     settings);
@@ -267,12 +269,11 @@ template <typename T> auto column(const Group &group, const char *key, std::size
 template <astro::math::floating_point real> auto read_settings(const File &file, std::span<const id_type> ids)
 {
     auto settings = std::make_shared<astro::nbody::run_settings<real>>();
-    auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-           initial, final, diagnostics] = *settings;
     const auto particles = file.getGroup(schema::particles);
-    auto names = column<std::string>(particles, "name", ids.size());
-    const auto masses = column<real>(particles, "mass", ids.size());
-    const auto radii = column<real>(particles, "radius", ids.size());
+    auto names = column<std::string>(particles, schema::field::name, ids.size());
+    const auto masses = column<real>(particles, schema::field::mass, ids.size());
+    const auto radii = column<real>(particles, schema::field::radius, ids.size());
+    auto &bodies = settings->particles;
     bodies.reserve(ids.size());
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
@@ -280,15 +281,15 @@ template <astro::math::floating_point real> auto read_settings(const File &file,
     }
 
     auto solver = file.getGroup(schema::solver);
-    if (solver.hasAttribute("atol"))
+    if (solver.hasAttribute(schema::field::absolute_tolerance))
     {
-        adaptive.emplace();
+        settings->adaptive.emplace();
     }
     solver_fields(read_fields{solver}, *settings);
     const auto recording = file.getGroup(schema::recording);
-    if (recording.hasAttribute("save_interval"))
+    if (recording.hasAttribute(schema::field::save_interval))
     {
-        interval.emplace();
+        settings->save_interval.emplace();
     }
     recording_fields(read_fields{recording}, *settings);
     if (recording.exist(schema::save_times))
@@ -298,7 +299,7 @@ template <astro::math::floating_point real> auto read_settings(const File &file,
         {
             throw std::invalid_argument("Empty recording schedule");
         }
-        schedule = data.read<std::vector<real>>();
+        settings->save_times = data.read<std::vector<real>>();
     }
     physical_fields(read_fields{file.getGroup(schema::gravity)}, read_fields{file.getGroup(schema::units)}, *settings);
     astro::nbody::detail::check_settings(*settings);

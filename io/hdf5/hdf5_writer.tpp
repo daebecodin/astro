@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/settings.h"
 #include "hdf5_writer.h"
 
 namespace io
@@ -132,7 +133,7 @@ void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_
     }
     if (!pending.times.capacity())
     {
-        pending.reserve(detail::diagnostic_capacity, options);
+        pending.reserve(astro::settings::max_batch_rows, options);
     }
     pending.append(time, dt, counts, options);
     if (!columns)
@@ -140,7 +141,7 @@ void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_
         create_diagnostics(out, options);
     }
     dirty = true;
-    if (pending.times.size() == detail::diagnostic_capacity)
+    if (pending.times.size() == astro::settings::max_batch_rows)
     {
         drain_diagnostics(out);
     }
@@ -240,8 +241,6 @@ template <astro::math::floating_point real> void hdf5_writer<real>::set_metadata
     astro::nbody::detail::check_run(run, frame_count(), has_velocities());
     astro::nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
     const auto &settings = *run.settings;
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-                 initial, final, diagnostics] = settings;
     if (recording && recording->settings != run.settings)
     {
         throw std::invalid_argument("Recording settings changed");
@@ -250,16 +249,16 @@ template <astro::math::floating_point real> void hdf5_writer<real>::set_metadata
     {
         astro::nbody::detail::check_settings(settings);
         const auto id = &astro::nbody::recorded_particle<real>::id;
-        if (ids().empty() || !std::ranges::equal(bodies, ids(), {}, id))
+        if (ids().empty() || !std::ranges::equal(settings.particles, ids(), {}, id))
         {
             throw std::invalid_argument("Mismatched particle order");
         }
     }
 
     /* Preserve enabled columns even before the first diagnostic sample. */
-    if (diagnostics.save_every || columns)
+    if (settings.diagnostics.save_every || columns)
     {
-        prepare_diagnostics(out, diagnostics);
+        prepare_diagnostics(out, settings.diagnostics);
     }
 
     /* Only the latest cumulative counters are needed at the next checkpoint. */

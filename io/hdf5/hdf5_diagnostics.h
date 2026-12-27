@@ -1,16 +1,15 @@
 #pragma once
 
+#include "core/settings.h"
 #include "core/simulation/recording/diagnostics.h"
 #include "hdf5_metadata.h"
 #include <algorithm>
 
 namespace io::detail
 {
-inline constexpr std::size_t diagnostic_capacity = 4096;
-
 template <typename T> DataSet create_column(Group &group, const char *name, unsigned compression)
 {
-    return create_series<T>(group, name, {diagnostic_capacity}, compression);
+    return create_series<T>(group, name, {astro::settings::max_batch_rows}, compression);
 }
 
 template <astro::math::floating_point real>

@@ -33,6 +33,30 @@ inline constexpr auto units = "units";
 inline constexpr auto recording = "recording";
 inline constexpr auto save_times = "save_times";
 inline constexpr auto statistics = "statistics";
+
+/**
+ * Attribute and column names used in more than one place. Changing one makes older files
+ * unreadable. Names used once are written directly in the *_fields functions, which serve
+ * the reader and the writer alike.
+ */
+namespace field
+{
+inline constexpr auto name = "name";
+inline constexpr auto mass = "mass";
+inline constexpr auto radius = "radius";
+inline constexpr auto absolute_tolerance = "atol"; /**< Marks an adaptive solver. */
+inline constexpr auto save_interval = "save_interval";
+inline constexpr auto interrupted = "interrupted";
+inline constexpr auto gravity_solver = "solver";
+inline constexpr auto opening_angle = "opening_angle";
+
+/** Physical references. A file stores either all four or none. */
+inline constexpr auto meters = "meters";
+inline constexpr auto gm = "gm";
+inline constexpr auto seconds = "seconds";
+inline constexpr auto mode = "mode";
+inline constexpr std::array references{meters, gm, seconds, mode};
+} // namespace field
 } // namespace io::schema
 
 namespace io::detail

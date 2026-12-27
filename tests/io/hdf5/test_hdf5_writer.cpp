@@ -1,5 +1,6 @@
 #include "core/ode/ode.h"
 #include "core/simulation/simulation.h"
+#include "io/hdf5.h"
 #include "io/hdf5/hdf5_reader.h"
 #include "io/hdf5/hdf5_writer.h"
 
@@ -449,6 +450,44 @@ TYPED_TEST(WriterTest, FixedExportAndExplicitOverwrite)
     File file(this->path.string());
     EXPECT_EQ(file.getDataSet("trajectory/time").getElementCount(), 0u);
     EXPECT_FALSE(file.exist("statistics"));
+}
+
+/// Both HDF5 entry points end at the requested time. The streaming form can still select another policy.
+TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
+{
+    using real = TypeParam;
+    using enum ode::endpoint_policy;
+    const real target = 0.3;
+    const auto last_time = [&](auto... endpoint) {
+        nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
+        io::record(this->path, sim, 0.3, {.save_velocities = true}, {.overwrite = true}, endpoint...);
+        const io::hdf5_reader<real> file(this->path);
+        EXPECT_EQ(file.metadata()->end_time, sim.time());
+        return file.frame(file.frame_count() - 1).time;
+    };
+    EXPECT_EQ(last_time(), target);
+    EXPECT_EQ(last_time(exact), target);
+    EXPECT_EQ(last_time(fixed_step_nearest), real{0.25});
+    EXPECT_EQ(last_time(fixed_step_before), real{0.25});
+    EXPECT_EQ(last_time(fixed_step_after), real{0.375});
+
+    std::filesystem::remove(this->path);
+    const nbody::method<ode::ode_leapfrog<real>> method(0.125);
+    const auto history = io::hdf5(this->path).record(this->system(), method, 0.3);
+    EXPECT_EQ(history.time(history.frame_count() - 1), target);
+}
+
+/// Opening with overwrite truncates the file, so an invalid policy must be rejected first.
+TYPED_TEST(WriterTest, InvalidEndpointKeepsTheExistingRecording)
+{
+    using real = TypeParam;
+    nbody::simulation sim(this->system(), ode::ode_dopri54<real>(0.125));
+    io::record(this->path, sim, 1, {}, {.overwrite = true});
+    const auto frames = io::hdf5_reader<real>(this->path).frame_count();
+    EXPECT_THROW(io::record(this->path, sim, 1, {}, {.overwrite = true}, ode::endpoint_policy::fixed_step_nearest),
+                 std::invalid_argument);
+    EXPECT_EQ(sim.time(), 1);
+    EXPECT_EQ(io::hdf5_reader<real>(this->path).frame_count(), frames);
 }
 
 TYPED_TEST(WriterTest, NoSamplesStillWritesRunSettings)

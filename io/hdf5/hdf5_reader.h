@@ -2,6 +2,7 @@
 
 #include "hdf5_reader.tpp"
 #include <filesystem>
+#include <optional>
 
 namespace io
 {
@@ -204,10 +205,9 @@ template <astro::math::floating_point real = double> class hdf5_reader
         time_column.select({index}, {1}).read_raw(&time);
         astro::nbody::detail::check_times<real>({&time, 1});
         positions = detail::coordinates<real>(position_columns, index, 1, ids_.size());
-        if (velocity_columns)
-        {
-            velocities = detail::coordinates<real>(*velocity_columns, index, 1, ids_.size());
-        }
+        /* Position-only files have no velocity datasets, so the frame has no velocities either. */
+        velocities = velocity_columns.transform(
+            [&](const auto &columns) { return detail::coordinates<real>(columns, index, 1, ids_.size()); });
         return result;
     }
 
