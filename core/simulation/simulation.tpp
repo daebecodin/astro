@@ -1,3 +1,6 @@
+/** @file
+ * Implement simulation construction, reset, accepted-step capture and run reporting.
+ */
 #pragma once
 
 #include "simulation.h"
@@ -7,6 +10,37 @@
 
 namespace astro::nbody
 {
+    /// Return a trajectory for one integration with optional console reporting.
+    template<math::floating_point real, typename Solver>
+        requires std::derived_from<Solver, ode::ode_base<Solver, real>>
+    trajectory<real> simulation<real, Solver>::run(time_input span, run_options options)
+    {
+        auto& [every, interval, times, ids, velocities, initial, final, units, cadence,
+               diagnostics, console, output] = options;
+        if (console && !output) throw std::invalid_argument("Missing run output stream");
+        recorder<real> capture({every, interval, std::move(times), std::move(ids), velocities,
+                                initial, final, std::move(units), cadence, diagnostics});
+        if (!console) return record(span, capture);
+
+        using clock = std::chrono::steady_clock;
+        const auto duration = system().time_value(span);
+        auto history = start_recording(capture);
+        const auto start = clock::now();
+        auto summarize = [&] {
+            const std::chrono::duration<double> wall = clock::now() - start;
+            if (history.metadata()) detail::report(*output, *history.metadata(), wall.count());
+        };
+        try { record(duration, capture, history); }
+        catch (...)
+        {
+            try { summarize(); } catch (...) {} // Preserve the integration exception.
+            throw;
+        }
+        summarize();
+        return history;
+    }
+
+    /// Bind the initial system state to an independent solver at the supplied epoch.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     simulation<real, Solver>::simulation(std::shared_ptr<const nbody::system<real>> system,
@@ -14,30 +48,35 @@ namespace astro::nbody
         : forces_{std::move(system)}, solver_(std::move(solver)), initial_time_(t0),
           initial_dt_(solver_.get_dt())
     {
-        if (!forces_.system)
+        const auto& [source, tree] = forces_;
+        if (!source)
             throw std::invalid_argument("Simulation requires a system");
-        solver_.initialize(initial_time_, forces_.system->initial_state());
+        solver_.initialize(initial_time_, this->system().initial_state());
     }
 
+    /// Restore the initial epoch, step, state and independent recording identity.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     void simulation<real, Solver>::reset()
     {
-        solver_.reset(initial_time_, forces_.system->initial_state());
+        solver_.reset(initial_time_, this->system().initial_state());
         solver_.set_dt(initial_dt_);
         run_id_ = detail::run_identity{};
     }
 
+    /// Reset the sampler and allocate an owning trajectory for the selected particles.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     trajectory<real> simulation<real, Solver>::start_recording(recorder<real>& recorder) const
     {
         recorder.reset();
-        const auto& options = recorder.options();
-        const auto ids = options.particles.empty() ? system().particles().ids() : recorder.ids();
-        return trajectory<real>(ids, options.velocities);
+        const auto& [every, interval, times, selection, velocities, initial, final, units,
+                     cadence, diagnostics] = recorder.options();
+        const auto ids = selection.empty() ? system().particles().ids() : recorder.ids();
+        return trajectory<real>(ids, velocities);
     }
 
+    /// Capture a duration from the current epoch using the requested sampling policy.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     trajectory<real> simulation<real, Solver>::record(real duration, recorder<real>& recorder)
@@ -48,6 +87,7 @@ namespace astro::nbody
         return history;
     }
 
+    /// Capture a fixed number of accepted steps using the recorder cadence.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     trajectory<real> simulation<real, Solver>::record_steps(std::size_t steps,
@@ -58,6 +98,7 @@ namespace astro::nbody
         return history;
     }
 
+    /// Continue recording into caller-provided storage with the existing cadence.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     void simulation<real, Solver>::record(real duration, recorder<real>& recorder,
@@ -70,6 +111,7 @@ namespace astro::nbody
         });
     }
 
+    /// Stream the requested number of accepted steps into the supplied storage.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     void simulation<real, Solver>::record_steps(std::size_t steps, recorder<real>& recorder,
@@ -81,12 +123,15 @@ namespace astro::nbody
         });
     }
 
+    /// Run one recording segment and publish partial metadata if integration fails.
     template<math::floating_point real, typename Solver>
         requires std::derived_from<Solver, ode::ode_base<Solver, real>>
     void simulation<real, Solver>::record_run(recorder<real>& recorder,
                                               recording_storage<real> auto& storage, auto&& run)
     {
-        recorder.begin_run(forces_.system, solver_, run_id_.value);
+        const auto& [source, tree] = forces_;
+        const auto& [identity] = run_id_;
+        recorder.begin_run(source, solver_, identity);
         recorder.initial(time(), state(), storage);
         auto accepted = [&] { recorder.sample(solver_, storage); };
         try

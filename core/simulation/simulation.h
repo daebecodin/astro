@@ -1,3 +1,6 @@
+/** @file
+ * Construct and evolve a gravitational system with independent solver and recording state.
+ */
 #pragma once
 
 #include "core/simulation/views/access.h"
@@ -9,6 +12,7 @@
 #include "core/system/system.h"
 
 #include "simulation_options.h"
+#include "run.h"
 
 #include <atomic>
 #include <concepts>
@@ -26,6 +30,7 @@ namespace astro::nbody
         /** Copies start independent runs. Moves transfer the active recording identity. */
         struct run_identity
         {
+            /// Allocate a process-local identity for a new recording session.
             static std::uint64_t next() noexcept
             {
                 static std::atomic<std::uint64_t> counter{1};
@@ -34,10 +39,17 @@ namespace astro::nbody
 
             std::uint64_t value = next();
 
-            run_identity() = default;
-            run_identity(const run_identity&) noexcept : run_identity() {}
-            run_identity(run_identity&& other) noexcept : value(std::exchange(other.value, 0)) {}
+            /// Transfer this recording identity and leave the moved-from instance inactive.
+            std::uint64_t release() noexcept { return std::exchange(value, 0); }
 
+            /// Issue a unique identity for this simulation.
+            run_identity() = default;
+            /// Give the copied simulation a fresh recording identity.
+            run_identity(const run_identity&) noexcept : run_identity() {}
+            /// Move the session identity and invalidate the old token.
+            run_identity(run_identity&& other) noexcept : value(other.release()) {}
+
+            /// Replace the current session identity while guarding against self-assignment.
             run_identity& operator=(const run_identity& other) noexcept
             {
                 if (this != &other)
@@ -45,10 +57,11 @@ namespace astro::nbody
                 return *this;
             }
 
+            /// Replace the current session identity while guarding against self-assignment.
             run_identity& operator=(run_identity&& other) noexcept
             {
                 if (this != &other)
-                    value = std::exchange(other.value, 0);
+                    value = other.release();
                 return *this;
             }
         };
@@ -64,11 +77,17 @@ namespace astro::nbody
             simulation(std::shared_ptr<const nbody::system<real>> system, Solver solver,
                        std::type_identity_t<real> t0 = 0);
 
+            /// Advance one accepted step, resolving a typed step in simulation units.
             void step() { solver_.step(forces_); }
+            /// Advance one accepted step, resolving a typed step in simulation units.
             void step(real dt) { solver_.step(forces_, dt); }
+            /// Advance one accepted step, resolving a typed step in simulation units.
             void step(time_input dt) { step(system().time_value(dt)); }
+            /// Advance for a duration using the selected endpoint policy.
             void solve(time_input span) { solve(system().time_value(span)); }
+            /// Advance by the requested number of accepted steps.
             void solve_steps(std::size_t steps) { solver_.solve_steps(forces_, steps); }
+            /// Advance for a duration using the selected endpoint policy.
             void solve(real duration) { solver_.solve(forces_, duration); }
 
             /** Fixed methods can choose how to handle a partial final step. */
@@ -78,10 +97,29 @@ namespace astro::nbody
                 solver_.solve(forces_, duration, policy);
             }
 
+            /// Advance for a duration using the selected endpoint policy.
             void solve(time_input span, ode::endpoint_policy policy)
                 requires std::derived_from<Solver, ode::ode_fixed<Solver, real>>
             {
                 solve(system().time_value(span), policy);
+            }
+
+            /// Return a trajectory for one integration with optional console reporting.
+            [[nodiscard]] trajectory<real> run(time_input span, run_options options = {});
+
+            /** Exact-horizon solve with an observer called before each accepted state is copied. */
+            [[nodiscard]] trajectory<real> profile(real duration, record_options options,
+                                                    auto&& observe)
+            {
+                recorder<real> capture(std::move(options));
+                auto history = start_recording(capture);
+                record_run(capture, history, [&](auto& accepted) {
+                    auto sample = [&] { observe(); accepted(); };
+                    if constexpr (std::derived_from<Solver, ode::ode_fixed<Solver, real>>)
+                        solver_.solve(forces_, duration, sample, ode::endpoint_policy::exact);
+                    else solver_.solve(forces_, duration, sample);
+                });
+                return history;
             }
 
             /** One-shot recordings own their cadence. Segmented output uses a shared recorder. */
@@ -91,6 +129,7 @@ namespace astro::nbody
                 return record(span, capture);
             }
 
+            /// Capture a fixed number of accepted steps using the recorder cadence.
             [[nodiscard]] trajectory<real> record_steps(std::size_t steps,
                                                         record_options options = {})
             {
@@ -98,16 +137,19 @@ namespace astro::nbody
                 return record_steps(steps, capture);
             }
 
+            /// Capture a duration from the current epoch using the requested sampling policy.
             [[nodiscard]] trajectory<real> record(time_input span, record_options options = {})
             {
                 return record(system().time_value(span), std::move(options));
             }
 
+            /// Capture a duration from the current epoch using the requested sampling policy.
             [[nodiscard]] trajectory<real> record(time_input span, recorder<real>& capture)
             {
                 return record(system().time_value(span), capture);
             }
 
+            /// Continue recording into caller-provided storage with the existing cadence.
             void record(time_input span, recorder<real>& capture,
                         recording_storage<real> auto& storage)
             {
@@ -116,12 +158,14 @@ namespace astro::nbody
 
             /** Returning a trajectory starts a new recording at the current simulation time. */
             [[nodiscard]] trajectory<real> record(real duration, recorder<real>& recorder);
+            /// Stream the requested number of accepted steps into the supplied storage.
             [[nodiscard]] trajectory<real> record_steps(std::size_t steps,
                                                         recorder<real>& recorder);
 
             /** Supplying storage continues the recorder's cadence across calls. */
             void record(real duration, recorder<real>& recorder,
                         recording_storage<real> auto& storage);
+            /// Stream the requested number of accepted steps into the supplied storage.
             void record_steps(std::size_t steps, recorder<real>& recorder,
                               recording_storage<real> auto& storage);
 
@@ -130,54 +174,76 @@ namespace astro::nbody
 
             using physical_view = physical_simulation<simulation>;
 
+            /// Borrow the simulation with physical scales, rejecting systems without references.
             [[nodiscard]] physical_view physical() const &
             {
                 if (!has_physical_units())
                     throw std::invalid_argument("Physical access requires reference scales");
                 return physical_view{*this};
             }
+            /// Prevent a borrowed view from outliving its temporary owner.
             physical_view physical() const && = delete;
 
+            /// Borrow a physical view when reference scales are available.
             [[nodiscard]] std::optional<physical_view> try_physical() const &
             {
                 if (!has_physical_units())
                     return std::nullopt;
                 return physical();
             }
+            /// Prevent a borrowed view from outliving its temporary owner.
             auto try_physical() const && = delete;
 
+            /// Borrow physical measurements of the current simulation state.
             [[nodiscard]] auto analysis() const &
             {
                 return astro::analysis::analysis_view<simulation>{*this};
             }
+            /// Prevent a borrowed view from outliving its temporary owner.
             auto analysis() const && = delete;
 
+            /// Return the unit system associated with these numerical coordinates.
             [[nodiscard]] unit_system units() const { return system().units(); }
+            /// Check whether the simulation can restore dimensional measurements.
             [[nodiscard]] bool has_physical_units() const { return units().has_physical_scale(); }
+            /// Return the solver's current proposed step in simulation time units.
             [[nodiscard]] real timestep() const { return solver_.get_dt(); }
-            [[nodiscard]] real softening() const { return system().config().softening; }
+            /// Return the gravitational softening length in system coordinates.
+            [[nodiscard]] real softening() const
+            {
+                const auto& [gravity, length, method, opening] = system().config();
+                return length;
+            }
+            /// Return the position of the specified particle in the active frame.
             [[nodiscard]] vec3<real> position(particle::particle_id id) const
             {
-                return state().pos.at(system().particles().slot_for(id));
+                const auto& [positions, velocities] = state();
+                return positions.at(system().particles().slot_for(id));
             }
+            /// Return the velocity of the specified particle in the active frame.
             [[nodiscard]] vec3<real> velocity(particle::particle_id id) const
             {
-                return state().vel.at(system().particles().slot_for(id));
+                const auto& [positions, velocities] = state();
+                return velocities.at(system().particles().slot_for(id));
             }
+            /// Look up the particle mass by stable identifier.
             [[nodiscard]] real mass(particle::particle_id id) const
             {
                 const auto& bodies = system().particles();
                 return bodies.masses()[bodies.slot_for(id)];
             }
+            /// Look up the particle radius by stable identifier.
             [[nodiscard]] real radius(particle::particle_id id) const
             {
                 const auto& bodies = system().particles();
                 return bodies.radii()[bodies.slot_for(id)];
             }
+            /// Compute the gravitational parameter G m for one particle.
             [[nodiscard]] auto mu(particle::particle_id id) const
             {
-                return math::grav::gravitational_parameter(static_cast<units::output_real<real>>(mass(id)),
-                                                           system().config().G);
+                const auto& [gravity, length, method, opening] = system().config();
+                return math::grav::gravitational_parameter(
+                    static_cast<units::output_real<real>>(mass(id)), gravity);
             }
 
             /** Borrow the live solution. Copy it to retain a snapshot across steps. */
@@ -185,11 +251,15 @@ namespace astro::nbody
             {
                 return solver_.get_sol();
             }
+            /// Return the current epoch in simulation time units.
             [[nodiscard]] real time() const noexcept { return solver_.get_t(); }
+            /// Borrow the immutable system shared by independent simulations.
             [[nodiscard]] const nbody::system<real>& system() const noexcept
             {
-                return *forces_.system;
+                const auto& [source, tree] = forces_;
+                return *source;
             }
+            /// Inspect the active integrator and its cumulative counters.
             [[nodiscard]] const Solver& solver() const noexcept { return solver_; }
 
         private:
@@ -199,9 +269,12 @@ namespace astro::nbody
                 std::shared_ptr<const nbody::system<real>> system;
                 mutable barnes_hut<real> tree{};
 
+                /// Borrow particle properties in force evaluation order.
                 const auto& particles() const { return system->particles(); }
+                /// Borrow the immutable gravity parameters used by the solver callback.
                 const auto& config() const { return system->config(); }
 
+                /// Evaluate the derivative using this simulation's reusable gravity workspace.
                 void operator()(real t, const ode::state<real>& state,
                                 ode::derivative<real>& out) const
                 {
@@ -214,7 +287,9 @@ namespace astro::nbody
             real initial_dt_;
             detail::run_identity run_id_;
 
+            /// Reset the sampler and allocate an owning trajectory for the selected particles.
             trajectory<real> start_recording(recorder<real>& recorder) const;
+            /// Run one recording segment and publish partial metadata if integration fails.
             void record_run(recorder<real>& recorder, recording_storage<real> auto& storage,
                             auto&& run);
     };
@@ -245,6 +320,7 @@ namespace astro::nbody
         return simulation(make_system(bodies, settings), std::move(solver), epoch);
     }
 
+    /// Copy the input batch before constructing the system and integrator.
     template<typename Solver, math::floating_point R>
     auto make_simulation(const particle::particle_batch<R>& bodies, time_input dt,
                          std::type_identity_t<simulation_options<R>> options = {})

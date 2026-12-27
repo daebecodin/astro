@@ -1,3 +1,6 @@
+/** @file
+ * Public entry point and double-precision aliases for Astro simulations and benchmarks.
+ */
 #pragma once
 
 #include "core/analysis/analysis.h"
@@ -26,6 +29,7 @@
 #include "core/ode/ode.h"
 #include "core/presets/presets.h"
 #include "core/simulation/simulation.h"
+#include "benchmark/bench.h"
 
 /** Double-precision defaults for applications. The underlying templates remain available. */
 namespace astro
@@ -49,6 +53,7 @@ namespace astro
     using diagnostic_history = nbody::diagnostic_history<real>;
     using nbody::gravity_solver;
     using nbody::record_options;
+    using nbody::run_options;
     using nbody::simulation;
     using nbody::make_simulation;
     using nbody::make_system;

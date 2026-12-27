@@ -1,0 +1,139 @@
+/** @file
+ * Check benchmark timing, failure handling, run equivalence and numerical convergence.
+ */
+#include "astro.h"
+#include <sstream>
+#include <gtest/gtest.h>
+
+namespace
+{
+    using namespace astro;
+    using enum astro::integrator;
+
+    constexpr methods sweep{integrators{leapfrog, rk4, dopri54}, steps{.03, .05},
+                            tolerances{1e-6, tolerance{1e-9, 1e-12}}};
+
+    TEST(Bench, CompileTimeSweep)
+    {
+        auto binary = presets::binary();
+        auto initial = make_system(binary);
+        bench compare(initial, sweep, {.trials=2, .warmup=1, .save_every=3, .save_interval=.02});
+        compare.reference<fixed::rk4>(.001);
+        const auto results = compare.run(.1);
+        ASSERT_EQ(results.size(), 8u);
+        for (const auto& row : results)
+        {
+            const auto& [name, dt, tol, times, wall, path, grid, failure, peak, final, rms, absolute,
+                         accepted_energy, sampled_energy, reference, position, velocity] = row;
+            ASSERT_TRUE(reference);
+            ASSERT_EQ(position.size(), 6u);
+            EXPECT_EQ(position.front(), 0);
+            EXPECT_EQ(velocity.front(), 0);
+            ASSERT_TRUE(row.complete()) << name << " " << failure;
+            EXPECT_EQ(times.size(), 2u);
+            EXPECT_GE(row.runtime(), 0);
+            EXPECT_GE(row.iqr(), 0);
+            EXPECT_EQ(wall.front(), 0);
+            EXPECT_TRUE(std::ranges::is_sorted(wall));
+            EXPECT_EQ(path->frame_count(), wall.size());
+            EXPECT_NEAR(path->time(wall.size()-1), .1, 1e-15);
+            EXPECT_EQ(grid->frame_count(), 6u);
+            EXPECT_TRUE(peak.has_value());
+        }
+    }
+
+    TEST(Bench, AllMethodsAndBuilder)
+    {
+        auto binary = presets::binary();
+        auto initial = make_system(binary);
+        constexpr methods all{integrators{euler, euler_cromer, leapfrog, rk4, adams_bashforth,
+            whfast, rkf45, dopri54, rkf78, vern65, gr15}, steps{.01}};
+        const auto runs = bench(initial, all, {.trials=1, .warmup=0}).run(.1);
+        ASSERT_EQ(runs.size(), 11u);
+        for (const auto& row : runs) EXPECT_TRUE(row.complete()) << row.name();
+        bench compare(initial, {.trials=1});
+        compare.against<fixed::rk4>(.01).against<adaptive::dopri54>(steps{.01}, tolerances{1e-7});
+        EXPECT_EQ(compare.run(.1).size(), 2u);
+        EXPECT_THROW((void)steps{0.}, std::invalid_argument);
+        EXPECT_THROW((void)tolerances{-1.}, std::invalid_argument);
+    }
+}
+
+TEST(Bench, FailedMethodAndZeroEnergy)
+{
+    using namespace astro;
+    particle_batch bodies(units::normalized());
+    bodies.add({"Tracer", 0, 0, {1,0,0}, {0,1,0}});
+    bodies.add({"Star", 1});
+    bench compare(make_system(bodies), {.trials=1, .warmup=0});
+    compare.against<fixed::whfast>(.01).against<fixed::rk4>(.01);
+    auto rows = compare.run(.1);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_FALSE(rows[0].complete());
+    EXPECT_THROW((void)rows[0].runtime(), std::domain_error);
+    EXPECT_TRUE(rows[1].complete());
+    EXPECT_FALSE(rows[1].energy_error());
+}
+
+TEST(Run, MatchesExplicitPhysicalRecording)
+{
+    using namespace astro;
+    auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)},
+                                  {.semi_major_axis=au(2)}, units::astronomical);
+    const auto source = make_system(binary);
+    auto sim = make_simulation<fixed::leapfrog>(source, hours(6), days(1));
+    std::ostringstream output;
+    const auto run = sim.run(days(2), {.save_interval=hours(12), .diagnostics_every=2, .output=&output});
+    EXPECT_TRUE(output.str().empty());
+    sim.reset();
+    const auto baseline = sim.record(days(2), {.save_interval=hours(12), .velocities=true,
+                                                 .diagnostics_every=2});
+    ASSERT_EQ(run.frame_count(), baseline.frame_count());
+    const auto& [times, energies] = analysis::total_energy(run);
+    const auto& [expected_times, expected_energies] = analysis::total_energy(baseline);
+    EXPECT_EQ(times, expected_times);
+    EXPECT_EQ(energies, expected_energies);
+    EXPECT_EQ(sim.solver().get_nstep(), 8u);
+}
+
+namespace
+{
+    /** The normalized binary rotates at one radian per time unit about its barycenter. */
+    double binary_error(const astro::bench_result<double>& row)
+    {
+        const auto& path = row.history();
+        const auto last = path.frame_count() - 1;
+        const double t = path.time(last);
+        double error{};
+        for (const auto id : path.ids())
+        {
+            const auto [radius, y0, z0] = path.position(0, id);
+            const auto [x, y, z] = path.position(last, id);
+            const auto [vx, vy, vz] = path.velocity(last, id);
+            const double exact_x = radius * std::cos(t), exact_y = radius * std::sin(t);
+            error = std::max({error, std::hypot(x-exact_x, y-exact_y, z),
+                              std::hypot(vx+exact_y, vy-exact_x, vz)});
+        }
+        return error;
+    }
+
+    TEST(Bench, CircularBinaryConvergence)
+    {
+        auto binary = presets::binary();
+        constexpr methods convergence{integrators{leapfrog, rk4}, steps{.0625, .03125, .015625}};
+        bench compare(make_system(binary), convergence, {.trials=1, .warmup=0});
+        const auto results = compare.run(1.);
+        ASSERT_EQ(results.size(), 6u);
+        for (std::size_t i = 0; i < results.size(); ++i)
+        {
+            const auto& row = results[i];
+            ASSERT_TRUE(row.complete());
+            const auto& path = row.history();
+            ASSERT_EQ(path.time(path.frame_count()-1), 1.);
+            const double error = binary_error(row);
+            const double order = i < 3 ? 2 : 4;
+            EXPECT_LT(error, i < 3 ? .001 : 1e-6);
+            if (i % 3) EXPECT_NEAR(std::log2(binary_error(results[i-1])/error), order, .15);
+        }
+    }
+}
