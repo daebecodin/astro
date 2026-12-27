@@ -2,7 +2,7 @@
  * Verify marker and line appearance inheritance and explicit overrides.
  */
 #include "../config/style.h"
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 #include <limits>
 

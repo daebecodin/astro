@@ -6,7 +6,7 @@
 #include "recording.h"
 #include "core/particle/particle_id.h"
 #include "core/analysis/system/measurements.h"
-#include "plot/plot.h"
+#include "plot/figure.h"
 
 #include <ranges>
 #include <unordered_map>
@@ -58,6 +58,8 @@ namespace plots::trajectory
             auto frame_count() const { return source_.frame_count(); }
             /// Borrow the source run settings and integration summary.
             const auto& metadata() const { return source_.metadata(); }
+            /// Preserve the original recording clock through coordinate transformations.
+            auto time(std::size_t i) const { return source_.time(i); }
             /// Return the source trajectory's physical references when available.
             auto units() const { return source_.units(); }
             /// Describe the origin used to transform positions and velocities.
@@ -124,7 +126,7 @@ namespace plots::trajectory
         /** Match recorded names by stable ID, preserving the source's selected order. */
         struct descriptions
         {
-            std::string unit;
+            std::string unit, time_unit;
             std::unordered_map<std::size_t, std::string> names;
             std::unordered_map<std::string, std::size_t> counts;
 
@@ -137,6 +139,7 @@ namespace plots::trajectory
                 const auto [units, references, bodies] = plots::detail::recording_fields(source);
                 const auto& [length, mass, time] = units;
                 unit = length;
+                time_unit = time;
                 for (const auto& [body, label, m, radius] : bodies)
                 {
                     const auto& [key] = body;
@@ -164,6 +167,15 @@ namespace plots::trajectory
             if (std::abs(static_cast<long double>(value)) > std::numeric_limits<double>::max())
                 throw std::overflow_error("Coordinate exceeds the plotting range");
             return static_cast<double>(value);
+        }
+
+        /// Convert recorded epochs once without retaining a reference to the source.
+        inline series timeline(std::size_t count, const std::string& unit, auto epoch)
+        {
+            std::vector<double> times;
+            times.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) times.push_back(coordinate(epoch(i)));
+            return series("Time", times, unit);
         }
 
         /** In-memory paths yield XYZ points. HDF5 paths own three coordinate arrays. */
@@ -204,7 +216,7 @@ namespace plots::trajectory
             if (!n || source.ids().empty()) throw std::invalid_argument("Expected a nonempty recording");
             if (!std::in_range<int>(n)) throw std::length_error("Too many frames for one plot");
             descriptions labels(source);
-            auto& [unit, names, counts] = labels;
+            auto& [unit, time_unit, names, counts] = labels;
             if constexpr (Unit != nullptr)
             {
                 const auto& [meters, symbol] = *Unit;
@@ -214,7 +226,18 @@ namespace plots::trajectory
             constexpr std::array selected{coordinates[axes]...};
             for (auto body : source.ids())
             {
-                auto columns = project_path<axes...>(source.path(body), n);
+                const auto& path = source.path(body);
+                if (fig.lines().empty())
+                {
+                    if constexpr (requires { source.time(0); })
+                        fig.timeline(timeline(n, time_unit, [&](auto i) { return source.time(i); }));
+                    else if constexpr (!std::ranges::input_range<decltype(path)>)
+                    {
+                        const auto& [times, positions] = path;
+                        fig.timeline(timeline(times.size(), time_unit, [&](auto i) { return times[i]; }));
+                    }
+                }
+                auto columns = project_path<axes...>(path, n);
                 if constexpr (Unit != nullptr)
                 {
                     const auto scales = physical_units(source);

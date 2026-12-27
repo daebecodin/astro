@@ -174,6 +174,7 @@ namespace plots
 
         private:
             friend class detail::controls;
+            friend class matrix;
             friend class playback;
             /// Borrow editable appearance fields from the session copy.
             auto display_settings()
@@ -353,7 +354,7 @@ namespace plots
             bool bar_{};
             detail::tick_format color_format_{format::general, 4};
             std::optional<focus_target> focus_;
-            series times_;
+            series timeline_, times_;
             double seconds_{};
     };
 
@@ -777,6 +778,21 @@ namespace plots
                 return *this;
             }
 
+            /// Retain recorded epochs without starting playback.
+            builder& timeline(series epochs)
+            {
+                timeline_ = std::move(epochs);
+                return *this;
+            }
+
+            /// Play recorded epochs, leaving a single snapshot static.
+            builder& animate()
+            {
+                if (timeline_.size() == 1) return *this;
+                if (timeline_.empty()) throw std::invalid_argument("Supply timestamps for this figure");
+                return animate(timeline_);
+            }
+
             /** Play the supplied timestamps over a duration in wall seconds. */
             builder& animate(samples times, double seconds = 10)
             {
@@ -1007,6 +1023,41 @@ namespace plots
                     columns_ = std::max(columns_, size() - offsets_[rows_ - 1]);
                 }
                 return *this;
+            }
+
+            /// Synchronize recorded panes only when their physical epochs and units agree.
+            matrix& animate()
+            {
+                if (figures_.empty()) throw std::invalid_argument("No panes to animate");
+                const auto& clock = figures_.front().timeline_;
+                if (clock.empty()) throw std::invalid_argument("Supply timestamps for this matrix");
+                for (const auto& fig : figures_)
+                {
+                    const auto& other = fig.timeline_;
+                    if (clock.unit() != other.unit() || !std::ranges::equal(clock.values(), other.values()))
+                        throw std::invalid_argument("Matrix panes have different recording clocks");
+                }
+                if (clock.size() == 1) return *this;
+                return animate(clock);
+            }
+
+            /// Validate every pane before installing one immutable playback clock.
+            matrix& animate(std::same_as<series> auto clock, double seconds = 10)
+            {
+                if (figures_.empty()) throw std::invalid_argument("No panes to animate");
+                for (const auto& fig : figures_) fig.check_clock(clock.values(), seconds);
+                for (auto& fig : figures_)
+                {
+                    fig.times_ = clock;
+                    fig.seconds_ = seconds;
+                }
+                return *this;
+            }
+
+            /// Supply a numerical clock in the same coordinate order as the pane samples.
+            matrix& animate(samples times, double seconds = 10)
+            {
+                return animate(series("", times), seconds);
             }
 
             /// Return the number of layout rows.

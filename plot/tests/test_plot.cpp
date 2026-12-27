@@ -1,7 +1,7 @@
 /** @file
  * Exercise figure builders, matrix placement and linked navigation.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 namespace
@@ -28,6 +28,23 @@ namespace
     static_assert(!accepts_line<flat, plots::series, plots::series, plots::series>);
     static_assert(accepts_line<spatial, plots::series, plots::series, plots::series>);
     static_assert(!accepts_line<spatial, plots::series, plots::series>);
+
+    TEST(Matrix, InheritedAndExplicitClocks)
+    {
+        auto a = figure::xy().line("A", x, y);
+        EXPECT_THROW(a.animate(), std::invalid_argument);
+        a.timeline(plots::series("Time", t, "s"));
+        auto b = figure::xyz().line("B", x, y, x).timeline(plots::series("Time", t, "yr"));
+        matrix panes({a, b});
+        EXPECT_THROW(panes.animate(), std::invalid_argument);
+        EXPECT_TRUE(panes.at(0,0).times().empty());
+        panes.animate(t, 4);
+        EXPECT_EQ(panes.at(0,0).duration(), 4);
+        EXPECT_EQ(panes.at(0,0).times().data(), panes.at(0,1).times().data());
+        const double one[]{0};
+        auto snapshot = figure::xy().line("A", one, one).timeline(plots::series("Time", one));
+        EXPECT_TRUE(snapshot.animate().times().empty());
+    }
 
     TEST(Figure, OwnsSamplesAndSharesImmutableLines)
     {

@@ -1,7 +1,7 @@
 /** @file
  * Exercise independent line and scatter datasets and their grouping rules.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 namespace

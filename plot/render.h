@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "plot.h"
+#include "figure.h"
 #include <filesystem>
 
 namespace plots

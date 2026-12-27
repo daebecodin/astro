@@ -1,7 +1,7 @@
 /** @file
  * Verify immutable series storage, labels and sample alignment.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 #include <limits>

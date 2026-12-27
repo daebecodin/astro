@@ -2,7 +2,7 @@
  * Check dash continuity, clipping and interpolation in plot coordinates.
  */
 #include "backend/stroke.h"
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 namespace

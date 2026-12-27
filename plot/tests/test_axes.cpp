@@ -1,7 +1,7 @@
 /** @file
  * Check series label inheritance, unit compatibility and logarithmic limits.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 #include <limits>

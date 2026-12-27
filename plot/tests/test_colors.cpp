@@ -1,7 +1,7 @@
 /** @file
  * Check RGB validation, scalar mapping and color axis bounds.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 namespace

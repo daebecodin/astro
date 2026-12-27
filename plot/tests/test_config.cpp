@@ -1,7 +1,7 @@
 /** @file
  * Verify theme, tick, interface and legend configuration.
  */
-#include "plot.h"
+#include "figure.h"
 #include "backend/stroke.h"
 #include <gtest/gtest.h>
 

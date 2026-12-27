@@ -1,7 +1,7 @@
 /** @file
  * Check coordinate anchors, annotation timing and reference geometry.
  */
-#include "plot.h"
+#include "figure.h"
 #include <gtest/gtest.h>
 
 namespace

@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "plot.h"
+#include "figure.h"
 #include "markers.h"
 #include <imgui.h>
 #include <implot.h>

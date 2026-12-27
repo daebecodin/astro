@@ -34,13 +34,8 @@ namespace plots
     series measurements<R>::time() const
     {
         if (clock_.empty())
-        {
-            std::vector<double> t;
-            t.reserve(source_.frame_count());
-            for (std::size_t i = 0; i < source_.frame_count(); ++i)
-                t.push_back(trajectory::detail::coordinate(source_.time(i)));
-            clock_ = series("Time", t, time_);
-        }
+            clock_ = trajectory::detail::timeline(source_.frame_count(), time_,
+                [&](auto i) { return source_.time(i); });
         return clock_;
     }
 
