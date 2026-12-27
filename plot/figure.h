@@ -19,6 +19,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <expected>
 #include <functional>
 #include <initializer_list>
 #include <limits>
@@ -423,50 +424,64 @@ class figure : public detail::displayable<figure>
         return x + ", " + y + ", " + z;
     }
 
-    /// Validate existing samples, limits, ticks and annotations for a log transform.
-    void check_log(std::size_t index) const
+    /**
+     * Whether an axis can switch to a log scale, or the reason it cannot. A log scale shows only
+     * positive values, so the samples, limits, ticks, annotations and guides must all be positive.
+     * The settings menu shows the reason. Builders throw it through require_log_scale().
+     */
+    [[nodiscard]] std::expected<void, const char *> can_use_log_scale(std::size_t index) const
     {
         const auto &[label, range, scaling] = axes_[index].settings();
+        const auto &[fit, invert, bounds, zoom, ticks, numbers] = options_[index];
+        const auto not_positive = [](double value) { return value <= 0; };
+        const auto has_log_samples = [index](const auto &line) {
+            return std::ranges::all_of(line->coordinates()[index], detail::positive<double>);
+        };
+        const auto has_bad_guide = [index](const auto &guide) {
+            const auto &[dimension, value, text, ink, show] = guide;
+            return dimension == index && value <= 0;
+        };
         if (scaling == scale::logarithmic)
         {
-            return;
+            return {};
         }
         if (equal_ || focus_)
         {
-            throw std::invalid_argument("Equal scaling and endpoint focus require linear axes");
+            return std::unexpected("Equal scaling and endpoint focus require linear axes");
         }
-        if (range)
+        if (range && not_positive(range->lower))
         {
-            const auto &[lower, upper] = *range;
-            if (lower <= 0)
-            {
-                throw std::invalid_argument("Log axes require positive limits");
-            }
+            return std::unexpected("Log axes require positive limits");
         }
-        for (const auto &line : lines_)
+        if (!std::ranges::all_of(lines_, has_log_samples))
         {
-            detail::axis_state::check_positive(line->coordinates()[index]);
+            return std::unexpected("Log axes require finite positive samples");
         }
-        for (const auto &note : notes_)
+        if (std::ranges::any_of(notes_, [&](const auto &note) { return not_positive(note.position[index]); }))
         {
-            note.check_positive(index);
+            return std::unexpected("Log axes require positive annotation coordinates");
         }
-        for (const auto &[dimension, value, text, ink, show] : guides_)
+        if (std::ranges::any_of(guides_, has_bad_guide))
         {
-            if (dimension == index && value <= 0)
-            {
-                throw std::invalid_argument("Log axes require positive reference values");
-            }
+            return std::unexpected("Log axes require positive reference values");
         }
-        const auto &[fit, invert, bounds, zoom, ticks, numbers] = options_[index];
-        if (ticks)
+        if (ticks && std::ranges::any_of(ticks->values, not_positive))
         {
-            ticks->validate(true);
+            return std::unexpected("Log axes require positive ticks");
         }
-        if (bounds)
+        if (bounds && not_positive(bounds->lower))
         {
-            const auto &[lo, hi] = *bounds;
-            detail::checked_range(lo, hi, true);
+            return std::unexpected("Log axes require positive zoom bounds");
+        }
+        return {};
+    }
+
+    /// Throw the reason when an axis cannot switch to a log scale.
+    void require_log_scale(std::size_t index) const
+    {
+        if (const auto allowed = can_use_log_scale(index); !allowed)
+        {
+            throw std::invalid_argument(allowed.error());
         }
     }
 
@@ -870,8 +885,8 @@ class figure::builder final : public figure
     builder &loglog()
         requires(dimensions == 2)
     {
-        check_log(0);
-        check_log(1);
+        require_log_scale(0);
+        require_log_scale(1);
         auto &[x, y, z] = axes_;
         x.set_logarithmic();
         y.set_logarithmic();
@@ -1260,7 +1275,7 @@ class figure::builder final : public figure
     /// Validate existing data before enabling the selected log transform.
     builder &log_axis(std::size_t index)
     {
-        check_log(index);
+        require_log_scale(index);
         axes_[index].set_logarithmic();
         return *this;
     }

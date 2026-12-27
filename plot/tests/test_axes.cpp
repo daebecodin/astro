@@ -3,8 +3,9 @@
  */
 #include "figure.h"
 #include <gtest/gtest.h>
-
 #include <limits>
+#include <stdexcept>
+#include <string>
 
 namespace
 {
@@ -123,6 +124,32 @@ TEST(Axes, ThreeDimensionalLimitsAndScaling)
     EXPECT_TRUE(fig.auto_fit());
     EXPECT_THROW(fig.equal(), std::invalid_argument);
     EXPECT_TRUE(figure::xy().equal().line("Orbit", k, u).equal_scale());
+}
+
+/** The message must name the setting that blocks a log scale, because the settings menu shows it. */
+TEST(Axes, LogScaleErrorsNameTheCause)
+{
+    const auto reason = [](auto fig) -> std::string {
+        try
+        {
+            fig.logx();
+        }
+        catch (const std::invalid_argument &error)
+        {
+            return error.what();
+        }
+        return "accepted";
+    };
+    EXPECT_EQ(reason(figure::xy()), "accepted");
+    EXPECT_EQ(reason(figure::xy().logx().logx()), "accepted");
+    EXPECT_EQ(reason(figure::xy().equal()), "Equal scaling and endpoint focus require linear axes");
+    EXPECT_EQ(reason(figure::xy().xlim(0, 1)), "Log axes require positive limits");
+    EXPECT_EQ(reason(figure::xy().line("Zero", t, k)), "Log axes require finite positive samples");
+    EXPECT_EQ(reason(figure::xy().annotate(0, 1, "Origin")), "Log axes require positive annotation coordinates");
+    EXPECT_EQ(reason(figure::xy().vline(0)), "Log axes require positive reference values");
+    EXPECT_EQ(reason(figure::xy().hline(0)), "accepted");
+    EXPECT_EQ(reason(figure::xy().xticks({0, 1})), "Log axes require positive ticks");
+    EXPECT_EQ(reason(figure::xy().xbounds(0, 1)), "Log axes require positive zoom bounds");
 }
 
 TEST(Axes, RejectsInvalidLimitsAndLogDataInEitherOrder)

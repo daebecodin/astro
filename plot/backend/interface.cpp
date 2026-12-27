@@ -140,19 +140,16 @@ class controls
         int selection = std::to_underlying(mode);
         if (ImGui::Combo("Scale", &selection, "Linear\0Log10\0Symmetric log\0"))
         {
-            try
+            const auto next = static_cast<scale>(selection);
+            const auto allowed = fig.can_use_log_scale(i);
+            if (next == scale::logarithmic && !allowed)
             {
-                const auto next = static_cast<scale>(selection);
-                if (next == scale::logarithmic)
-                {
-                    fig.check_log(i);
-                }
+                ImGui::SetTooltip("%s", allowed.error());
+            }
+            else
+            {
                 mode = next;
                 manual = false;
-            }
-            catch (const std::invalid_argument &error)
-            {
-                ImGui::SetTooltip("%s", error.what());
             }
         }
         auto [lo, hi] = range.value_or(mode == scale::logarithmic ? limits{.1, 10} : limits{-1, 1});
