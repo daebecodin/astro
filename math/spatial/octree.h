@@ -15,6 +15,9 @@ template <floating_point real> struct cube
     real half_width{};
 };
 
+/** Halving a cube along x, y and z gives 2³ children, so octant() returns 0 through 7. */
+inline constexpr std::size_t octant_count = 8;
+
 /** Split planes belong to the positive side. Bits 0, 1 and 2 encode x, y and z. */
 template <floating_point real>
 [[nodiscard]] constexpr std::size_t octant(const vec3<real> &point, const vec3<real> &center)
@@ -31,7 +34,7 @@ template <floating_point real>
 /** A child has half-width h/2 and center c + (±h/2, ±h/2, ±h/2). */
 template <floating_point real> [[nodiscard]] constexpr cube<real> child(const cube<real> &parent, std::size_t index)
 {
-    if (numeric::greater_than_or_equal(index, std::size_t{8}))
+    if (numeric::greater_than_or_equal(index, octant_count))
     {
         throw std::out_of_range("Invalid octant");
     }

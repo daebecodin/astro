@@ -29,6 +29,16 @@ TEST(Vec3SoATest, RejectsOverflowAndMismatchedAxes)
     EXPECT_EQ(field.size(), 1u);
 }
 
+TEST(Vec3SoATest, EqualityChecksEveryAxisAndLength)
+{
+    const vec3_soa<double> field{{1, 2}, {3, 4}, {5, 6}};
+    EXPECT_EQ(field, (vec3_soa<double>{{1, 2}, {3, 4}, {5, 6}}));
+    EXPECT_NE(field, (vec3_soa<double>{{1, 0}, {3, 4}, {5, 6}}));
+    EXPECT_NE(field, (vec3_soa<double>{{1, 2}, {3, 0}, {5, 6}}));
+    EXPECT_NE(field, (vec3_soa<double>{{1, 2}, {3, 4}, {5, 0}}));
+    EXPECT_NE(field, (vec3_soa<double>{{1}, {3}, {5}}));
+}
+
 TEST(Vec3SoATest, AppendsAllAxesIncludingSelf)
 {
     vec3_soa<double> field{{1}, {2}, {3}};

@@ -79,6 +79,9 @@ template <math::arithmetic real> struct vec3_soa
     std::vector<real> y; /**< Y coordinates in vector order. */
     std::vector<real> z; /**< Z coordinates in vector order. */
 
+    /** Compare all coordinates exactly. Use a tolerance check for results of different calculations. */
+    constexpr bool operator==(const vec3_soa &) const = default;
+
     /** Count x entries. Use equal_dimensions() to verify the other arrays. */
     constexpr std::size_t size() const noexcept
     {

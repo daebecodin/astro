@@ -33,7 +33,7 @@ constexpr void check_size(std::size_t count, std::size_t size)
 template <soa Field> constexpr auto vectors(const Field &field)
 {
     using real = coordinate_type<Field>;
-    const auto indices = [](std::size_t count) { return std::views::iota(std::size_t{0}, count); };
+    const auto indices = [](std::size_t count) { return std::views::iota(0uz, count); };
     if constexpr (requires { field.z; })
     {
         const auto &[x, y, z] = field;

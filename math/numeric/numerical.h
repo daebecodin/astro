@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -15,7 +16,6 @@
 #include <numeric>
 #include <span>
 #include <stdexcept>
-#include <type_traits>
 #include <vector>
 
 namespace astro::numeric
@@ -86,15 +86,9 @@ constexpr bool matching_sizes(std::size_t first, std::size_t second)
     return equal_to(first, second);
 }
 
-/** Reject infinities and NaNs, including during constant evaluation. */
+/** Reject infinities and NaNs, including during constant evaluation. Integers are always finite. */
 template <math::arithmetic real> constexpr bool finite(real value)
 {
-    /* std::isfinite is not constexpr in C++20. */
-    if (std::is_constant_evaluated())
-    {
-        return in_closed_range(value, std::numeric_limits<real>::lowest(), std::numeric_limits<real>::max());
-    }
-
     return std::isfinite(value);
 }
 
@@ -135,19 +129,24 @@ constexpr bool all_positive_finite(real... values)
     return (positive_finite(values) && ...);
 }
 
-/** Absolute value for signed integers and floating-point values. */
+/**
+ * Absolute value for signed integers and floating-point values, usable in constant expressions.
+ *
+ * C++23 makes std::abs constexpr, but neither supported standard library implements that for
+ * floating-point types yet. Once they do, the whole body can become std::abs(value).
+ */
 template <typename real>
     requires math::floating_point<real> || std::signed_integral<real>
 constexpr real absolute_value(real value)
 {
-    /* std::abs for floating-point types is not constexpr in C++20. */
-    if (std::is_constant_evaluated())
+    if consteval
     {
         if (less_than(value, real{0}))
         {
             return -value;
         }
 
+        /* Negative zero is not less than zero, so clear its sign here as std::abs does. */
         if (zero(value))
         {
             return real{0};
@@ -256,6 +255,19 @@ template <math::floating_point real> constexpr real wrap_positive_turn(real valu
 template <math::floating_point real> constexpr real wrap_angle(real radians)
 {
     return wrap_positive_turn(radians, real{2} * std::numbers::pi_v<real>);
+}
+
+/** A tolerance of `count` machine epsilons, for values near one. */
+template <math::floating_point real> [[nodiscard]] constexpr real roundoff(int count) noexcept
+{
+    return static_cast<real>(count) * std::numeric_limits<real>::epsilon();
+}
+
+/** The same tolerance scaled to the larger of two values, count · ε · max(|a|, |b|). */
+template <math::floating_point real>
+[[nodiscard]] constexpr real relative_roundoff(real a, real b, int count) noexcept
+{
+    return roundoff<real>(count) * std::max(absolute_value(a), absolute_value(b));
 }
 
 /** Linear interpolation, a + t(b − a). */
@@ -516,6 +528,9 @@ template <math::floating_point real> constexpr std::vector<real> solve_quadratic
     return detail::quadratic_roots(a / scale, b / scale, c / scale);
 }
 
+/** Default limit for both bisection functions. Each step halves the bracket. */
+inline constexpr std::size_t default_bisection_steps = 200;
+
 /**
  * Bisect a continuous function with a sign change or an endpoint root.
  * Reject non-finite values and throw if the iteration limit is reached.
@@ -524,7 +539,7 @@ template <typename real, typename function_type>
     requires math::floating_point<real> && std::invocable<function_type &, real> &&
              std::convertible_to<std::invoke_result_t<function_type &, real>, real>
 constexpr real bisection(function_type &&function, real lower, real upper, real tolerance,
-                         std::size_t max_iterations = 200)
+                         std::size_t max_iterations = default_bisection_steps)
 {
     if (!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations))
     {
@@ -544,7 +559,7 @@ template <typename real, typename function_type>
     requires math::floating_point<real> && std::invocable<function_type &, real> &&
              std::convertible_to<std::invoke_result_t<function_type &, real>, real>
 constexpr real logarithmic_bisection(function_type &&function, real lower, real upper, real tolerance,
-                                     std::size_t max_iterations = 200)
+                                     std::size_t max_iterations = default_bisection_steps)
 {
     detail::check_log_bracket(lower, upper, tolerance, max_iterations);
 

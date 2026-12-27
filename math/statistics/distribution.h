@@ -9,6 +9,7 @@
 #include "math/vector/vec3.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -17,6 +18,7 @@
 #include <random>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 namespace astro::math::stats
@@ -72,7 +74,7 @@ template <math::floating_point real> constexpr bool valid_observations(std::span
 /** An even sample count has two middle values. */
 constexpr bool even_count(std::size_t count)
 {
-    return numeric::zero(std::modulus<std::size_t>{}(count, std::size_t{2}));
+    return numeric::zero(count % 2uz);
 }
 
 template <math::floating_point real> constexpr void check_annulus_bounds(real r_min, real r_max)
@@ -96,6 +98,14 @@ template <math::floating_point real> constexpr void check_gaussian_parameters(re
     if (!valid_gaussian_parameters(mean, sigma))
     {
         throw std::invalid_argument("Gaussian mean must be finite and sigma must be finite and positive");
+    }
+}
+
+template <math::floating_point real> constexpr void check_rank(real p)
+{
+    if (!valid_unit_sample(p))
+    {
+        throw std::invalid_argument("Quantile rank must be in [0, 1]");
     }
 }
 
@@ -255,13 +265,75 @@ template <math::floating_point real> constexpr real median(std::span<const real>
     std::vector<real> sorted(values.begin(), values.end());
     std::sort(sorted.begin(), sorted.end());
 
-    std::size_t middle{sorted.size() / std::size_t{2}};
+    std::size_t middle{sorted.size() / 2uz};
     if (detail::even_count(sorted.size()))
     {
         return std::midpoint(sorted[middle - 1], sorted[middle]);
     }
 
     return sorted[middle];
+}
+
+/**
+ * Ranks that split sorted values into four equal parts.
+ *
+ * The middle half of the data lies between lower and upper, and that width is the interquartile
+ * range (IQR). Use the members one at a time with quantile(), or pass ranks to quantiles():
+ *
+ *   const auto [low, middle, high] = quantiles(values, quartile<double>::ranks);
+ */
+template <math::floating_point real = double> struct quartile
+{
+    static constexpr real lower{0.25};
+    static constexpr real median{0.5};
+    static constexpr real upper{0.75};
+
+    /** All three ranks in ascending order. */
+    static constexpr std::array<real, 3> ranks{lower, median, upper};
+};
+
+/**
+ * Read several quantiles after sorting one copy of the values.
+ *
+ * With N sorted values x₀ … x_{N−1}, rank p in [0, 1] sits at h = p (N − 1). The result is
+ *
+ *   q(p) = x_i + (h − i)(x_{i+1} − x_i),  i = ⌊h⌋
+ *
+ * so p = 0 is the minimum, p = 1 is the maximum and p = 0.5 is the median. Results keep the
+ * order of the requested ranks, which need not be sorted.
+ *
+ *   const auto [first, last] = quantiles(values, std::array{0.1, 0.9});
+ *
+ * Throws std::invalid_argument for empty or nonfinite values and for ranks outside [0, 1].
+ */
+template <math::floating_point real, std::size_t N>
+constexpr std::array<real, N> quantiles(std::span<const real> values, const std::array<real, N> &ranks)
+{
+    detail::check_observations(values);
+    std::ranges::for_each(ranks, [](real p) { detail::check_rank(p); });
+
+    std::vector<real> sorted(values.begin(), values.end());
+    std::ranges::sort(sorted);
+
+    std::array<real, N> result{};
+    const std::size_t last = sorted.size() - 1;
+    std::ranges::transform(ranks, result.begin(), [&](real p) {
+        const real position = p * static_cast<real>(last);
+        const std::size_t i = std::min(static_cast<std::size_t>(position), last);
+        /* The final value has no neighbour above it, so interpolate with itself. */
+        return std::lerp(sorted[i], sorted[std::min(i + 1, last)], position - static_cast<real>(i));
+    });
+    return result;
+}
+
+/**
+ * Read one quantile at rank p in [0, 1]. See quantiles() for the definition.
+ * Each call sorts a copy, so prefer quantiles() when several ranks are needed.
+ */
+template <math::floating_point real>
+constexpr real quantile(std::span<const real> values, std::type_identity_t<real> p)
+{
+    return quantiles(values, std::array{p}).front();
 }
 
 /** Population variance, Σ(xᵢ − μ)² / N. */

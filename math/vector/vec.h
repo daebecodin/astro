@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <type_traits>
 
 namespace astro::math::vec
 {
@@ -114,6 +115,32 @@ template <math::floating_point real> constexpr real distance(real ax, real ay, r
     real dy{by - ay};
     real dz{bz - az};
     return magnitude(dx, dy, dz);
+}
+
+/**
+ * Move from a start point along a direction, start + scale × direction.
+ *
+ * Use this for r + v dt instead of start + direction * scale. Each component is one expression,
+ * so the compiler can fuse it into a single rounding. Separate operators round twice and can
+ * change the last bit of a result.
+ */
+template <math::floating_point real>
+[[nodiscard]] constexpr vec3<real> add_scaled(const vec3<real> &start, const vec3<real> &direction,
+                                              std::type_identity_t<real> scale)
+{
+    const auto &[x, y, z] = start;
+    const auto &[dx, dy, dz] = direction;
+    return {x + scale * dx, y + scale * dy, z + scale * dz};
+}
+
+/** Weighted sum of two vectors, a p + b q, with one fused expression per component like add_scaled(). */
+template <math::floating_point real>
+[[nodiscard]] constexpr vec3<real> weighted_sum(std::type_identity_t<real> a, const vec3<real> &p,
+                                                std::type_identity_t<real> b, const vec3<real> &q)
+{
+    const auto &[px, py, pz] = p;
+    const auto &[qx, qy, qz] = q;
+    return {a * px + b * qx, a * py + b * qy, a * pz + b * qz};
 }
 
 /** Projection onto nonzero b, (a · b̂)b̂. */

@@ -1,7 +1,11 @@
 #include "core/physics/distribution/quantity_distribution.h"
 
+#include <array>
 #include <gtest/gtest.h>
+#include <limits>
 #include <random>
+#include <span>
+#include <vector>
 
 namespace
 {
@@ -66,5 +70,56 @@ TYPED_TEST(DistributionTest, InvalidParametersPreserveEngine)
     EXPECT_THROW(power_law_radius(real{0}, real{1}, engine), std::invalid_argument);
     EXPECT_THROW(gaussian(real{1}, real{0}, engine), std::invalid_argument);
     EXPECT_EQ(engine, initial);
+}
+
+TYPED_TEST(DistributionTest, QuantilesInterpolateBetweenSortedValues)
+{
+    using real = TypeParam;
+    using values_type = std::span<const real>;
+    const std::vector<real> odd{5, 1, 3, 2, 4}, even{4, 1, 3, 2}, single{7};
+    const auto original = odd;
+
+    EXPECT_EQ(quantile(values_type(odd), 0), 1);
+    EXPECT_EQ(quantile(values_type(odd), 0.25), 2);
+    EXPECT_EQ(quantile(values_type(odd), 1), 5);
+    EXPECT_EQ(quantile(values_type(even), 0.25), real{1.75});
+    EXPECT_EQ(quantile(values_type(even), 0.75), real{3.25});
+    for (const auto &values : {odd, even, single})
+    {
+        EXPECT_EQ(quantile(values_type(values), 0.5), median(values_type(values)));
+        /* The requested ranks need no particular order. */
+        const std::array<real, 4> ranks{1, 0.25, 0, 0.6};
+        const auto together = quantiles(values_type(values), ranks);
+        for (std::size_t i = 0; i < ranks.size(); ++i)
+        {
+            EXPECT_EQ(together[i], quantile(values_type(values), ranks[i]));
+        }
+    }
+    EXPECT_EQ(odd, original);
+}
+
+TYPED_TEST(DistributionTest, QuartilesNameTheirRanks)
+{
+    using real = TypeParam;
+    const std::vector<real> values{5, 1, 3, 2, 4};
+    const auto [low, middle, high] = quantiles(std::span<const real>(values), quartile<real>::ranks);
+    EXPECT_EQ(low, 2);
+    EXPECT_EQ(middle, median(std::span<const real>(values)));
+    EXPECT_EQ(high, 4);
+}
+
+TYPED_TEST(DistributionTest, QuantilesRejectInvalidInput)
+{
+    using real = TypeParam;
+    using values_type = std::span<const real>;
+    constexpr auto nan = std::numeric_limits<real>::quiet_NaN();
+    const std::vector<real> values{1, 2}, broken{1, nan};
+    EXPECT_THROW((void)quantile(values_type{}, 0.5), std::invalid_argument);
+    EXPECT_THROW((void)quantile(values_type(broken), 0.5), std::invalid_argument);
+    for (const real p : {real{-0.1}, real{1.1}, nan})
+    {
+        EXPECT_THROW((void)quantile(values_type(values), p), std::invalid_argument);
+        EXPECT_THROW((void)quantiles(values_type(values), std::array{real{0}, p}), std::invalid_argument);
+    }
 }
 } // namespace

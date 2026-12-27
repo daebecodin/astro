@@ -17,6 +17,7 @@ add_executable(ode_tests
     core/ode/test_gr_15.cpp
     core/ode/test_adams_bashforth.cpp
     core/ode/test_whfast.cpp
+    math/numeric/test_numerical.cpp
     math/statistics/test_distribution.cpp
     core/physics/gravity/test_gravity.cpp
     units/test_units.cpp
