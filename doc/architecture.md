@@ -6,6 +6,9 @@ These decisions can evolve. Ask the project owner for approval before changing t
 
 - Use C++23 and the existing namespaces. Keep public APIs small, use RAII for
   resources and make ownership, borrowing and view lifetimes explicit.
+- Write examples using public APIs exclusively. Keep reusable calculations,
+  data transformations and rendering logic in their respective library
+  components. Examples should show how to set up and run a workflow.
 - Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
   non-member, non-friend helpers when public access suffices. Keep declarations
   in `.h` files and move longer template definitions into matching `.tpp` files.

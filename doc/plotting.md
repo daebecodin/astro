@@ -661,12 +661,12 @@ such as `astro::au(2)` keep their names. The unit layer still uses Astro math.
 
 Enable `ASTRO_PLOT` in the root build and link `astro_plots` for the
 [trajectory adapter](../plot/adapters/trajectory.h). It does not require a GUI.
-For a window, also enable `PLOTS_GUI`, link `plots_gui` and include
-`plot/render.h`. For file input, enable `ASTRO_HDF5` and link `astro_hdf5`.
+The root [plot.h](../plot.h) exposes rendering and Astro adapters together.
+For a window, also enable `PLOTS_GUI` and link `plots_gui`. For file input, enable `ASTRO_HDF5` and link `astro_hdf5`.
 
 ```cpp
 #include "astro.h"
-#include "plot/adapters/trajectory.h"
+#include "plot.h"
 
 auto sim = astro::make_simulation<astro::fixed::leapfrog>(astro::presets::binary(), .01);
 auto history = sim.record(6.3);
@@ -684,8 +684,11 @@ recorded bodies and frames, one path at a time. No solver is invoked. The figure
 owns its samples and remains valid after the reader or history is destroyed.
 The adapter uses equal axes and the stored coordinate frame. By default it preserves
 available length labels without converting values. Missing or ambiguous names
-fall back to particle IDs. These are static projections. Use the adapter options below for unit conversion
-and pass a time series to `.animate()` for playback.
+fall back to particle IDs. Projections remain static until you call `.animate()`.
+A trajectory figure inherits its recorded times and units. A single frame stays
+static. Use `dashboard.animate()` to share one clock across panes with matching
+epochs and time units. Use `.animate(time, seconds)` to supply an explicit clock
+for numerical figures or a matrix.
 
 The numerical builder copies double spans into owned buffers. Future adapters should
 use recorded time grids, project or convert data once, check narrowing, preserve gaps,
@@ -702,7 +705,7 @@ and `astro_hdf5` for HDF5. Run and benchmark code only needs `astro`.
 
 ```cpp
 #include "astro.h"
-#include "plot/adapters/show.h"
+#include "plot.h"
 
 using namespace astro;
 
@@ -740,7 +743,7 @@ namespace path = plots::trajectory;
 auto primary = run.ids()[0];
 auto relative = path::frame(run, primary);
 auto centered = path::frame(run, path::origin::center_of_mass);
-auto fig = path::xyz(relative).animate(data.time());
+auto fig = path::xyz(relative).animate();
 auto [time, a, e, inclination, node, periapsis, anomaly, period] =
     plots::orbit(run, primary, run.ids()[1]);
 ```
@@ -757,26 +760,41 @@ are represented by gaps.
 
 ```cpp
 #include "astro.h"
-#include "plot/adapters/benchmark.h"
+#include "plot.h"
 
 using namespace astro;
 using enum astro::integrator;
 
-auto binary = presets::binary();
-auto source = make_system(binary);
-constexpr methods sweep{
+const auto binary = presets::binary();
+constexpr astro::methods methods{
     integrators{leapfrog, rk4, dopri54},
     steps{.125, .0625},
     tolerances{tolerance{1e-6, 1e-9}, tolerance{1e-8, 1e-11}}
 };
 
-bench compare(source, sweep, {.trials=5, .warmup=1, .save_interval=.125});
-compare.reference<fixed::rk4>(1./1024);
-auto results = compare.run(20);
-plots::benchmark data(results);
-auto errors = plots::figure::xy().line(data.time(), data.energy_error());
-auto cost = plots::figure::xy().scatter(data.runtime(), data.peak_energy_error());
+astro::bench benchmark(binary, methods, {.trials=5, .warmup=1, .save_interval=.125});
+benchmark.reference<fixed::rk4>(1./1024);
+const auto results = benchmark.run(20);
+const plots::comparison compare(results);
+auto dashboard = plots::matrix({
+    {compare.energy_vs_runtime(), compare.error_vs_runtime()},
+    {compare.error_vs_time(), compare.cost_vs_error()}
+});
+auto errors = plots::figure::xy().line(compare.time(), compare.energy_error());
+auto cost = plots::figure::xy().scatter(compare.runtime(), compare.peak_energy_error());
 ```
+
+`astro::bench` registers the solver settings. `benchmark.run(20)` advances each
+setting for 20 simulation time units. `plots::comparison` owns the projected data
+and never runs a solver. Each convenience method returns an editable figure.
+The raw series remain available for custom figures. The common `save_interval`
+controls the recorded sample grid independently of integration steps.
+
+Use `astro::bench benchmark(binary, methods);` for the default trial options.
+A named particle batch is copied once so it remains reusable. A temporary or
+`std::move(binary)` on a non-const batch transfers ownership. Pass an existing system to reuse its
+gravity settings. The optional reference solution above requires a common
+sampling interval.
 
 The arrays own their entries and infer their sizes at compile time. The example
 runs eight configurations. Fixed methods use each step once and adaptive methods
@@ -841,10 +859,11 @@ created if missing. A bare filename gains the PNG suffix. Set `.transparent=true
 or `.fraction=.5` for transparency or a playback position. The default is the
 final frame. Export outside an active ImGui host.
 
-With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following applications.
+With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following [examples](../examples).
 
+- `astro_binary` displays the default planar binary using `plots::system`.
 - `astro_viewer` shows an inclined binary with a shared XY and XYZ playback clock.
-  With `ASTRO_HDF5` enabled, pass an HDF5 path to open a recorded trajectory.
+- `astro_hdf5_viewer trajectory.h5` replays a saved trajectory when `ASTRO_HDF5` is enabled.
 - `astro_bench` displays the binary benchmark. Pass a directory to save
   `benchmark.png` without opening a window. Horizontal intervals show the middle
   half of trial runtimes. Diamonds identify nondominated settings.

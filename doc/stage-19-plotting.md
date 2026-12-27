@@ -6,8 +6,8 @@ The [standalone plotting guide](plotting.md) defines the current API and mathema
 reading convention. The standalone renderer is implemented through P4.10.
 The [Stage 19 usage guide](plotting.md#astro-runs-and-benchmarks) covers the
 run API, trajectory frames, scientific measurements, benchmark sweeps, HDF5
-and offscreen PNG output. The [viewer](../apps/viewer.cpp) and
-[benchmark comparison](../apps/bench.cpp) are separate applications.
+and offscreen PNG output. The [viewer](../examples/trajectory.cpp) and
+[benchmark comparison](../examples/benchmark.cpp) are examples using the public API.
 The research inventory below includes longer-term goals. See the
 [plotting TODOs](plotting.md#plotting-todos) for deferred work.
 
@@ -19,7 +19,7 @@ Each example starts from a fresh simulation. Use the optional GUI target for the
 
 ```cpp
 #include "astro.h"
-#include "plot/adapters/show.h"
+#include "plot.h"
 
 using namespace astro;
 
@@ -104,7 +104,7 @@ The [run options](../core/simulation/run.h) and simulation implementation follow
 
 ## Stage 19.2 — Plot architecture and ownership
 
-The numerical API in `plot/plot.h` builds figures and matrices. The optional
+The numerical API in `plot/figure.h` builds figures and matrices. The optional
 `plot/render.h` API provides standalone windows and embedded playback. Run the
 standalone tests in `plot/tests/` before adding any Astro adapters. Future scientific
 figures, including benchmark charts, all feed `plots::matrix`. Pass a flat list
