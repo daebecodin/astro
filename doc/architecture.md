@@ -420,6 +420,18 @@ If asynchronous output becomes necessary, use this design:
 
 This is a design constraint for future I/O. The current build integration introduces no worker threads or synchronization.
 
+## Future initial-condition files
+
+- [ ] Add `io::load("solar_system.csv")` to construct a particle batch directly
+  from initial conditions. Define the CSV columns, units and reference frame.
+  Validate particle IDs, masses, positions and velocities before returning the batch.
+- [ ] Demonstrate inspecting the batch with `io::print(particles)` and passing it
+  directly to `astro::make_simulation` without creating a trajectory file.
+- [ ] For recorded trajectories, make `io::initial(path)` verify that a frame exists
+  at the run's initial epoch using the recording metadata and actual timestamp.
+  If the initial state is absent or unverifiable, report that explicitly.
+  Keep `io::frame(path, 0)` available to inspect the first saved sample.
+
 ## Current ODE class layout
 
 **Source snapshot · Phase 2.4**  
