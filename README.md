@@ -82,3 +82,5 @@ To enable HDF5 storage, add `-o '&:with_hdf5=True'` to the Conan command.
 
 - [Architecture and API guide](doc/architecture.md)
 - [Astronomical presets](doc/presets.md)
+- [Scientific plotting](doc/plotting.md)
+- [Intended research](doc/research.md)
