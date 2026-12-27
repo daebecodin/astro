@@ -1,8 +1,13 @@
 /* Check direct summation, storage reuse and invalid inputs. */
 #include "core/system/gravity/direct_gravity.h"
+#include "math/vector/vec_arithmetic.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -90,6 +95,38 @@ template <typename real> class DirectGravityTest : public ::testing::Test
         EXPECT_NEAR(az, ez, tolerance);
     }
 
+    /** Irregular positions and masses, including a tracer and two bodies at the same place. */
+    void prepare_cluster(std::size_t n)
+    {
+        resize_fields(n);
+        std::mt19937_64 generator(n);
+        std::uniform_real_distribution<real> uniform(-1, 1);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            pos.set(i, {uniform(generator), uniform(generator), uniform(generator)});
+            masses[i] = std::abs(uniform(generator));
+        }
+        masses[1] = 0;
+        pos.set(n - 1, pos.at(0));
+    }
+
+    /** Visit pairs one at a time, as the unsoftened loop and small systems do. */
+    vec3_soa<real> pairwise(real softening)
+    {
+        using calc = math::grav::constant_type<real>;
+        const calc eps = softening;
+        vec3_soa<real> expected;
+        expected.resize(pos.size());
+        for (std::size_t i = 0; i < pos.size(); ++i)
+        {
+            for (std::size_t j = i + 1; j < pos.size(); ++j)
+            {
+                nbody::detail::accumulate_pair(pos, std::span<const real>{masses}, expected, i, j, calc{2}, eps * eps);
+            }
+        }
+        return expected;
+    }
+
     void reject_aliasing()
     {
         const std::span<const real> source_masses{masses};
@@ -165,6 +202,68 @@ TYPED_TEST(DirectGravityTest, SoftenedPairsMatchIndependentSourceSummation)
     {
         this->compare_sources(i, eps);
     }
+}
+
+/// Cover complete SIMD blocks and every possible number of bodies left over after them.
+TYPED_TEST(DirectGravityTest, SoftenedRowsAgreeWithPairs)
+{
+    using real = TypeParam;
+    constexpr real eps = 0.05;
+    for (std::size_t n : {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 64, 257})
+    {
+        this->prepare_cluster(n);
+        this->evaluate(eps);
+        const auto expected = this->pairwise(eps);
+
+        /* Rounding depends on the sizes that were added, not on a total that may nearly cancel. */
+        double largest = 0;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const auto [x, y, z] = expected.at(i);
+            largest = std::max(largest, std::hypot(double{x}, double{y}, double{z}));
+        }
+        const auto tolerance = static_cast<real>(n * std::numeric_limits<real>::epsilon() * largest);
+        std::array<double, 3> force{};
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            this->expect_acceleration(i, expected.at(i), tolerance);
+            const auto [x, y, z] = this->acc.at(i);
+            const double m = this->masses[i];
+            auto &[fx, fy, fz] = force;
+            fx += m * x;
+            fy += m * y;
+            fz += m * z;
+        }
+        /* Equal and opposite pair forces leave no net force on the system. */
+        for (double component : force)
+        {
+            EXPECT_NEAR(component, 0, n * tolerance) << n;
+        }
+    }
+}
+
+/// Small systems take the pair loop, so softening cannot change their results in any bit.
+TYPED_TEST(DirectGravityTest, SmallSoftenedSystemsUseTheExactPairLoop)
+{
+    for (std::size_t n = 2; n < nbody::detail::min_softened_row_bodies; ++n)
+    {
+        this->prepare_cluster(n);
+        this->evaluate(TypeParam{0.05});
+        const auto expected = this->pairwise(TypeParam{0.05});
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            EXPECT_EQ(this->acc.at(i), expected.at(i)) << n;
+        }
+    }
+}
+
+/// The unsoftened loop still detects a collision among many bodies.
+TYPED_TEST(DirectGravityTest, LargeCoincidentSystemsRequireSoftening)
+{
+    this->prepare_cluster(64);
+    EXPECT_THROW(this->evaluate(), std::domain_error);
+    EXPECT_NO_THROW(this->evaluate(TypeParam{0.05}));
+    EXPECT_TRUE(astro::numeric::finite(this->acc.at(0)));
 }
 
 TYPED_TEST(DirectGravityTest, CoincidentBodiesRequireSoftening)
