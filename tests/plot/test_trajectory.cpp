@@ -153,6 +153,22 @@ TEST(Stage19, LinkedMeasurements)
     EXPECT_THROW((void)plots::measurements(positions).total_energy(), std::invalid_argument);
 }
 
+/** Bodies released from rest fall straight together, so no frame has orbital elements. */
+TEST(Stage19, RadialMotionLeavesOrbitGaps)
+{
+    astro::particle_batch bodies;
+    const auto first = bodies.add({.mass = 1, .position = {-1, 0, 0}});
+    const auto second = bodies.add({.mass = 1, .position = {1, 0, 0}});
+    auto sim = astro::make_sim<astro::fixed::leapfrog>(std::move(bodies), .01);
+    const auto history = sim.run(.05);
+    const auto orbit = plots::orbit(history, first, second);
+    ASSERT_EQ(orbit.time.size(), history.frame_count());
+    for (const auto &element : {orbit.semi_major_axis, orbit.eccentricity, orbit.inclination, orbit.period})
+    {
+        EXPECT_TRUE(std::ranges::all_of(element.values(), [](double x) { return std::isnan(x); }));
+    }
+}
+
 #ifdef ASTRO_TEST_HDF5
 #include "io/hdf5.h"
 TEST_F(FileProjection, PhysicalReader)

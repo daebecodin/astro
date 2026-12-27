@@ -221,34 +221,32 @@ orbit::orbit(const astro::nbody::trajectory<R> &history, astro::particle::partic
     const astro::analysis::detail::recorded_pair pair(history, primary, target);
     std::vector<element> elements;
     elements.reserve(history.frame_count());
-    const auto gap = std::numeric_limits<R>::quiet_NaN();
+    constexpr auto gap = std::numeric_limits<R>::quiet_NaN();
+    /* A collision or degenerate orbit has no elements, which leaves a gap at that epoch. */
+    const element no_orbit{gap, gap, gap, gap, gap, gap, std::nullopt};
+    /* The conversion reports an undefined angle as zero. Show a gap so it cannot pass for a value. */
+    const auto hide_undefined = [gap](element values) {
+        auto &[a, e, inc, node, peri, phase, period] = values;
+        if (!std::isfinite(a))
+        {
+            a = gap;
+        }
+        if (astro::numeric::zero(e))
+        {
+            peri = gap;
+        }
+        if (inc == 0 || inc == std::numbers::pi_v<R>)
+        {
+            node = gap;
+        }
+        return values;
+    };
     for (std::size_t i = 0; i < history.frame_count(); ++i)
     {
         const auto sample = pair.at(i);
-        const auto mu = sample.mu();
-        try
-        {
-            auto values = astro::math::orbit::cartesian_to_keplerian(sample.position(), sample.velocity(), mu);
-            auto &[a, e, inc, node, peri, phase, period] = values;
-            if (!std::isfinite(a))
-            {
-                a = gap;
-            }
-            if (astro::numeric::zero(e))
-            {
-                peri = gap;
-            }
-            if (inc == 0 || inc == std::numbers::pi_v<R>)
-            {
-                node = gap;
-            }
-            elements.push_back(values);
-        }
-        catch (const std::domain_error &)
-        {
-            // A collision or degenerate orbit leaves a gap at this epoch.
-            elements.push_back({gap, gap, gap, gap, gap, gap, std::nullopt});
-        }
+        const auto elements_now =
+            astro::math::orbit::detail::recover_elements(sample.position(), sample.velocity(), sample.mu());
+        elements.push_back(elements_now.transform(hide_undefined).value_or(no_orbit));
     }
     auto field = [&](std::string name, auto member, std::string label = {}) {
         return detail::numeric_column(name, elements | std::views::transform(member), label);

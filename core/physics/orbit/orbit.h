@@ -13,6 +13,7 @@
 #include "math/vector/vec.h"
 
 #include <cmath>
+#include <expected>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -45,11 +46,22 @@ template <math::floating_point R = double> using orbital_input = orbital_element
 
 namespace detail
 {
+/** Why a relative state has no orbital elements. Checks that throw use the same wording. */
+struct orbit_error
+{
+    static constexpr const char *state = "Invalid relative Cartesian state";
+    static constexpr const char *momentum = "Orbital elements require nonzero, finite angular momentum";
+    static constexpr const char *radius = "Orbital radius and gravitational parameter must be finite and positive";
+    static constexpr const char *eccentricity = "Orbital eccentricity must be finite";
+    static constexpr const char *energy = "Semi-major axis requires positive gravity and finite, nonzero energy";
+    static constexpr const char *period = "Orbital period requires a finite, positive semi-major axis and gravity";
+};
+
 template <floating_point real> constexpr void check_orbital_parameters(real radius, real mu)
 {
     if (!math::physical::valid_orbital_parameters(radius, mu))
     {
-        throw std::domain_error("Orbital radius and gravitational parameter must be finite and positive");
+        throw std::domain_error(orbit_error::radius);
     }
 }
 
@@ -160,7 +172,7 @@ template <math::floating_point real> constexpr real semi_major_axis(real mu, rea
 {
     if (!detail::valid_semi_major_axis_inputs(mu, energy))
     {
-        throw std::domain_error("Semi-major axis requires positive gravity and finite, nonzero energy");
+        throw std::domain_error(detail::orbit_error::energy);
     }
 
     return -(mu / real{2}) / energy;
@@ -215,7 +227,7 @@ template <math::floating_point real> constexpr real orbital_period(real a, real 
 {
     if (!numeric::all_positive_finite(a, mu))
     {
-        throw std::domain_error("Orbital period requires a finite, positive semi-major axis and gravity");
+        throw std::domain_error(detail::orbit_error::period);
     }
 
     return real{2} * std::numbers::pi_v<real> * a * std::sqrt(a / mu);
@@ -486,7 +498,7 @@ constexpr vec3<real> orbital_normal(const vec3<real> &position, const vec3<real>
     real h_magnitude{math::vec::magnitude(h)};
     if (!numeric::positive_finite(h_magnitude))
     {
-        throw std::domain_error("Orbital elements require nonzero, finite angular momentum");
+        throw std::domain_error(orbit_error::momentum);
     }
     return math::vec::normalize(h);
 }
@@ -500,7 +512,7 @@ template <math::floating_point real> constexpr real checked_eccentricity(const v
     const real e = eccentricity(vector);
     if (!numeric::finite(e))
     {
-        throw std::domain_error("Orbital eccentricity must be finite");
+        throw std::domain_error(orbit_error::eccentricity);
     }
     return numeric::greater_than(e, angle_tolerance<real>) ? e : real{0};
 }
@@ -560,7 +572,60 @@ constexpr void set_orbit_size(orbital_elements<real> &elements, real energy, rea
         elements.true_anomaly = numeric::wrap_angle(elements.true_anomaly);
     }
 }
+
+/** Orbital elements, or the reason the state has none. */
+template <math::floating_point real> using recovered_elements = std::expected<orbital_elements<real>, const char *>;
+
+/**
+ * Recover elements without throwing when the state does not describe an orbit.
+ *
+ * A collision or purely radial motion is an ordinary event in a recorded history. Code that
+ * converts every frame can then handle it as a value:
+ *
+ *     const auto shown = recover_elements(position, velocity, mu).value_or(gap);
+ *
+ * cartesian_to_keplerian() is the public form and throws std::domain_error with the same reason.
+ */
+template <math::floating_point real>
+constexpr recovered_elements<real> recover_elements(const vec3<real> &position, const vec3<real> &velocity, real mu)
+{
+    if (!valid_cartesian_state(position, velocity, mu))
+    {
+        return std::unexpected(orbit_error::state);
+    }
+    if (!numeric::positive_finite(vec::magnitude(vec::cross(position, velocity))))
+    {
+        return std::unexpected(orbit_error::momentum);
+    }
+    if (!physical::valid_orbital_parameters(vec::magnitude(position), mu))
+    {
+        return std::unexpected(orbit_error::radius);
+    }
+    const auto e_vector = eccentricity_vector(position, velocity, mu);
+    if (!numeric::finite(eccentricity(e_vector)))
+    {
+        return std::unexpected(orbit_error::eccentricity);
+    }
+    const real energy = specific_orbital_energy(position, velocity, mu);
+    if (!numeric::finite(energy))
+    {
+        return std::unexpected(orbit_error::energy);
+    }
+    const bool bound = numeric::less_than(energy, real{0});
+    if (bound && !numeric::positive_finite(semi_major_axis(mu, energy)))
+    {
+        return std::unexpected(orbit_error::period);
+    }
+
+    /* The state describes an orbit, so none of the checks inside these steps can fail. */
+    orbital_elements<real> elements{};
+    elements.eccentricity = checked_eccentricity(e_vector);
+    set_angles(elements, orbital_normal(position, velocity), position, e_vector);
+    set_orbit_size(elements, energy, mu);
+    return elements;
+}
 } // namespace detail
+
 /**
  * Recover elements from h = r × v and the eccentricity vector. Parabolic orbits have infinite
  * a.
@@ -570,18 +635,12 @@ constexpr void set_orbit_size(orbital_elements<real> &elements, real energy, rea
 template <math::floating_point real>
 constexpr orbital_elements<real> cartesian_to_keplerian(const vec3<real> &position, const vec3<real> &velocity, real mu)
 {
-    if (!detail::valid_cartesian_state(position, velocity, mu))
+    const auto elements = detail::recover_elements(position, velocity, mu);
+    if (!elements)
     {
-        throw std::domain_error("Invalid relative Cartesian state");
+        throw std::domain_error(elements.error());
     }
-    const auto normal = detail::orbital_normal(position, velocity);
-    const auto e_vector = eccentricity_vector(position, velocity, mu);
-    orbital_elements<real> elements{};
-    const real energy = specific_orbital_energy(position, velocity, mu);
-    elements.eccentricity = detail::checked_eccentricity(e_vector);
-    detail::set_angles(elements, normal, position, e_vector);
-    detail::set_orbit_size(elements, energy, mu);
-    return elements;
+    return *elements;
 }
 
 /** Treat the xy-plane as the orbital plane. */

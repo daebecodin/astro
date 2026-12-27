@@ -44,4 +44,22 @@ TYPED_TEST(OrbitTest, EllipticAnomaliesPreserveQuadrants)
     EXPECT_THROW((void)mean_anomaly(angle, T{-1}), std::domain_error);
     EXPECT_THROW((void)mean_anomaly(std::numeric_limits<T>::infinity(), T{0}), std::domain_error);
 }
+
+/** Recorded histories contain collisions and radial motion, so these come back as values. */
+TYPED_TEST(OrbitTest, StatesWithoutAnOrbitReportTheReason)
+{
+    using T = TypeParam;
+    using astro::vec3;
+    using detail::orbit_error;
+    constexpr vec3<T> origin{0, 0, 0}, right{1, 0, 0}, up{0, 1, 0};
+
+    const auto circular = detail::recover_elements(right, up, T{1});
+    ASSERT_TRUE(circular.has_value());
+    EXPECT_EQ(circular->semi_major_axis, cartesian_to_keplerian(right, up, T{1}).semi_major_axis);
+
+    EXPECT_STREQ(detail::recover_elements(origin, up, T{1}).error(), orbit_error::momentum);
+    EXPECT_STREQ(detail::recover_elements(right, right, T{1}).error(), orbit_error::momentum);
+    EXPECT_STREQ(detail::recover_elements(right, up, T{0}).error(), orbit_error::state);
+    EXPECT_THROW((void)cartesian_to_keplerian(right, right, T{1}), std::domain_error);
+}
 } // namespace
