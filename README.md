@@ -131,8 +131,11 @@ Add these options to the Conan command for the optional parts.
 | `-o '&:with_hdf5=True'` | HDF5 storage |
 | `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
 
+The [build guide](doc/build.md) covers CMake without Conan, GCC and the example programs.
+
 ## Documentation
 
+- [Building and running](doc/build.md)
 - [Architecture and API guide](doc/architecture.md)
 - [Astronomical presets](doc/presets.md)
 - [Scientific plotting](doc/plotting.md)

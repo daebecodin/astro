@@ -625,10 +625,10 @@ ctest --test-dir build/plots-sdl --output-on-failure
 ./build/plots-sdl/tests/plots_example
 ```
 
-The macOS LLVM 20 profile used here enables link-time optimization. For that
-profile, add `-DCMAKE_EXE_LINKER_FLAGS_RELEASE="-fuse-ld=lld -Wl,--lto-O1"` to
-the GUI configure command to use the bundled LLVM linker. Other profiles can use
-their default linker.
+Clang 23 needs no extra linker setting. With the macOS LLVM 20 profile, linking a
+plotting program never finishes, because that profile enables link-time
+optimization. Add `-DCMAKE_EXE_LINKER_FLAGS_RELEASE="-fuse-ld=lld -Wl,--lto-O1"`
+to the GUI configure command to use the bundled LLVM linker at a lower level.
 
 For the root Conan build, enable `-o '&:with_plots=True'` after creating the
 ImPlot3D recipe. This enables `ASTRO_PLOT` and `PLOTS_GUI`. Both default to off.

@@ -29,7 +29,8 @@ Clang 17.
 **Order** — Each step adds as little as possible, so a failure has few possible causes. Take core
 and its tests first, then HDF5, then the plotting GUI.
 
-1. [ ] GCC on macOS, for the core headers and tests. Dependencies must be rebuilt for libstdc++.
+1. [x] GCC 16 on macOS, for the core, HDF5 and benchmark tests. The GUI needs Clang there, because
+   SDL requires Objective-C ARC.
 2. [ ] Automated builds, for example with GitHub Actions, for the macOS compilers above.
 3. [ ] GCC and Clang on Linux.
 4. [ ] Clang on Windows through `clang-cl`, with Microsoft's standard library.
