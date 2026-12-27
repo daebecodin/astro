@@ -4,6 +4,8 @@
 #include "figure.h"
 #include <cstddef>
 #include <gtest/gtest.h>
+#include <stdexcept>
+#include <utility>
 
 namespace
 {
@@ -159,6 +161,49 @@ TEST(Matrix, AutomaticAndExplicitRows)
     EXPECT_THROW(rows.spacing(-1), std::invalid_argument);
 }
 
+template <class T>
+concept subscriptable = requires(T layout) { std::forward<T>(layout)[0, 0]; };
+
+/// Named matrices lend their figures. A temporary would leave the reference dangling.
+static_assert(subscriptable<matrix &>);
+static_assert(subscriptable<const matrix &>);
+static_assert(!subscriptable<matrix>);
+static_assert(!subscriptable<const matrix>);
+
+TEST(Matrix, SubscriptFindsTheSameFiguresAsAt)
+{
+    const auto a = figure::xy().line("A", t, x);
+    const auto b = figure::xy().line("B", t, y);
+    const matrix featured({a, b, a}), grid(2, 2, {a, b, a}), rows({{a}, {b, a}});
+    for (const auto *layout : {&featured, &grid, &rows})
+    {
+        std::size_t missing = 0;
+        for (std::size_t row = 0; row <= layout->rows(); ++row)
+        {
+            for (std::size_t column = 0; column <= layout->columns(); ++column)
+            {
+                const figure *expected = nullptr;
+                try
+                {
+                    expected = &layout->at(row, column);
+                }
+                catch (const std::out_of_range &)
+                {
+                    ++missing;
+                    EXPECT_THROW((void)((*layout)[row, column]), std::out_of_range) << row << ", " << column;
+                    continue;
+                }
+                EXPECT_EQ(&((*layout)[row, column]), expected) << row << ", " << column;
+            }
+        }
+        /* Five cells lie past the edges. The grid and the short row each have one empty cell. */
+        EXPECT_EQ(missing, layout == &featured ? 5u : 6u);
+    }
+    /* The large left figure of a three-figure layout covers both rows. */
+    EXPECT_EQ(&(featured[0, 0]), &(featured[1, 0]));
+    EXPECT_EQ(&(featured[1, 1]), &featured.figures()[2]);
+}
+
 TEST(Matrix, IncrementalFillAndLinkValidation)
 {
     auto a = figure::xy().line("A", x, y);
@@ -176,6 +221,9 @@ TEST(Matrix, IncrementalFillAndLinkValidation)
     EXPECT_EQ(stack.columns(), 1u);
     auto c = figure::xy().line("C", x, y).xlim(1, 2);
     EXPECT_THROW(matrix({c, b.xlim(1, 3)}).sharex(), std::invalid_argument);
+    EXPECT_NO_THROW(matrix({c, b.xlim(1, 2)}).sharex());
+    static_assert(plots::limits{1, 2} == plots::limits{1, 2});
+    static_assert(plots::limits{1, 2} != plots::limits{1, 3} && plots::limits{1, 2} != plots::limits{0, 2});
     auto time = figure::xy().line(plots::series("t", x, "s"), plots::series("y", y));
     auto length = figure::xy().line(plots::series("x", x, "m"), plots::series("y", y));
     EXPECT_THROW(matrix({time, length}).sharex(), std::invalid_argument);

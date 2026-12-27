@@ -121,7 +121,10 @@ class display
 
   public:
     /// Retain an entire layout or promote a single figure to one pane.
-    explicit display(matrix layout, config settings = {}) : layout_(std::move(layout)), settings_(std::move(settings)) {}
+    explicit display(matrix layout, config settings = {})
+        : layout_(std::move(layout)), settings_(std::move(settings))
+    {
+    }
     explicit display(figure fig, config settings = {}) : display(matrix(1, 1), std::move(settings))
     {
         layout_.add(std::move(fig));
@@ -157,21 +160,14 @@ class display
     void show() const { plots::show(layout_, settings_); }
 };
 
-template <class Plot> display detail::displayable<Plot>::interface() const &
+/* Defined here because display and plots::show() need the complete figure and matrix classes. */
+template <class Plot> template <class Self> display detail::displayable<Plot>::interface(this Self &&self)
 {
-    return display(static_cast<const Plot &>(*this), {.interface = true});
+    return display(as_plot(std::forward<Self>(self)), {.interface = true});
 }
-template <class Plot> display detail::displayable<Plot>::interface() &&
+template <class Plot> template <class Self> void detail::displayable<Plot>::show(this Self &&self)
 {
-    return display(static_cast<Plot &&>(*this), {.interface = true});
-}
-template <class Plot> void detail::displayable<Plot>::show() const &
-{
-    plots::show(static_cast<const Plot &>(*this));
-}
-template <class Plot> void detail::displayable<Plot>::show() &&
-{
-    plots::show(static_cast<Plot &&>(*this));
+    plots::show(as_plot(std::forward<Self>(self)));
 }
 
 struct image_options

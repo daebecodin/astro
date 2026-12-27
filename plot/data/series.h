@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../config/style.h"
+#include "../detail/chain.h"
 
 #include <concepts>
 #include <cstddef>
@@ -12,6 +13,7 @@
 #include <span>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -34,12 +36,36 @@ class series
 
     /// Copy samples into immutable storage and retain their display metadata.
     series(std::string name, samples input, std::string unit = {}, plots::style appearance = {})
+        : series(std::move(name), std::vector<double>(input.begin(), input.end()), std::move(unit), appearance)
+    {
+    }
+
+    /**
+     * Take over a finished vector of samples.
+     *
+     *   series("Energy", std::move(values), "J");  moves the buffer, no samples are copied
+     *   series("Energy", values, "J");             copies once and leaves `values` unchanged
+     *
+     * The parameter accepts exactly std::vector<double>. Spans, arrays and braced pointer pairs
+     * such as {first, last} keep using the overload above. A plain vector parameter would make
+     * those braced calls ambiguous. Any spare capacity of a moved vector is kept until the last copy of the series
+     * is destroyed.
+     */
+    series(std::string name, std::same_as<std::vector<double>> auto input, std::string unit = {},
+           plots::style appearance = {})
         : appearance_(appearance), name_(std::move(name)), unit_(std::move(unit))
     {
+        /* An empty series stays without a buffer, which marks an absent coordinate or clock. */
         if (!input.empty())
         {
-            buffer_ = std::make_shared<const std::vector<double>>(input.begin(), input.end());
+            buffer_ = std::make_shared<const std::vector<double>>(std::move(input));
         }
+    }
+
+    /// Take over a finished vector of samples that has a style but no unit.
+    series(std::string name, std::same_as<std::vector<double>> auto input, std::same_as<plots::style> auto appearance)
+        : series(std::move(name), std::move(input), {}, appearance)
+    {
     }
 
     /// Relabel a shared sample buffer for a comparison legend.
@@ -97,18 +123,18 @@ class series
         return values().front();
     }
 
-    /** Default stroke or marker color when used as the final coordinate. */
-    series &color(rgb value) &
+    /**
+     * Set the default stroke or marker color, used when this series is the final coordinate.
+     *
+     * Chaining on a named series returns a reference to it. Chaining on a temporary returns a
+     * new series, which takes over the shared samples. A const series cannot be changed.
+     */
+    template <class Self>
+        requires(!std::is_const_v<std::remove_reference_t<Self>>)
+    decltype(auto) color(this Self &&self, rgb value)
     {
-        appearance_.color(value);
-        return *this;
-    }
-
-    /// Set the series color inherited by new datasets.
-    series color(rgb value) &&
-    {
-        appearance_.color(value);
-        return std::move(*this);
+        self.appearance_.color(value);
+        return detail::chain(std::forward<Self>(self));
     }
 
     /// Return the optional series color.

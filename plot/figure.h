@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -42,15 +43,39 @@ class display;
 
 namespace detail
 {
-/** Shared display shortcuts for individual figures and complete layouts. */
+/**
+ * Shared display shortcuts for figures and matrices.
+ *
+ * Plot is the class that inherits them. Self is the object they were called on, together with
+ * its constness and whether it is a temporary, so one function covers every kind of call:
+ *
+ *   fig.show()                 named or const object, copied so the caller keeps it
+ *   std::move(fig).show()      moved, the samples and settings are handed over
+ *   figure::xy().show()        temporary, moved
+ *   figure::xy().line(...)     a builder, shown as the figure it builds. Its setters return a
+ *             .show()          reference, so this counts as a named object and is copied
+ *
+ * Both are templates, so an address needs the kind of object: &figure::show<const figure &>.
+ */
 template <class Plot> struct displayable
 {
     /// Create a presentation with the research interface enabled.
-    [[nodiscard]] display interface() const &;
-    [[nodiscard]] display interface() &&;
+    template <class Self> [[nodiscard]] display interface(this Self &&self);
     /// Open a window using the ordinary session defaults.
-    void show() const &;
-    void show() &&;
+    template <class Self> void show(this Self &&self);
+
+  private:
+    /**
+     * Convert the caller to Plot and keep its constness and value category.
+     *
+     * A figure::builder derives from figure, so Self can be the builder. Only its figure part
+     * is displayed. The cast is a plain upcast and never copies.
+     */
+    template <class Self> [[nodiscard]] static constexpr decltype(auto) as_plot(Self &&self) noexcept
+    {
+        using target = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>, const Plot, Plot>;
+        return std::forward_like<Self>(static_cast<target &>(self));
+    }
 };
 
 class controls;
@@ -1466,6 +1491,21 @@ class matrix : public detail::displayable<matrix>
     /// Prevent a borrowed view from outliving its temporary owner.
     const figure &at(std::size_t, std::size_t) const && = delete;
 
+    /**
+     * Borrow the figure at a zero-based row and column, exactly as at() does.
+     *
+     *   const auto &energy = layout[1, 0];
+     *
+     * Throws std::out_of_range for a cell outside the matrix, past the end of a short row, or
+     * not filled yet. The reference is valid until the matrix changes or is destroyed.
+     */
+    [[nodiscard]] const figure &operator[](std::size_t row, std::size_t column) const &
+    {
+        return at(row, column);
+    }
+    /// Prevent a borrowed figure from outliving its temporary matrix.
+    const figure &operator[](std::size_t, std::size_t) const && = delete;
+
     /// Check whether planar panes share their horizontal range.
     [[nodiscard]] bool shares_x() const noexcept
     {
@@ -1641,12 +1681,7 @@ class matrix : public detail::displayable<matrix>
             mode = scaling;
             if (range && fixed && *range != *fixed)
             {
-                const auto [lo, hi] = *fixed;
-                const auto [a, b] = *range;
-                if (a != lo || b != hi)
-                {
-                    throw std::invalid_argument("Shared axes have conflicting limits");
-                }
+                throw std::invalid_argument("Shared axes have conflicting limits");
             }
             if (range)
             {

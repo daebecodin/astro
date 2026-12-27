@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
+#include <utility>
 
 namespace
 {
@@ -87,6 +88,40 @@ TEST_F(SDLWindow, DrawResizeCloseAndReopen)
     }
 }
 } // namespace
+
+/** Run the real window loop. A queued quit event closes each window on its first frame. */
+TEST(Display, ShowKeepsNamedPlotsAndMovesTemporaries)
+{
+    ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_VIDEO)) << SDL_GetError();
+    const auto open = [](auto &&plot) {
+        SDL_Event quit{};
+        quit.type = SDL_EVENT_QUIT;
+        ASSERT_TRUE(SDL_PushEvent(&quit));
+        std::forward<decltype(plot)>(plot).show();
+        /* show() returned because its window handled the event. */
+        EXPECT_FALSE(SDL_HasEvent(SDL_EVENT_QUIT));
+    };
+    constexpr double x[]{0, 1};
+    auto builder = plots::figure::xy().line("Test", x, x);
+    plots::figure fig = builder;
+    plots::matrix grid({fig, fig});
+    open(builder);
+    open(std::as_const(fig));
+    open(grid);
+    EXPECT_EQ(builder.lines().size(), 1u);
+    EXPECT_EQ(fig.lines().size(), 1u);
+    EXPECT_EQ(grid.size(), 2u);
+
+    open(std::move(builder));
+    open(std::move(fig));
+    open(std::move(grid));
+    EXPECT_TRUE(builder.lines().empty());
+    EXPECT_TRUE(fig.lines().empty());
+    EXPECT_EQ(grid.size(), 0u);
+
+    open(plots::figure::xy().line("Test", x, x));
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
 
 TEST(Export, OffscreenPNG)
 {

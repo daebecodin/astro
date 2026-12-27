@@ -4,7 +4,13 @@
 #include "figure.h"
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <concepts>
 #include <limits>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -27,6 +33,77 @@ TEST(Series, PreservesMetadataAndDoublePrecision)
     EXPECT_EQ(energy.values()[0], input[0]);
     EXPECT_EQ(energy.values()[1], input[1]);
     static_assert(std::same_as<decltype(energy.values()), std::span<const double>>);
+}
+
+template <class T>
+concept can_set_color = requires(T item) { std::forward<T>(item).color(plots::red); };
+
+/// Named objects chain by reference, temporaries by value, and const objects not at all.
+static_assert(std::same_as<decltype(std::declval<series &>().color(plots::red)), series &>);
+static_assert(std::same_as<decltype(std::declval<series>().color(plots::red)), series>);
+static_assert(!can_set_color<const series &>);
+static_assert(!can_set_color<const series>);
+/// Reading the color works on any of them.
+static_assert(std::same_as<decltype(std::declval<const series &>().color()), std::optional<plots::rgb>>);
+
+TEST(Series, ColorChainsOnNamedAndTemporarySeries)
+{
+    series energy("Energy", e, "J");
+    const auto *samples = energy.values().data();
+    EXPECT_EQ(&energy.color(plots::red).color(plots::blue), &energy);
+    EXPECT_EQ(energy.color(), plots::blue);
+
+    /* A temporary hands its shared samples over, so the values are not copied. */
+    const auto moved = std::move(energy).color({1, 2, 3});
+    EXPECT_EQ(moved.color(), plots::rgb(1, 2, 3));
+    EXPECT_EQ(moved.values().data(), samples);
+    EXPECT_EQ(moved.name(), "Energy");
+    EXPECT_EQ(moved.unit(), "J");
+
+    /* The result outlives the temporary it came from. */
+    const auto &extended = series("Kinetic", e).color(plots::red);
+    EXPECT_EQ(extended.name(), "Kinetic");
+    EXPECT_EQ(extended.values().back(), e[2]);
+}
+
+TEST(Series, MovedVectorKeepsItsBuffer)
+{
+    std::vector<double> values{1, 2, 3};
+    const auto *buffer = values.data();
+    const series energy("Energy", std::move(values), "J");
+    EXPECT_EQ(energy.values().data(), buffer);
+    EXPECT_EQ(energy.size(), 3u);
+    EXPECT_EQ(energy.unit(), "J");
+
+    std::vector<double> more{4, 5};
+    const auto *styled = more.data();
+    const series red("Red", std::move(more), plots::style().color(plots::red));
+    EXPECT_EQ(red.values().data(), styled);
+    EXPECT_EQ(red.color(), plots::red);
+    EXPECT_TRUE(red.unit().empty());
+
+    EXPECT_TRUE(series("Empty", std::vector<double>{}).empty());
+}
+
+/// Every other kind of input still copies, and leaves the caller's samples unchanged.
+TEST(Series, OtherInputsStillCopy)
+{
+    std::vector<double> named{1, 2, 3};
+    const std::vector<double> constant{1, 2, 3};
+    constexpr std::array array{1., 2., 3.};
+    const double raw[]{1, 2, 3};
+    const auto ink = plots::style().color(plots::blue);
+    for (const auto &item : {series("named", named), series("named", named, "s", ink), series("named", named, ink),
+                             series("constant", constant), series("span", plots::samples(named), ink),
+                             series("array", array), series("raw", raw, "s"),
+                             series("pointers", {raw, raw + 3}), series("pointer and size", {raw, 3}, "s")})
+    {
+        const auto values = item.values();
+        EXPECT_TRUE(std::ranges::equal(values, array)) << item.name();
+        EXPECT_NE(values.data(), named.data()) << item.name();
+        EXPECT_NE(values.data(), constant.data()) << item.name();
+    }
+    EXPECT_EQ(named, constant);
 }
 
 TEST(Series, OwnsInputAfterCallerMutationAndDestruction)

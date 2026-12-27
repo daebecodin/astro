@@ -3,10 +3,9 @@
  */
 #pragma once
 
+#include "../detail/chain.h"
 #include "curve.h"
 #include "points.h"
-
-#include <type_traits>
 
 namespace plots::detail
 {
@@ -100,17 +99,18 @@ class dataset
         auto &[data, settings] = self;
         auto &[type, appearance, mapped] = settings;
         appearance.points(std::move(values), self.size());
-        return finish(std::forward<Self>(self));
+        return chain(std::forward<Self>(self));
     }
 
     /** Map a field linearly to pixel radii. Constant fields use the midpoint. */
     template <class Self>
-    decltype(auto) size_by(this Self &&self, const series &field, float small = 2, float large = 8)
+    decltype(auto) size_by(this Self &&self, const series &field, float small = point_radius::small,
+                           float large = point_radius::large)
     {
         auto &[data, settings] = self;
         auto &[type, appearance, mapped] = settings;
         appearance.size_by(field, self.size(), small, large);
-        return finish(std::forward<Self>(self));
+        return chain(std::forward<Self>(self));
     }
 
     /** Preserve the public dataset type when chaining on a temporary. */
@@ -123,23 +123,10 @@ class dataset
         auto &[data, settings] = self;
         auto &[type, appearance, mapped] = settings;
         mapped = mapping::make(std::move(field));
-        return finish(std::forward<Self>(self));
+        return chain(std::forward<Self>(self));
     }
 
   private:
-    /** Chain lvalue updates by reference and transfer a temporary to its caller. */
-    template <class Self> static decltype(auto) finish(Self &&self)
-    {
-        if constexpr (std::is_lvalue_reference_v<Self>)
-        {
-            return (self);
-        }
-        else
-        {
-            return Self(std::move(self));
-        }
-    }
-
     /// Require matching nonempty coordinate arrays within the native count limit.
     static void check_size(samples x, samples y, samples z)
     {

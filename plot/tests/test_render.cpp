@@ -4,10 +4,15 @@
 #include "backend/colors.h"
 #include "backend/drawing.h"
 #include "render.h"
+#include <array>
+#include <concepts>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <implot.h>
 #include <implot3d.h>
+#include <limits>
+#include <numbers>
+#include <utility>
 
 namespace
 {
@@ -291,7 +296,7 @@ TEST(Render, ExtendedMarkersFollowDepthAndClipInThreeDimensions)
     detail::batch scratch;
     for (auto shape : {marker::star, marker::pentagon, marker::hexagon, marker::vertical, marker::horizontal})
     {
-        SCOPED_TRACE(static_cast<int>(shape));
+        SCOPED_TRACE(std::to_underlying(shape));
         const auto fig = figure::xyz().scatter("Depth", x, y, z, style().marker(shape, 8));
         for (bool reverse : {false, true})
         {
@@ -688,4 +693,102 @@ TEST(Display, FluentAndExplicitSettingsUseOneConfiguration)
     EXPECT_FALSE(window.settings().tooltip());
     auto plain = plots::display(fig);
     EXPECT_FALSE(plain.settings().panel());
+}
+
+/**
+ * Named and const plots keep their contents after being displayed. Temporaries hand them over.
+ * Each check takes a function that displays its argument, so interface() and show() share them.
+ */
+void check_callers(auto open)
+{
+    constexpr double x[]{0, 1};
+    const auto make = [&] { return plots::figure::xy().line("Test", x, x); };
+
+    auto builder = make();
+    static_assert(std::same_as<decltype(builder), plots::figure::builder<2>>);
+    open(builder);
+    open(std::as_const(builder));
+    EXPECT_EQ(builder.lines().size(), 1u);
+    /* A const object cannot be moved from, even when it is cast to a temporary. */
+    open(std::move(std::as_const(builder)));
+    EXPECT_EQ(builder.lines().size(), 1u);
+
+    plots::figure fig = builder;
+    open(fig);
+    open(std::as_const(fig));
+    EXPECT_EQ(fig.lines().size(), 1u);
+
+    plots::matrix grid({fig, fig});
+    open(grid);
+    open(std::as_const(grid));
+    EXPECT_EQ(grid.size(), 2u);
+
+    /* Moving a builder hands over its figure part, just as moving the figure does. */
+    open(std::move(builder));
+    EXPECT_TRUE(builder.lines().empty());
+    open(std::move(fig));
+    EXPECT_TRUE(fig.lines().empty());
+    open(std::move(grid));
+    EXPECT_EQ(grid.size(), 0u);
+
+    open(make());
+    open(plots::figure::xyz().line("Path", x, x, x));
+    open(plots::matrix({make(), make()}));
+}
+
+TEST(Display, InterfaceKeepsNamedPlotsAndMovesTemporaries)
+{
+    check_callers([](auto &&plot) {
+        const auto window = std::forward<decltype(plot)>(plot).interface();
+        static_assert(std::same_as<decltype(window), const plots::display>);
+        EXPECT_TRUE(window.settings().panel());
+    });
+}
+
+/// The CRTP base can still be named, and an address needs the kind of object it is called on.
+TEST(Display, BaseNameAndAddressesStayUsable)
+{
+    static_assert(std::derived_from<plots::figure, plots::detail::displayable<plots::figure>>);
+    static_assert(std::derived_from<plots::matrix, plots::detail::displayable<plots::matrix>>);
+    constexpr double x[]{0, 1};
+    const plots::figure fig = plots::figure::xy().line("Test", x, x);
+    constexpr auto open = &plots::figure::interface<const plots::figure &>;
+    EXPECT_TRUE(open(fig).settings().panel());
+    constexpr auto show = &plots::matrix::show<const plots::matrix &>;
+    static_assert(std::invocable<decltype(show), const plots::matrix &>);
+}
+
+/// Borders belong to the viewport, and undefined pixels never do.
+TEST(Geometry, ViewportContainsItsBorder)
+{
+    const plots::detail::viewport rect{{10, 20}, {30, 40}};
+    const auto [right, bottom] = rect.end();
+    EXPECT_EQ(right, 40);
+    EXPECT_EQ(bottom, 60);
+    EXPECT_TRUE(rect.contains({10, 20}));
+    EXPECT_TRUE(rect.contains({40, 60}));
+    EXPECT_FALSE(rect.contains({41, 30}));
+    EXPECT_FALSE(rect.contains({20, 19}));
+    EXPECT_FALSE(rect.contains({std::numeric_limits<float>::quiet_NaN(), 30}));
+}
+
+/// Check the view helpers at their boundaries.
+TEST(Geometry, AnglesSamplesAndChannels)
+{
+    using namespace plots::detail;
+    EXPECT_EQ(latest_sample(0, 5), 4u);
+    EXPECT_EQ(latest_sample(3, 5), 2u);
+    EXPECT_EQ(wrap_turn(359), 359);
+    EXPECT_EQ(wrap_turn(-370), -10);
+    EXPECT_FLOAT_EQ(radians(450), std::numbers::pi_v<float> / 2);
+    /* Screen Y grows downward, so a counterclockwise quarter turn points up. */
+    const auto [x, y] = rotate({2, 1}, {1, 1}, 0, 1);
+    EXPECT_FLOAT_EQ(x, 1);
+    EXPECT_FLOAT_EQ(y, 0);
+    for (int byte = 0; byte <= max_channel; ++byte)
+    {
+        EXPECT_EQ(channel_byte(channel_fraction(byte)), byte);
+    }
+    EXPECT_EQ(sample_alpha(.5f, {}, 7), .5f);
+    EXPECT_EQ(sample_alpha(.5f, std::array{1.f, .5f}, 1), .25f);
 }
