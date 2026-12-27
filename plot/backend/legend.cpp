@@ -5,10 +5,39 @@
 #include "drawing.h"
 #include "stroke.h"
 
+#include <utility>
+
 namespace plots::detail
 {
 namespace
 {
+/** Proportions of a legend. Lengths in font units scale with the legend's text size. */
+struct legend_layout
+{
+    static constexpr float sample = 3; /**< Width of the stroke and marker sample, in font sizes. */
+
+    /* A pane smaller than this, in font sizes, has no room for a readable entry. */
+    static constexpr float min_width = 7, min_height = 3;
+
+    /* The largest share of the pane a legend may cover before it scrolls. */
+    static constexpr float max_width = .85f, max_height = .55f;
+
+    static constexpr float scrollbar = 16;    /**< Space reserved for a scrollbar, in pixels. */
+    static constexpr float max_marker = .45f; /**< Largest marker radius that fits a row, in font sizes. */
+};
+
+/** Fit the content and an optional scrollbar into the space a legend may cover. */
+float legend_length(float content, float largest, bool scrollbar)
+{
+    return std::min(largest, content + (scrollbar ? legend_layout::scrollbar : 0));
+}
+
+/** Place a box at the start, middle or end of a padded span, for slots 0, 1 and 2. */
+float anchored(float origin, float space, float length, float pad, int slot)
+{
+    return origin + pad + (space - length - 2 * pad) * slot / 2;
+}
+
 /// Draw a miniature stroke and marker using the plotted item's appearance.
 void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 origin, float size)
 {
@@ -36,13 +65,13 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
         stroke line(appearance.pattern().value_or(pattern::solid));
         line.edge(size, 0, 1, [&](double a, double b) {
             list.AddLine({x + size * float(a), y}, {x + size * float(b), y}, paint((a + b) / 2),
-                         appearance.width().value_or(1.f));
+                         line_width(appearance));
         });
     }
     const bool marked = kind == primitive::scatter || appearance.marker_every() || appearance.marker_offset();
     const auto shape = appearance.marker().value_or(marked ? marker::circle : marker::none);
     draw_symbol(list, {x + size / 2, y}, shape, appearance, paint(.5),
-                std::min(appearance.marker_size().value_or(4.f), .45f * ImGui::GetFontSize()));
+                std::min(marker_radius(appearance), legend_layout::max_marker * ImGui::GetFontSize()));
 }
 } // namespace
 
@@ -66,12 +95,12 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
     const auto &[x, y] = origin;
     const auto &[width, height] = size;
     const float font = options.size().value_or(ImGui::GetFontSize());
-    if (rows.empty() || width < 7 * font || height < 3 * font)
+    if (rows.empty() || width < legend_layout::min_width * font || height < legend_layout::min_height * font)
     {
         return;
     }
     const float pad = options.padding(), gap = options.spacing();
-    const float sample = 3 * font, row = font + gap;
+    const float sample = legend_layout::sample * font, row = font + gap;
     const auto measure = [&](std::string_view label) {
         const auto [w, h] =
             ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0, label.data(), label.data() + label.size());
@@ -86,11 +115,11 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
         content = across ? content + length + gap : std::max(content, length);
     }
     const float desired = row * (across ? 1 : rows.size()) + 2 * pad;
-    const float h = std::min(height * .55f, desired + (across ? 16 : 0));
-    const float w = std::min(width * .85f, content + 2 * pad + (h < desired ? 16 : 0));
-    const auto loc = static_cast<int>(options.location());
-    const float left = x + pad + (width - w - 2 * pad) * (loc % 3) / 2;
-    const float top = y + pad + (height - h - 2 * pad) * (loc / 3) / 2;
+    const float h = legend_length(desired, height * legend_layout::max_height, across);
+    const float w = legend_length(content + 2 * pad, width * legend_layout::max_width, h < desired);
+    const auto loc = std::to_underlying(options.location());
+    const float left = anchored(x, width, w, pad, loc % 3);
+    const float top = anchored(y, height, h, pad, loc / 3);
     ImGui::SetCursorScreenPos({left, top});
     const auto [bg, edge] = colors.legend_colors();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, rgba(options.background().value_or(bg)));
@@ -112,7 +141,7 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
             }
             ImGui::PushID(static_cast<int>(i));
             const auto [lx, ly] = ImGui::GetCursorScreenPos();
-            const float length = measure(label);
+            const float length = measure(label), middle = ly + row / 2;
             const ImVec2 area{across ? length : std::max(1.f, w - 2 * pad), row};
             ImGui::InvisibleButton("entry", area);
             if (ImGui::IsItemClicked() && options.is_interactive())
@@ -140,12 +169,12 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
             const auto ink = ImGui::GetColorU32(hidden[item] ? ImGuiCol_TextDisabled : ImGuiCol_Text);
             const std::span<const ImU32> paint =
                 item < buffers.size() ? std::span<const ImU32>(buffers[item]) : std::span<const ImU32>{};
-            swatch(fig, static_cast<int>(item), paint, {lx, ly + row / 2}, sample);
+            swatch(fig, static_cast<int>(item), paint, {lx, middle}, sample);
             list.AddText(ImGui::GetFont(), font, {lx + sample + gap, ly + gap / 2}, ink, label.data(),
                          label.data() + label.size());
             if (hidden[item])
             {
-                list.AddLine({lx, ly + row / 2}, {lx + length, ly + row / 2}, ink);
+                list.AddLine({lx, middle}, {lx + length, middle}, ink);
             }
             ImGui::PopID();
         }

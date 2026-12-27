@@ -84,6 +84,8 @@ template <class Spec> void render(const drawing &item, batch &scratch)
         return spatial ? ImPlot3D::PlotToPixels(x[i], y[i], z[i]) : ImPlot::PlotToPixels(x[i], y[i]);
     };
 
+    /* Draw in batches so a long dashed path does not have to be buffered whole. */
+    constexpr std::size_t batch_vertices = 8192;
     stroke path(preset);
     auto previous = project(0);
     for (int i = 1; i < count; ++i)
@@ -115,7 +117,7 @@ template <class Spec> void render(const drawing &item, batch &scratch)
             {
                 ink.insert(ink.end(), spatial ? 1 : 2, colors[i - 1]);
             }
-            if (xs.size() >= 8192)
+            if (xs.size() >= batch_vertices)
             {
                 flush();
             }

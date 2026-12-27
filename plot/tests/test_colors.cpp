@@ -110,4 +110,33 @@ TEST(Colors, RejectsInvalidStylesWithoutChangingMapping)
     EXPECT_EQ(base.color(), blue);
     EXPECT_FALSE(mapped || base.marker());
 }
+/// Equal ratios cover equal distances on a logarithmic scale.
+TEST(Colors, NormalizeFollowsTheSelectedScale)
+{
+    using plots::scale, plots::detail::normalize;
+    EXPECT_FLOAT_EQ(normalize(10, {1, 100}, scale::logarithmic), .5f);
+    EXPECT_FLOAT_EQ(normalize(10, {1, 100}, scale::linear), 9.f / 99);
+    EXPECT_EQ(normalize(.1, {1, 100}, scale::logarithmic), 0.f);
+    EXPECT_EQ(normalize(1000, {1, 100}, scale::logarithmic), 1.f);
+}
+
+/// A label omits the parentheses when there is no unit.
+TEST(Colors, LabelsIncludeAvailableUnits)
+{
+    EXPECT_EQ(plots::detail::label_with_unit("Energy", "J"), "Energy (J)");
+    EXPECT_EQ(plots::detail::label_with_unit("Eccentricity", ""), "Eccentricity");
+}
+
+/// An empty range takes the first value, then only ever grows.
+TEST(Colors, RangesGrowToIncludeValues)
+{
+    limits range = detail::empty_range;
+    EXPECT_GT(range.lower, range.upper);
+    detail::extend(range, 3);
+    EXPECT_EQ(range, (limits{3, 3}));
+    detail::extend(range, {1, 2});
+    EXPECT_EQ(range, (limits{1, 3}));
+    detail::extend(range, 2);
+    EXPECT_EQ(range, (limits{1, 3}));
+}
 } // namespace

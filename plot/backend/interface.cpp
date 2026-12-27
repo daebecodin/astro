@@ -4,6 +4,8 @@
 #include "colors.h"
 #include "drawing.h"
 
+#include <utility>
+
 namespace plots::detail
 {
 namespace
@@ -12,14 +14,13 @@ namespace
 bool edit_color(const char *label, rgb &color)
 {
     auto &[r, g, b] = color;
-    float channels[]{r / 255.f, g / 255.f, b / 255.f};
+    float channels[]{channel_fraction(r), channel_fraction(g), channel_fraction(b)};
     if (!ImGui::ColorEdit3(label, channels, ImGuiColorEditFlags_NoInputs))
     {
         return false;
     }
-    const auto byte = [](float value) { return int(std::clamp(value, 0.f, 1.f) * 255 + .5f); };
     const auto &[red, green, blue] = channels;
-    color = rgb(byte(red), byte(green), byte(blue));
+    color = rgb(channel_byte(red), channel_byte(green), channel_byte(blue));
     return true;
 }
 
@@ -28,7 +29,7 @@ void camera_controls(camera &state, std::array<double, 3> &box)
 {
     auto &[angles, manual] = state;
     auto &[elevation, azimuth] = angles;
-    constexpr double min = -360, max = 360, small = .05, large = 5;
+    constexpr double min = -full_turn, max = full_turn, small = .05, large = 5;
     ImGui::SliderScalar("Elevation", ImGuiDataType_Double, &elevation, &min, &max, "%.1f");
     ImGui::SliderScalar("Azimuth", ImGuiDataType_Double, &azimuth, &min, &max, "%.1f");
     ImGui::SliderScalarN("Box XYZ", ImGuiDataType_Double, box.data(), 3, &small, &large, "%.2f",
@@ -38,7 +39,7 @@ void camera_controls(camera &state, std::array<double, 3> &box)
 /// Edit the legend anchor, interaction and pixel dimensions.
 void legend_controls(legend &options)
 {
-    int location = static_cast<int>(options.location());
+    int location = std::to_underlying(options.location());
     if (ImGui::Combo("Position", &location,
                      "Top left\0Top\0Top right\0Left\0Center\0Right\0Bottom left\0Bottom\0Bottom right\0"))
     {
@@ -76,9 +77,8 @@ void legend_controls(legend &options)
 bool dataset_controls(item_style &item)
 {
     auto &[kind, ink, mapping] = item;
-    float width = ink.width().value_or(1), size = ink.marker_size().value_or(4);
-    float opacity = ink.opacity().value_or(1);
-    int shape = static_cast<int>(ink.marker().value_or(kind == primitive::scatter ? marker::circle : marker::none));
+    float width = line_width(ink), size = marker_radius(ink), opacity = line_alpha(ink);
+    int shape = std::to_underlying(ink.marker().value_or(kind == primitive::scatter ? marker::circle : marker::none));
     if (ImGui::SliderFloat("Width", &width, .25f, 10, "%.2f", ImGuiSliderFlags_AlwaysClamp))
     {
         ink.width(width);
@@ -137,7 +137,7 @@ class controls
         auto &[fit, invert, bounds, zoom, ticks, numbers] = options;
         auto &[angles, manual] = state;
         ImGui::BeginDisabled(linked || fig.focus().has_value() || fig.equal_scale());
-        int selection = static_cast<int>(mode);
+        int selection = std::to_underlying(mode);
         if (ImGui::Combo("Scale", &selection, "Linear\0Log10\0Symmetric log\0"))
         {
             try
@@ -189,9 +189,11 @@ class controls
         ImGui::EndDisabled();
         ImGui::Checkbox("Invert", &invert);
         auto [notation, precision] = numbers.value_or(tick_format{});
-        int type = static_cast<int>(notation);
+        int type = std::to_underlying(notation);
         const bool changed = ImGui::Combo("Format", &type, "General\0Fixed\0Scientific\0");
-        if (ImGui::SliderInt("Precision", &precision, 0, 17, "%d", ImGuiSliderFlags_AlwaysClamp) || changed)
+        if (ImGui::SliderInt("Precision", &precision, 0, tick_format::max_precision, "%d",
+                             ImGuiSliderFlags_AlwaysClamp) ||
+            changed)
         {
             numbers = tick_format{static_cast<format>(type), precision};
         }
@@ -231,8 +233,7 @@ class controls
         {
             for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
             {
-                constexpr std::array names{"X", "Y", "Z"};
-                if (!ImGui::TreeNode(names[i]))
+                if (!ImGui::TreeNode(axis_names[i]))
                 {
                     continue;
                 }
@@ -265,7 +266,7 @@ class controls
         }
         if (ImGui::CollapsingHeader("Colormap"))
         {
-            int choice = static_cast<int>(map);
+            int choice = std::to_underlying(map);
             const bool changed = ImGui::Combo("Palette", &choice, palette_names.data(), int(palette_names.size()));
             if (ImGui::Checkbox("Reverse", &reverse) || changed)
             {

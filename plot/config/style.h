@@ -5,6 +5,7 @@
 
 #include "../detail/validation.h"
 #include "color.h"
+#include "defaults.h"
 #include "marker.h"
 #include "pattern.h"
 #include <concepts>

@@ -2,6 +2,7 @@
  * Validate optional per-point overrides and convert scalar values to marker radii.
  */
 #pragma once
+#include "../config/defaults.h"
 #include "mapping.h"
 
 namespace plots

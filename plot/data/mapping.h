@@ -5,10 +5,31 @@
 
 #include "../config/axis.h"
 
+#include <algorithm>
+#include <limits>
 #include <memory>
 
 namespace plots::detail
 {
+/** Bounds that contain nothing. Extending them with a value gives a range of just that value. */
+inline constexpr limits empty_range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+
+/** Grow bounds just enough to include a value. */
+constexpr void extend(limits &bounds, double value) noexcept
+{
+    auto &[lower, upper] = bounds;
+    lower = std::min(lower, value);
+    upper = std::max(upper, value);
+}
+
+/** Grow bounds just enough to include another range. */
+constexpr void extend(limits &bounds, limits other) noexcept
+{
+    const auto [lower, upper] = other;
+    extend(bounds, lower);
+    extend(bounds, upper);
+}
+
 /** A group can share one scalar field, including its precomputed extrema. */
 struct mapping
 {
@@ -42,6 +63,17 @@ inline float normalize(double value, limits range)
     }
     const double factor = std::isfinite(hi - lo) ? 1 : .5;
     return static_cast<float>((value * factor - lo * factor) / (hi * factor - lo * factor));
+}
+
+/** Position of a value between two limits on the selected scale. Logarithmic limits are positive. */
+inline float normalize(double value, limits range, scale mode)
+{
+    if (mode != scale::logarithmic)
+    {
+        return normalize(value, range);
+    }
+    const auto [lo, hi] = range;
+    return normalize(std::log(value), {std::log(lo), std::log(hi)});
 }
 
 /// Give a constant axis finite extent while preserving its scale domain.

@@ -3,17 +3,13 @@
  */
 #pragma once
 
+#include "geometry.h"
 #include "render.h"
 
 #include <imgui.h>
 
 namespace plots::detail
 {
-struct viewport
-{
-    ImVec2 origin, size;
-};
-
 /** Borrow one visible prefix and its full-resolution scalar colors. */
 struct drawing
 {
@@ -50,17 +46,14 @@ void setup_axes(const figure &, linked_axes &, const config &, bool manual, bool
 /** Accumulate one coordinate across datasets and panes, ignoring gaps and infinities. */
 inline void extend_bounds(limits &bounds, const figure &fig, std::size_t dimension)
 {
-    auto &[lo, hi] = bounds;
     for (const auto &item : fig.lines())
     {
         for (const auto coords = item->coordinates(); double value : coords[dimension])
         {
-            if (!std::isfinite(value))
+            if (std::isfinite(value))
             {
-                continue;
+                extend(bounds, value);
             }
-            lo = std::min(lo, value);
-            hi = std::max(hi, value);
         }
     }
 }

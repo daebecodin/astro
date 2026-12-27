@@ -89,8 +89,8 @@ class stroke
         {
             return;
         }
-        double phase = std::fmod(phase_ + std::fmod(first * length, period_), period_);
-        phase_ = std::fmod(phase_ + std::fmod(length, period_), period_);
+        double phase = advanced(first * length);
+        phase_ = advanced(length);
         if (last <= first)
         {
             return;
@@ -120,6 +120,12 @@ class stroke
     }
 
   private:
+    /** Phase after a distance. Reducing the distance first keeps precision on very long edges. */
+    [[nodiscard]] double advanced(double distance) const
+    {
+        return std::fmod(phase_ + std::fmod(distance, period_), period_);
+    }
+
     pattern value_;
     std::span<const int> steps_;
     double period_{}, phase_{};
@@ -132,8 +138,8 @@ inline bool clip_axis(double start, double end, double lo, double hi, double &fi
     {
         return start >= lo && start <= hi;
     }
-    const double a = (lo - start) / (end - start);
-    const double b = (hi - start) / (end - start);
+    const auto crossing = [&](double bound) { return (bound - start) / (end - start); };
+    const double a = crossing(lo), b = crossing(hi);
     first = std::max(first, std::min(a, b));
     last = std::min(last, std::max(a, b));
     return first < last;

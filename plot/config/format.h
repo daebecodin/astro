@@ -4,8 +4,10 @@
 #pragma once
 
 #include "../detail/validation.h"
+#include "defaults.h"
 
 #include <algorithm>
+#include <format>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -63,14 +65,17 @@ struct tick_set
 struct tick_format
 {
     format mode{format::general};
-    int precision{6};
+    int precision{default_digits::axis};
+
+    /** Enough digits to print any double and read back the same value. */
+    static constexpr int max_precision = std::numeric_limits<double>::max_digits10;
 
     /// Check precision against the decimal round-trip limit for double values.
     void validate() const
     {
-        if (precision < 0 || precision > std::numeric_limits<double>::max_digits10)
+        if (precision < 0 || precision > max_precision)
         {
-            throw std::invalid_argument("Expected precision between 0 and 17");
+            throw std::invalid_argument(std::format("Expected precision between 0 and {}", max_precision));
         }
     }
     /// Return the numeric conversion character corresponding to the requested notation.

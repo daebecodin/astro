@@ -16,6 +16,18 @@ namespace plots
 {
 namespace
 {
+/** Length of a pane covering a fraction of the layout. Panes and gaps together fill `total`. */
+float pane_length(float fraction, float total, float gap)
+{
+    return fraction * (total + gap) - gap;
+}
+
+/** Position of a pane that begins at a fraction of the layout. */
+float pane_start(float origin, float fraction, float total, float gap)
+{
+    return origin + fraction * (total + gap);
+}
+
 /// Center visible axes on the current endpoint of the tracked dataset.
 void focus_limits(const figure &fig, std::size_t count)
 {
@@ -25,14 +37,17 @@ void focus_limits(const figure &fig, std::size_t count)
     }
     const auto &[index, r] = *fig.focus();
     const auto [x, y, z] = fig.lines()[index]->coordinates();
-    const auto i = count ? count - 1 : x.size() - 1;
+    const auto i = detail::latest_sample(count, x.size());
+    const auto [x0, x1] = detail::around(x[i], r);
+    const auto [y0, y1] = detail::around(y[i], r);
     if (fig.spatial())
     {
-        ImPlot3D::SetupAxesLimits(x[i] - r, x[i] + r, y[i] - r, y[i] + r, z[i] - r, z[i] + r, ImPlot3DCond_Always);
+        const auto [z0, z1] = detail::around(z[i], r);
+        ImPlot3D::SetupAxesLimits(x0, x1, y0, y1, z0, z1, ImPlot3DCond_Always);
     }
     else
     {
-        ImPlot::SetupAxesLimits(x[i] - r, x[i] + r, y[i] - r, y[i] + r, ImPlotCond_Always);
+        ImPlot::SetupAxesLimits(x0, x1, y0, y1, ImPlotCond_Always);
     }
 }
 
@@ -41,7 +56,8 @@ void hover(const std::string &label, const std::array<samples, 3> &coordinates, 
 {
     const auto &[x, y, z] = coordinates;
     const auto [px, py] = z.empty() ? ImPlot::PlotToPixels(x[i], y[i]) : ImPlot3D::PlotToPixels(x[i], y[i], z[i]);
-    if (!ImGui::IsMouseHoveringRect({px - 7, py - 7}, {px + 7, py + 7}))
+    constexpr float reach = 7; /* Pixels from the endpoint that still count as hovering. */
+    if (!ImGui::IsMouseHoveringRect({px - reach, py - reach}, {px + reach, py + reach}))
     {
         return;
     }
@@ -62,8 +78,7 @@ void hover(const std::string &label, const std::array<samples, 3> &coordinates, 
 /** Start linked views at the union of their data. Explicit limits stay locked. */
 std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t dimension)
 {
-    constexpr double infinity = std::numeric_limits<double>::infinity();
-    limits bounds{infinity, -infinity};
+    limits bounds = detail::empty_range;
     bool log = false;
     for (const auto &fig : layout.figures())
     {
@@ -130,14 +145,8 @@ bool setup_camera(const figure &fig, detail::camera &camera, const config &setti
         }
     }
     // Both inputs share these angles. Always prevents a second native rotation.
-    if (std::abs(elevation) >= 360)
-    {
-        elevation = std::remainder(elevation, 360.);
-    }
-    if (std::abs(azimuth) >= 360)
-    {
-        azimuth = std::remainder(azimuth, 360.);
-    }
+    elevation = detail::wrap_turn(elevation);
+    azimuth = detail::wrap_turn(azimuth);
     ImPlot3D::SetupBoxRotation(elevation, azimuth, false, ImPlot3DCond_Always);
     return reset;
 }
@@ -275,15 +284,11 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
             else if (mapped)
             {
                 const auto &[field, bounds] = *mapped;
-                const auto &[lo, hi] = *range;
                 const double value = field.values()[j];
-                const float t = scaling == plots::scale::logarithmic
-                                    ? detail::normalize(std::log(value), {std::log(lo), std::log(hi)})
-                                    : detail::normalize(value, *range);
-                color = ImPlot::SampleColormap(t, map);
+                color = ImPlot::SampleColormap(detail::normalize(value, *range, scaling), map);
             }
             auto &[r, g, b, alpha] = color;
-            alpha = appearance.opacity().value_or(1.f) * (opacity.empty() ? 1.f : opacity[j]);
+            alpha = detail::sample_alpha(detail::line_alpha(appearance), opacity, j);
             buffer.push_back(ImGui::ColorConvertFloat4ToU32(color));
         }
     }
@@ -513,13 +518,13 @@ void playback::draw(bool transparent)
     {
         const auto &fig = layout_.figures()[i];
         const auto [x, y, w, h] = layout_.placement(i);
-        const float pane_width = w * (width + dx) - dx;
-        const float pane_height = h * (height + dy) - dy;
+        const float pane_width = pane_length(w, width, dx);
+        const float pane_height = pane_length(h, height, dy);
         if (pane_width < 1 || pane_height < 1)
         {
             continue;
         }
-        ImGui::SetCursorScreenPos({left + x * (width + dx), top + y * (height + dy)});
+        ImGui::SetCursorScreenPos({pane_start(left, x, width, dx), pane_start(top, y, height, dy)});
         ImGui::PushID(static_cast<int>(i));
         const auto rect =
             draw_figure(fig, figures_[i], scratch_, links_, {pane_width, pane_height}, elapsed_, settings_);

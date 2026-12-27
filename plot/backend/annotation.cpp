@@ -3,7 +3,6 @@
  */
 #include "colors.h"
 #include "drawing.h"
-#include <numbers>
 
 namespace plots::detail
 {
@@ -31,10 +30,14 @@ void arrow(ImDrawList &list, ImVec2 tip, ImVec2 offset, ImU32 ink)
     {
         return;
     }
-    const float scale = std::min(1.f, 7.f / length);
+    /* The arrowhead is head_length pixels long and shrinks with a leader shorter than that. */
+    constexpr float head_length = 7, half_width = .45f;
+    const float scale = std::min(1.f, head_length / length);
     const float u = dx * scale, v = dy * scale;
     list.AddLine({x + dx, y + dy}, tip, ink);
-    list.AddTriangleFilled(tip, {x + u - .45f * v, y + v + .45f * u}, {x + u + .45f * v, y + v - .45f * u}, ink);
+    /* Step back along the leader, then sideways by a signed fraction of the head length. */
+    const auto corner = [&](float side) { return ImVec2{x + u - side * v, y + v + side * u}; };
+    list.AddTriangleFilled(tip, corner(half_width), corner(-half_width), ink);
 }
 
 // Extend the box away from the anchor, centering it on axes with no offset.
@@ -55,7 +58,7 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     const auto &[x, y] = anchor;
     const auto [dx, dy] = style.offset();
     const auto ink = [&](std::optional<rgb> color) {
-        auto value = color ? rgba(*color) : ImGui::GetStyleColorVec4(ImGuiCol_Text);
+        auto value = color.transform(rgba).value_or(ImGui::GetStyleColorVec4(ImGuiCol_Text));
         auto &[red, green, blue, alpha] = value;
         alpha *= style.opacity();
         return ImGui::GetColorU32(value);
@@ -65,9 +68,10 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     auto *font = ImGui::GetFont();
     const auto [width, height] = font->CalcTextSizeA(size, std::numeric_limits<float>::max(), 0, text.c_str());
     constexpr float pad = 3;
-    const float w = width + 2 * pad, h = height + 2 * pad;
-    const float left = edge(x, dx, w), top = edge(y, dy, h);
-    const ImVec2 lo{left, top}, hi{left + w, top + h};
+    const ImVec2 box{width + 2 * pad, height + 2 * pad};
+    const float left = edge(x, dx, box.x), top = edge(y, dy, box.y);
+    const viewport frame{{left, top}, box};
+    const auto lo = frame.origin, hi = frame.end();
     if (style.has_arrow())
     {
         arrow(list, anchor, {dx, dy}, color);
@@ -86,14 +90,13 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     {
         return;
     }
-    const float theta = std::remainder(style.angle(), 360.f) * std::numbers::pi_v<float> / 180;
-    const float c = std::cos(theta), s = std::sin(theta);
-    const float cx = x + dx, cy = y + dy;
+    const float theta = radians(style.angle());
+    const float cosine = std::cos(theta), sine = std::sin(theta);
+    const ImVec2 center{x + dx, y + dy};
     for (int i = begin; i < list.VtxBuffer.Size; ++i)
     {
         auto &[pos, uv, tint] = list.VtxBuffer[i];
-        const auto [px, py] = pos;
-        pos = {cx + c * (px - cx) + s * (py - cy), cy - s * (px - cx) + c * (py - cy)};
+        pos = rotate(pos, center, cosine, sine);
     }
 }
 } // namespace
@@ -109,9 +112,9 @@ bool inside(const figure &fig, const std::array<double, 3> &point, std::size_t c
 
     const auto &[index, radius] = *fig.focus();
     const auto [xs, ys, zs] = fig.lines()[index]->coordinates();
-    const auto i = count ? count - 1 : xs.size() - 1;
-    return std::abs(x - xs[i]) <= radius && std::abs(y - ys[i]) <= radius &&
-           (!fig.spatial() || std::abs(z - zs[i]) <= radius);
+    const auto i = latest_sample(count, xs.size());
+    const auto within = [&](double value, samples path) { return std::abs(value - path[i]) <= radius; };
+    return within(x, xs) && within(y, ys) && (!fig.spatial() || within(z, zs));
 }
 
 /// Convert data coordinates to screen pixels using the active 2D or 3D projection.
@@ -150,14 +153,11 @@ void project_notes(const figure &fig, std::size_t count, double elapsed, std::ve
 /// Render projected annotations in the current pane's clipping rectangle.
 void draw_notes(const figure &fig, viewport rect, std::span<const projected_note> labels)
 {
-    const auto &[origin, size] = rect;
-    const auto &[left, top] = origin;
-    const auto &[width, height] = size;
     auto &list = *ImGui::GetWindowDrawList();
-    list.PushClipRect(origin, {left + width, top + height}, true);
+    list.PushClipRect(rect.origin, rect.end(), true);
     for (const auto &[index, x, y] : labels)
     {
-        if (left <= x && x <= left + width && top <= y && y <= top + height)
+        if (rect.contains({x, y}))
         {
             draw_note(list, fig.annotations()[index], {x, y});
         }

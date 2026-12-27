@@ -5,6 +5,7 @@
 
 #include "config/axis.h"
 #include "config/config.h"
+#include "config/defaults.h"
 #include "config/legend.h"
 #include "data/group.h"
 #include "primitives/annotation.h"
@@ -207,10 +208,7 @@ class figure : public detail::displayable<figure>
             {
                 extent = bounds;
             }
-            const auto [lo, hi] = bounds;
-            auto &[lower, upper] = *extent;
-            lower = std::min(lo, lower);
-            upper = std::max(hi, upper);
+            detail::extend(*extent, bounds);
         }
         if (extent)
         {
@@ -477,7 +475,7 @@ class figure : public detail::displayable<figure>
         }
         const auto [x, y, z] = (*it)->coordinates();
         const auto valid = [radius](double value) {
-            return std::isfinite(value - radius) && std::isfinite(value + radius) && value - radius < value + radius;
+            return detail::valid_range(value - radius, value + radius, false);
         };
         if (!std::ranges::all_of(x, valid) || !std::ranges::all_of(y, valid) || !std::ranges::all_of(z, valid))
         {
@@ -508,7 +506,8 @@ class figure : public detail::displayable<figure>
         }
     }
 
-    axes_type axes_{detail::axis_state{"X"}, detail::axis_state{"Y"}, detail::axis_state{"Z"}};
+    axes_type axes_{detail::axis_state{detail::axis_names[0]}, detail::axis_state{detail::axis_names[1]},
+                    detail::axis_state{detail::axis_names[2]}};
     bool equal_{}, fit_{}, manual_title_{};
     bool spatial_;
     view initial_{};
@@ -526,7 +525,7 @@ class figure : public detail::displayable<figure>
     palette palette_{viridis};
     std::optional<limits> color_limits_;
     bool bar_{};
-    detail::tick_format color_format_{format::general, 4};
+    detail::tick_format color_format_{format::general, detail::default_digits::colorbar};
     std::optional<focus_target> focus_;
     series timeline_, times_;
     double seconds_{};
@@ -625,7 +624,7 @@ class figure::builder final : public figure
         return constrain(0, lo, hi, true);
     }
     /// Select X tick notation and precision.
-    builder &xformat(format mode, int digits = 6)
+    builder &xformat(format mode, int digits = detail::default_digits::axis)
     {
         return numbers(0, mode, digits);
     }
@@ -661,7 +660,7 @@ class figure::builder final : public figure
         return constrain(1, lo, hi, true);
     }
     /// Select Y tick notation and precision.
-    builder &yformat(format mode, int digits = 6)
+    builder &yformat(format mode, int digits = detail::default_digits::axis)
     {
         return numbers(1, mode, digits);
     }
@@ -702,7 +701,7 @@ class figure::builder final : public figure
         return constrain(2, lo, hi, true);
     }
     /// Select Z tick notation and precision.
-    builder &zformat(format mode, int digits = 6)
+    builder &zformat(format mode, int digits = detail::default_digits::axis)
         requires(dimensions == 3)
     {
         return numbers(2, mode, digits);
@@ -1001,7 +1000,8 @@ class figure::builder final : public figure
     }
 
     /// Map a scalar field to marker radii in pixels.
-    builder &size_by(const series &field, float small = 2, float large = 8)
+    builder &size_by(const series &field, float small = detail::point_radius::small,
+                     float large = detail::point_radius::large)
     {
         return point_options([&](auto &ink, std::size_t n) { ink.size_by(field, n, small, large); });
     }
@@ -1071,7 +1071,7 @@ class figure::builder final : public figure
         return *this;
     }
     /// Configure the visible scalar scale and its numeric formatting.
-    builder &colorbar(format mode = format::general, int digits = 4)
+    builder &colorbar(format mode = format::general, int digits = detail::default_digits::colorbar)
     {
         const detail::tick_format next{mode, digits};
         next.validate();
@@ -1109,7 +1109,7 @@ class figure::builder final : public figure
     }
 
     /** Play the supplied timestamps over a duration in wall seconds. */
-    builder &animate(samples times, double seconds = 10)
+    builder &animate(samples times, double seconds = detail::playback_seconds)
     {
         check_clock(times, seconds);
         assign_clock(series("", times), seconds);
@@ -1117,7 +1117,7 @@ class figure::builder final : public figure
     }
 
     /** Reuse the same timestamps for plotted coordinates and playback. */
-    builder &animate(std::same_as<series> auto times, double seconds = 10)
+    builder &animate(std::same_as<series> auto times, double seconds = detail::playback_seconds)
     {
         check_clock(times.values(), seconds);
         assign_clock(std::move(times), seconds);
@@ -1391,7 +1391,7 @@ class matrix : public detail::displayable<matrix>
     }
 
     /// Validate every pane before installing one immutable playback clock.
-    matrix &animate(std::same_as<series> auto clock, double seconds = 10)
+    matrix &animate(std::same_as<series> auto clock, double seconds = detail::playback_seconds)
     {
         if (figures_.empty())
         {
@@ -1409,7 +1409,7 @@ class matrix : public detail::displayable<matrix>
     }
 
     /// Supply a numerical clock in the same coordinate order as the pane samples.
-    matrix &animate(samples times, double seconds = 10)
+    matrix &animate(samples times, double seconds = detail::playback_seconds)
     {
         return animate(series("", times), seconds);
     }
@@ -1639,7 +1639,7 @@ class matrix : public detail::displayable<matrix>
                 throw std::invalid_argument("Shared axes require matching scales");
             }
             mode = scaling;
-            if (range && fixed)
+            if (range && fixed && *range != *fixed)
             {
                 const auto [lo, hi] = *fixed;
                 const auto [a, b] = *range;

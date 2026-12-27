@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "defaults.h"
+
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -25,7 +27,7 @@ struct rgb
     /// Reject channel values outside the inclusive range 0 through 255.
     static constexpr std::uint8_t channel(int value)
     {
-        if (value < 0 || value > 255)
+        if (value < 0 || value > detail::max_channel)
         {
             throw std::invalid_argument("RGB channels must be between 0 and 255");
         }

@@ -24,6 +24,9 @@ enum class scale
 struct limits
 {
     double lower, upper;
+
+    /** Exact bounds, as required for panes that share an axis. */
+    constexpr bool operator==(const limits &) const = default;
 };
 
 /** Resolved settings consumed directly by either backend. */
@@ -44,6 +47,12 @@ struct axis_options
     std::shared_ptr<const tick_set> ticks;
     std::optional<tick_format> numbers;
 };
+
+/** Label a quantity with its unit, such as "Energy (J)". A quantity without a unit stands alone. */
+inline std::string label_with_unit(const std::string &name, const std::string &unit)
+{
+    return unit.empty() ? name : name + " (" + unit + ")";
+}
 
 /// Validate increasing finite bounds and any positive-domain constraint.
 inline limits checked_range(double lo, double hi, bool positive)
@@ -163,7 +172,7 @@ struct axis_state
         {
             return unit.empty() ? fallback : unit;
         }
-        return unit.empty() ? name : name + " (" + unit + ")";
+        return label_with_unit(name, unit);
     }
 
     /// Replace the displayed axis label and suppress later inference.

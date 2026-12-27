@@ -26,8 +26,7 @@ box_bounds data_bounds(const figure &fig)
             result[i] = *range;
             continue;
         }
-        constexpr double infinity = std::numeric_limits<double>::infinity();
-        limits bounds{infinity, -infinity};
+        limits bounds = empty_range;
         extend_bounds(bounds, fig, i);
         const auto [lo, hi] = bounds;
         if (lo > hi)
@@ -58,10 +57,24 @@ void plane(const guide &guide, const box_bounds &bounds)
     const auto &[x, y, z] = coordinates;
     ImPlot3DSpec spec;
     spec.FillColor = rgba(ink.color().value_or(gray));
-    spec.FillAlpha = ink.opacity().value_or(.16f);
+    spec.FillAlpha = ink.opacity().value_or(style_defaults::plane_opacity);
     spec.Flags =
         ImPlot3DQuadFlags_NoLines | ImPlot3DQuadFlags_NoMarkers | ImPlot3DQuadFlags_NoFit | ImPlot3DQuadFlags_NoLegend;
     ImPlot3D::PlotQuad("##plane", x.data(), y.data(), z.data(), 4, spec);
+}
+
+/** Place a label just inside the start of its line, moving it only as needed to stay visible. */
+ImVec2 label_position(viewport rect, ImVec2 line, ImVec2 text, bool horizontal)
+{
+    constexpr float along = 4, above = 2; /* Gaps in pixels beside and above the line. */
+    const auto &[left, top] = rect.origin;
+    const auto &[x, y] = line;
+    const auto &[width, height] = text;
+    if (horizontal)
+    {
+        return {left + along, std::max(top + above, y - height - above)};
+    }
+    return {std::min(x + along, left + rect.size.x - width - along), top + along};
 }
 
 /// Clip a horizontal or vertical reference to the planar viewport.
@@ -81,20 +94,20 @@ void reference_line(const guide &guide, viewport rect)
     }
     const auto [x, y] = ImPlot::PlotToPixels(horizontal ? x0 : value, horizontal ? value : y0);
     const auto color =
-        with_alpha(ImGui::ColorConvertFloat4ToU32(rgba(ink.color().value_or(gray))), ink.opacity().value_or(1));
+        with_alpha(ImGui::ColorConvertFloat4ToU32(rgba(ink.color().value_or(gray))),
+                   line_alpha(ink));
     auto &list = *ImPlot::GetPlotDrawList();
     stroke path(ink.pattern().value_or(pattern::solid));
     const auto point = [&](double t) {
         return horizontal ? ImVec2{left + float(t) * w, y} : ImVec2{x, top + float(t) * h};
     };
+    const float thickness = line_width(ink);
     path.edge(horizontal ? w : h, 0, 1,
-              [&](double a, double b) { list.AddLine(point(a), point(b), color, ink.width().value_or(1)); });
+              [&](double a, double b) { list.AddLine(point(a), point(b), color, thickness); });
     if (!label.empty())
     {
-        const auto [width, height] = ImGui::CalcTextSize(label.c_str());
-        const float tx = horizontal ? left + 4 : std::min(x + 4, left + w - width - 4);
-        const float ty = horizontal ? std::max(top + 2, y - height - 2) : top + 4;
-        list.AddText({tx, ty}, color, label.c_str());
+        const auto position = label_position(rect, {x, y}, ImGui::CalcTextSize(label.c_str()), horizontal);
+        list.AddText(position, color, label.c_str());
     }
 }
 } // namespace
@@ -110,8 +123,7 @@ void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, st
         const auto coords = fig.lines()[index]->coordinates();
         for (std::size_t i = 0; i < coords.size(); ++i)
         {
-            const auto v = count ? coords[i][count - 1] : coords[i].back();
-            bounds[i] = {v - r, v + r};
+            bounds[i] = around(coords[i][latest_sample(count, coords[i].size())], r);
         }
     }
     if (!fig.spatial())
@@ -142,16 +154,11 @@ void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, st
 /** Pick a single visible sample in projected pixels across all visible datasets. */
 void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, std::size_t count)
 {
-    const auto &[origin, size] = rect;
-    const auto &[left, top] = origin;
-    const auto &[w, h] = size;
-    const ImVec2 end{left + w, top + h};
-    if (!ImGui::IsWindowHovered() || !ImGui::IsMouseHoveringRect(origin, end))
+    if (!ImGui::IsWindowHovered() || !ImGui::IsMouseHoveringRect(rect.origin, rect.end()))
     {
         return;
     }
     const auto mouse = ImGui::GetMousePos();
-    const auto [mx, my] = mouse;
     const auto &[scale, buffers, hidden, camera, labels, extent] = cache;
     double best = std::numeric_limits<double>::infinity();
     std::size_t item{}, sample{};
@@ -195,13 +202,11 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
                 continue;
             }
             const auto point = project(fig, x[j], y[j], depth);
-            const auto [px, py] = point;
-            if (!(px >= left && py >= top && px <= left + w && py <= top + h))
+            if (!rect.contains(point))
             {
                 continue;
             }
-            const double dx = px - mx, dy = py - my;
-            const double distance = dx * dx + dy * dy;
+            const double distance = squared_distance(point, mouse);
             if (distance >= best)
             {
                 continue;
@@ -249,22 +254,24 @@ namespace plots::detail
 /** Label the original values on an evenly spaced log-domain ramp. */
 void log_bar(const std::string &label, double lo, double hi, ImVec2 size, int map, const char *fmt)
 {
-    const auto [x, y] = ImGui::GetCursorScreenPos();
-    const auto [w, h] = size;
+    const viewport rect{ImGui::GetCursorScreenPos(), size};
+    const auto &[x, y] = rect.origin;
     const auto font = ImGui::GetFontSize();
-    const float height = h - 3 * font;
+    const float height = size.y - 3 * font;
     auto &list = *ImGui::GetWindowDrawList();
-    list.PushClipRect({x, y}, {x + w, y + h}, true);
+    list.PushClipRect(rect.origin, rect.end(), true);
     const auto ink = ImGui::GetColorU32(ImGuiCol_Text);
     list.AddText({x, y}, ink, label.c_str());
     if (height > 0)
     {
         const auto paint = [&](float t) { return ImGui::ColorConvertFloat4ToU32(ImPlot::SampleColormap(t, map)); };
-        for (int i = 0; i < 128; ++i)
+        constexpr int bands = 128; /* Enough strips for the color ramp to look continuous. */
+        const auto ramp = [&](float t) { return y + 2 * font + t * height; };
+        for (int i = 0; i < bands; ++i)
         {
-            const float t = i / 128.f, u = (i + 1) / 128.f;
+            const float t = float(i) / bands, u = float(i + 1) / bands;
             const auto a = paint(1 - t), b = paint(1 - u);
-            list.AddRectFilledMultiColor({x, y + 2 * font + t * height}, {x + font, y + 2 * font + u * height}, a, a, b,
+            list.AddRectFilledMultiColor({x, ramp(t)}, {x + font, ramp(u)}, a, a, b,
                                          b);
         }
         const int steps = std::clamp(int(height / (2 * font)), 1, 5);
@@ -272,7 +279,7 @@ void log_bar(const std::string &label, double lo, double hi, ImVec2 size, int ma
         {
             const float t = float(i) / steps;
             char value[48];
-            std::snprintf(value, sizeof(value), fmt, std::exp(std::lerp(std::log(hi), std::log(lo), double(t))));
+            std::snprintf(value, sizeof(value), fmt, interpolate(hi, lo, t, scale::logarithmic));
             list.AddText({x + 1.3f * font, y + 1.5f * font + t * height}, ink, value);
         }
     }

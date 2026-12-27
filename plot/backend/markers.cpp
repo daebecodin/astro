@@ -18,13 +18,15 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     const auto [x, y] = center;
     const auto alpha = marker_alpha(appearance);
     const auto paint = [&](std::optional<rgb> value) {
-        return with_alpha(value ? ImGui::ColorConvertFloat4ToU32(rgba(*value)) : color, alpha);
+        return with_alpha(value.transform(packed).value_or(color), alpha);
     };
     const auto edge = paint(appearance.marker_edge());
     const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill());
-    const float width = appearance.marker_width().value_or(appearance.width().value_or(1.f));
+    const float width = appearance.marker_width().value_or(line_width(appearance));
     const auto bar = [&](float dx, float dy) { list.AddLine({x - dx, y - dy}, {x + dx, y + dy}, edge, width); };
     constexpr float pi = std::numbers::pi_v<float>;
+    constexpr float diagonal = .707f;  /* 1/√2, so a cross reaches the same radius as a plus. */
+    constexpr float star_inner = .42f; /* Inner corners of a star relative to its points. */
     int count = 0;
     float angle = -pi / 2;
     switch (shape)
@@ -51,13 +53,13 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
         }
         [[fallthrough]];
     case marker::cross:
-        bar(radius * .707f, radius * .707f);
-        bar(radius * .707f, -radius * .707f);
+        bar(radius * diagonal, radius * diagonal);
+        bar(radius * diagonal, -radius * diagonal);
         return;
     case marker::square:
         count = 4;
         angle = pi / 4;
-        radius *= 1.414f;
+        radius *= 1.414f; /* √2 makes the half side equal the radius. */
         break;
     case marker::diamond:
         count = 4;
@@ -91,8 +93,8 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     for (int i = 0; i < count; ++i)
     {
         const float theta = angle + 2 * pi * i / count;
-        const float r = shape == marker::star && i % 2 ? .42f * radius : radius;
-        points[i] = {x + r * std::cos(theta), y + r * std::sin(theta)};
+        const float r = shape == marker::star && i % 2 ? star_inner * radius : radius;
+        points[i] = on_circle(center, r, theta);
     }
     if (shape == marker::star)
     {
@@ -107,6 +109,12 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
 
 namespace
 {
+/** Number of samples from start up to, but not including, end when taking every stride-th one. */
+constexpr int stride_count(int start, int end, int stride) noexcept
+{
+    return 1 + (end - 1 - start) / stride;
+}
+
 /// Resolve the marker style at a given sample index.
 style point_ink(const item_appearance &appearance, std::size_t i)
 {
@@ -128,7 +136,7 @@ style point_ink(const item_appearance &appearance, std::size_t i)
         }
         if (!opacity.empty())
         {
-            ink.marker_opacity(marker_alpha(appearance) * opacity[i]);
+            ink.marker_opacity(sample_alpha(marker_alpha(appearance), opacity, i));
         }
     }
     return ink;
@@ -141,20 +149,16 @@ void symbols_2d(const drawing &item, marker shape, std::size_t start, std::size_
     const auto &[kind, appearance, mapped] = item.settings();
     const auto [x, y, z] = item.coordinates();
     auto &list = *ImGui::GetWindowDrawList();
-    const auto &[origin, size] = rect;
-    const auto [left, top] = origin;
-    const auto [width, height] = size;
-    const auto radius = appearance.marker_size().value_or(4.f);
+    const auto radius = marker_radius(appearance);
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, false, index, true));
     if (clip)
     {
-        list.PushClipRect(origin, {left + width, top + height}, true);
+        list.PushClipRect(rect.origin, rect.end(), true);
     }
     for (std::size_t i = start; i < static_cast<std::size_t>(count); i += stride)
     {
         const auto center = ImPlot::PlotToPixels(x[i], y[i]);
-        const auto [px, py] = center;
-        if (!(px >= left && py >= top && px <= left + width && py <= top + height))
+        if (!rect.contains(center))
         {
             continue;
         }
@@ -200,7 +204,7 @@ void draw_markers(const drawing &item, batch &scratch)
     auto *xs = x.data() + start;
     auto *ys = y.data() + start;
     auto *zs = fig.spatial() ? z.data() + start : nullptr;
-    const int n = 1 + (count - 1 - start) / stride;
+    const int n = stride_count(start, count, stride);
     const bool custom = appearance.points() || (colors && appearance.marker_opacity());
     scratch.clear();
     auto &[sx, sy, sz, ink, fills, edges, sizes] = scratch;
@@ -222,12 +226,11 @@ void draw_markers(const drawing &item, batch &scratch)
             {
                 const auto local = point_ink(appearance, i);
                 const auto paint = [&](std::optional<rgb> value) {
-                    const auto packed = value    ? ImGui::ColorConvertFloat4ToU32(rgba(*value))
-                                        : colors ? colors[i]
-                                                 : base;
-                    return with_alpha(packed, marker_alpha(local));
+                    /* Prefer an explicit edge or fill color, then the mapped color, then the series color. */
+                    const auto ink = value.transform(packed).value_or(colors ? colors[i] : base);
+                    return with_alpha(ink, marker_alpha(local));
                 };
-                sizes.push_back(local.marker_size().value_or(4.f));
+                sizes.push_back(marker_radius(local));
                 edges.push_back(paint(local.marker_edge()));
                 fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
             }
