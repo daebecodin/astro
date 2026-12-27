@@ -1,3 +1,4 @@
+# Exercise core, benchmark and optional storage and plotting adapters independently.
 find_package(GTest REQUIRED)
 include(GoogleTest)
 
@@ -53,3 +54,17 @@ if(ASTRO_HDF5)
     target_link_libraries(hdf5_tests PRIVATE astro_hdf5 GTest::gtest_main)
     gtest_discover_tests(hdf5_tests)
 endif()
+
+if(ASTRO_PLOT)
+    add_executable(trajectory_plot_tests plot/test_trajectory.cpp)
+    target_link_libraries(trajectory_plot_tests PRIVATE astro_plots GTest::gtest_main)
+    if(ASTRO_HDF5)
+        target_link_libraries(trajectory_plot_tests PRIVATE astro_hdf5)
+        target_compile_definitions(trajectory_plot_tests PRIVATE ASTRO_TEST_HDF5)
+    endif()
+    gtest_discover_tests(trajectory_plot_tests)
+endif()
+
+add_executable(bench_tests test_bench.cpp)
+target_link_libraries(bench_tests PRIVATE astro GTest::gtest_main)
+gtest_discover_tests(bench_tests)
