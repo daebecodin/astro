@@ -6,8 +6,20 @@
 #include "measurements.h"
 #include "plot/render.h"
 
+#include <utility>
+
 namespace plots
 {
+    namespace detail
+    {
+        /// Plot a group of measured components against their shared recording times.
+        inline void show_components(const std::pair<series, group>& samples)
+        {
+            const auto& [time, components] = samples;
+            show(figure::xy().line(time, components));
+        }
+    }
+
     /// Display a recorded XY projection without advancing a solver.
     inline void system(const trajectory::detail::recording auto& history)
     {
@@ -25,17 +37,16 @@ namespace plots
     template<class R>
     void energy(const astro::nbody::trajectory<R>& history)
     {
-        measurements data(history);
-        const group components("Energy", {data.kinetic_energy(), data.potential_energy(),
-                                           data.total_energy()});
-        show(figure::xy().line(data.time(), components));
+        const measurements data(history);
+        detail::show_components({data.time(), group("Energy", {
+            data.kinetic_energy(), data.potential_energy(), data.total_energy()})});
     }
 
     /// Display the three components of recorded linear momentum.
     template<class R>
     void momentum(const astro::nbody::trajectory<R>& history)
     {
-        measurements data(history);
-        show(figure::xy().line(data.time(), data.linear_momentum()));
+        const measurements data(history);
+        detail::show_components({data.time(), data.linear_momentum()});
     }
 }
