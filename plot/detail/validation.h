@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <functional>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -40,14 +41,10 @@ constexpr bool valid_range(double lo, double hi, bool log) noexcept
 /** Preserve irregular spacing while rejecting ties, reversals and nonfinite samples. */
 constexpr bool increasing(std::span<const double> values) noexcept
 {
-    for (std::size_t i = 0; i < values.size(); ++i)
-    {
-        if (!std::isfinite(values[i]) || (i && values[i] <= values[i - 1]))
-        {
-            return false;
-        }
-    }
-    return true;
+    const auto finite = [](double value) { return std::isfinite(value); };
+    /* Two neighbors in the wrong order, or equal, are the first pair with left >= right. */
+    return std::ranges::all_of(values, finite) &&
+           std::ranges::adjacent_find(values, std::ranges::greater_equal{}) == values.end();
 }
 
 /**
