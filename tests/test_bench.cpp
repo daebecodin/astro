@@ -181,6 +181,9 @@ TEST(Bench, AllMethodsAndBuilder)
     EXPECT_THROW((void)tolerances{-1.}, std::invalid_argument);
 }
 
+/** One timed run without a warmup. GCC 16 crashes when this is declared inside the template below. */
+constexpr bench_options once{.trials = 1, .warmup = 0};
+
 /// A method sweep and explicit against() calls must register the same rows in the same order.
 template <math::floating_point R, std::size_t T> void expect_matching_rows(const tolerances<T> &errors)
 {
@@ -188,7 +191,6 @@ template <math::floating_point R, std::size_t T> void expect_matching_rows(const
     bodies.add({"A", R{0.5}, 0, {R{0.5}, 0, 0}, {0, R{0.5}, 0}});
     bodies.add({"B", R{0.5}, 0, {R{-0.5}, 0, 0}, {0, R{-0.5}, 0}});
     const auto initial = make_system(bodies);
-    constexpr bench_options once{.trials = 1, .warmup = 0};
     constexpr steps sizes{.02, .01};
     constexpr integrators solvers{rk4, rkf45, dopri54, rkf78, vern65, gr15};
 
