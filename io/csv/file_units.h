@@ -55,8 +55,7 @@ template <class Unit, std::size_t N>
 /**
  * The units of a trajectory: those of `time` and `x`. The other columns are converted to them.
  *
- * Without any units, the numbers stay plain. The file has no masses, so the mass unit stays the
- * kilogram.
+ * Without any units, the numbers stay plain. In a file without masses, the mass unit is the kilogram.
  */
 [[nodiscard]] inline astro::unit_system trajectory_units(const csv_reader &file)
 {
@@ -71,6 +70,7 @@ template <class Unit, std::size_t N>
         file.fail(std::format("The column names no unit, but '{}' does. Name all units or none", example), *plain);
     }
     return {.length = unit_of(file, csv_schema::position[0], length_units),
+            .mass = file.find(csv_schema::mass) ? unit_of(file, csv_schema::mass, mass_units) : units::kilogram,
             .time = unit_of(file, csv_schema::time, time_units)};
 }
 

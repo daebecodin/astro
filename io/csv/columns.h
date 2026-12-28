@@ -33,8 +33,18 @@ inline constexpr std::array particle_columns{
     id, name, mass, gm, radius, position[0], position[1], position[2], velocity[0], velocity[1], velocity[2]};
 
 /** Every column that a trajectory can have. */
-inline constexpr std::array trajectory_columns{time,        id,          name,        position[0], position[1],
-                                               position[2], velocity[0], velocity[1], velocity[2]};
+inline constexpr std::array trajectory_columns{
+    time, id, name, mass, radius, position[0], position[1], position[2], velocity[0], velocity[1], velocity[2]};
+
+/** Columns of the step data, next to `time`. */
+inline constexpr std::string_view timestep = "timestep";
+inline constexpr std::string_view evaluations = "evaluations";
+inline constexpr std::string_view rejections = "rejections";
+inline constexpr std::array diagnostic_columns{time, timestep, evaluations, rejections};
+
+/* The files that can belong to a trajectory: `orbit.run.csv` and `orbit.diagnostics.csv`. */
+inline constexpr std::string_view run_file = "run";
+inline constexpr std::string_view diagnostics_file = "diagnostics";
 } // namespace io::csv_schema
 
 namespace io::detail
@@ -182,6 +192,16 @@ inline constexpr std::array<std::string_view, 3> squared{"^2", "²", "2"};
     auto column = batch;
     column.length = find_unit(unit, length_units);
     return column.conversion_to(batch).length;
+}
+
+/** Unit systems convert no plain times, but only the scale matters. So the time stands in for a length. */
+[[nodiscard]] inline astro::coordinate_conversion time_conversion(std::string_view unit,
+                                                                  const astro::unit_system &batch)
+{
+    const auto as_length = [](const units::time &time) {
+        return astro::unit_system{.length = {time.seconds, time.symbol}};
+    };
+    return as_length(find_unit(unit, time_units)).conversion_to(as_length(batch.time)).length;
 }
 
 [[nodiscard]] inline astro::coordinate_conversion mass_conversion(std::string_view unit,

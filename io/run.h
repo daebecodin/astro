@@ -15,10 +15,11 @@
 #include <cstddef>
 #include <filesystem>
 #include <format>
-#include <optional>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace io::detail
 {
@@ -36,6 +37,7 @@ concept saved_run = requires(const File &file, std::size_t index) {
 template <math::floating_point R> struct run_plan
 {
     nbody::recorder<R> capture;
+    std::shared_ptr<const nbody::run_settings<R>> settings;
     ode::endpoint endpoint;
     R target;
 };
@@ -62,7 +64,8 @@ template <math::floating_point R, class Solver>
     nbody::recorder<R> capture(std::move(sampling));
     capture.initialize(sim.system());
     check_complete_start(capture.options(), capture.ids().size() == sim.system().particles().size());
-    return {std::move(capture), endpoint, target};
+    auto settings = nbody::detail::make_run_settings(sim.system(), sim.solver(), capture);
+    return {std::move(capture), std::make_shared<const nbody::run_settings<R>>(std::move(settings)), endpoint, target};
 }
 
 /** Where a fixed method stops if it takes full steps only. This repeats the additions of the solver. */
@@ -146,7 +149,7 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
     }
 
     const auto &saved = *metadata->settings;
-    const auto wanted = nbody::detail::make_run_settings(sim.system(), sim.solver(), plan.capture);
+    const auto &wanted = *plan.settings;
     require(saved.solver() == wanted.solver(), "holds a run with another integrator or other solver settings");
     require(saved.source() == wanted.source(), "holds a run with other particles, units or gravity settings");
     const bool same_sampling = saved.cadence() == wanted.cadence() && saved.contents() == wanted.contents() &&
@@ -158,6 +161,12 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
 
     /* The request includes the complete start and the settings match, so the file has it as well. */
     require(file.frame_count() != 0 && starts_from(file, sim), "holds a run from other positions or velocities");
+
+    /* A format with several files, or one that anybody can edit, has to look at every line. */
+    if constexpr (requires { file.check_complete(); })
+    {
+        file.check_complete();
+    }
 }
 
 /**
@@ -168,10 +177,10 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
  */
 template <math::floating_point R, class Solver>
 void record_run(const std::filesystem::path &path, nbody::simulation<R, Solver> sim, astro::time_input duration,
-                run_plan<R> plan, bool overwrite, const auto &create)
+                run_plan<R> plan, bool overwrite, std::vector<std::string_view> companions, const auto &create)
 {
-    const unfinished_file file(path, overwrite);
-    std::optional writer(create(file.path()));
+    const unfinished_file file(path, overwrite, std::move(companions));
+    auto writer = create(file.path(), plan.settings);
     const auto first_step = sim.solver().get_nstep();
     const auto record = [&] {
         sim.record(duration, plan.capture, *writer, plan.endpoint);
@@ -192,17 +201,19 @@ void record_run(const std::filesystem::path &path, nbody::simulation<R, Solver> 
 /**
  * Make sure that `path` holds the requested run.
  *
- * `open(path)` returns a saved run and `create(path)` a new recording destination.
+ * `open(path)` returns a saved run. `create(path, settings)` returns a pointer to a new recording
+ * destination. `companions` names the additional files of the format, as in unfinished_file.
  */
 template <math::floating_point R, class Solver>
 void run_to_file(const std::filesystem::path &path, const nbody::simulation<R, Solver> &sim, astro::time_input duration,
-                 nbody::run_options sampling, bool overwrite, const auto &open, const auto &create)
+                 nbody::run_options sampling, bool overwrite, std::vector<std::string_view> companions,
+                 const auto &open, const auto &create)
 {
     auto plan = plan_run(sim, duration, std::move(sampling));
     if (!overwrite && std::filesystem::exists(path))
     {
         return check_same_run(path, open(path), sim, plan);
     }
-    record_run(path, sim, duration, std::move(plan), overwrite, create);
+    record_run(path, sim, duration, std::move(plan), overwrite, std::move(companions), create);
 }
 } // namespace io::detail

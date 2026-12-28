@@ -9,11 +9,19 @@
 #include "units/system/normalization.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <limits>
 #include <random>
+#include <thread>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 /* Most tests use double. This builds every member for float as well. */
 template class io::hdf5_reader<float>;
@@ -237,6 +245,26 @@ TEST_F(FileTest, RecognizesARunByItsEndpoint)
         }
     }
 }
+
+#ifndef _WIN32
+/** HDF5 locks a file while it writes. Reading waits a moment, and then says what the problem is. */
+TEST_F(FileTest, WaitsForALockedFile)
+{
+    const io::hdf5 recording(file);
+    recording.write(presets::binary());
+    const auto lock = ::open(file.c_str(), O_RDWR);
+    ASSERT_EQ(::flock(lock, LOCK_EX), 0);
+    const auto refused = common::capture_failure([&] { (void)recording.read(); });
+    EXPECT_TRUE(refused.value_or("").contains("Another program is writing to the file"));
+
+    std::thread other([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        ::close(lock);
+    });
+    EXPECT_NO_THROW((void)recording.read());
+    other.join();
+}
+#endif
 
 /** A run that fails after some steps keeps them under its temporary name and never touches the old file. */
 TEST_F(FileTest, UnfinishedRunsKeepTheirFramesAndTheOldFile)

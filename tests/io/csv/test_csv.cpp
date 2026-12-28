@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <random>
+#include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #if __has_include(<sys/resource.h>)
@@ -17,7 +19,8 @@
 #endif
 
 /* Most tests use double. This builds loading and saving for float as well. */
-template astro::particle::particle_batch<float> io::csv::load<float>(std::optional<astro::unit_system>) const;
+template astro::nbody::initial_conditions<float> io::csv::load<float>(const astro::unit_system &,
+                                                                      io::load_options) const;
 template void io::csv::write<float>(const astro::particle::particle_batch<float> &, io::csv_options) const;
 
 namespace
@@ -33,16 +36,26 @@ class CsvTest : public ::testing::Test
         std::filesystem::temp_directory_path() / ("astro-csv-" + std::to_string(std::random_device{}()) + ".csv");
     const io::csv file{path};
 
+    /** The settings and the step data of a trajectory. */
+    const std::filesystem::path run_path = io::detail::companion_path(path, "run");
+    const std::filesystem::path diagnostics_path = io::detail::companion_path(path, "diagnostics");
+    const std::filesystem::path partial_path = io::detail::partial_path(path);
+
     void TearDown() override
     {
-        std::filesystem::remove(path);
+        for (const auto &main : {path, partial_path})
+        {
+            std::filesystem::remove(main);
+            std::filesystem::remove(io::detail::companion_path(main, "run"));
+            std::filesystem::remove(io::detail::companion_path(main, "diagnostics"));
+        }
     }
 
     /** Load particles from a file with this text. */
     particle_batch<> load(const std::string &text, std::optional<unit_system> units = units::astronomical) const
     {
         std::ofstream(path, std::ios::binary) << text;
-        return file.load(units);
+        return (units ? file.load(*units) : file.load()).particles;
     }
 
     /** Read a trajectory from a file with this text. */
@@ -71,7 +84,12 @@ class CsvTest : public ::testing::Test
 
     std::string contents() const
     {
-        std::ifstream in(path, std::ios::binary);
+        return contents(path);
+    }
+
+    static std::string contents(const std::filesystem::path &from)
+    {
+        std::ifstream in(from, std::ios::binary);
         return {std::istreambuf_iterator<char>(in), {}};
     }
 };
@@ -232,7 +250,7 @@ TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
         {"id,time,x [AU],y [AU],z [AU]\n",
          "line 1, column 'time': The column names no unit, but 'x [AU]' does. Name all units or none"},
         {"time,x,y,z,vy\n", "line 1: Missing column 'vx'"},
-        {"time,x,y,z,mass\n", "line 1: Unknown column 'mass'"},
+        {"time,x,y,z,gm\n", "line 1: Unknown column 'gm'"},
         {"time,x,y,z\n", "line 1: The file has no samples"},
         {"time,x,y,z\n1,0,0,0\n0,0,0,0\n", "line 3, column 'time': The times must increase. Sort the lines by time"},
         {pair + "1,0,Sun,0,0,0\n2,0,Sun,0,0,0\n", "line 5: ID 1 is missing at time 1"},
@@ -240,6 +258,10 @@ TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
         {pair + "1,2,Mars,0,0,0\n", "line 4, column 'id': ID 2 does not appear at the first time"},
         {pair + "0,0,Sun,0,0,0\n", "line 4, column 'id': Line 2 already has ID 0 at this time"},
         {pair + "1,1,Mars,0,0,0\n", "line 4, column 'name': ID 1 is 'Earth' at the first time"},
+        {"time,x,y,z,mass,radius\n0,0,0,0,1,2\n1,0,0,0,3,2\n",
+         "line 3, column 'mass': ID 0 has another value at the first time"},
+        {"time,x,y,z,mass,radius\n0,0,0,0,1,2\n1,0,0,0,1,3\n",
+         "line 3, column 'radius': ID 0 has another value at the first time"},
         {"time,x,y,z\n0,0,0,0\n1,0,0,0\n1,1,0,0\n", "line 4: ID 1 does not appear at the first time"},
     };
     for (const auto &[text, message] : trajectories)
@@ -315,17 +337,16 @@ TYPED_TEST_SUITE(CsvRoundTrip, Reals);
 struct unit_example
 {
     unit_system units;
-    bool in_particles;  /**< Mass, length and time have a symbol. */
-    bool in_trajectory; /**< Length and time have one. */
+    bool named; /**< Mass, length and time have a symbol. */
 };
 const std::vector<unit_example> all_kinds_of_units{
-    {units::si, true, true},
-    {units::astronomical, true, true},
-    {units::galactic, true, true},
-    {units::custom(au(1), solar_masses(2), years(1)), false, true},
-    {units::normalized(au(1), solar_masses(1)), false, false}, /* The time that fits has no symbol. */
-    {units::normalized(au(2), solar_masses(3)), false, false},
-    {units::normalized(units::values::G), false, false}, /* The numbers of SI, but without its units. */
+    {units::si, true},
+    {units::astronomical, true},
+    {units::galactic, true},
+    {units::custom(au(1), solar_masses(2), years(1)), false},
+    {units::normalized(au(1), solar_masses(1)), false}, /* The time that fits has no symbol. */
+    {units::normalized(au(2), solar_masses(3)), false},
+    {units::normalized(units::values::G), false}, /* The numbers of SI, but without its units. */
 };
 
 TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
@@ -334,10 +355,10 @@ TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
     {
         const auto bodies = demanding_batch<TypeParam>(example.units);
         this->file.write(bodies, {.overwrite = true});
-        expect_same(this->file.template load<TypeParam>(example.units), bodies);
-        if (example.in_particles)
+        expect_same(this->file.template load<TypeParam>(example.units).particles, bodies);
+        if (example.named)
         {
-            const auto copy = this->file.template load<TypeParam>();
+            const auto copy = this->file.template load<TypeParam>().particles;
             EXPECT_EQ(copy.units(), example.units);
             expect_same(copy, bodies);
         }
@@ -348,39 +369,331 @@ TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
     }
 }
 
-TYPED_TEST(CsvRoundTrip, ReturnsTheSameTrajectory)
+/** All frames, times and step data must be the same, down to the last bit. */
+template <class R> void expect_same_frames(const nbody::trajectory<R> &copy, const nbody::trajectory<R> &history)
 {
-    using R = TypeParam;
-    for (const auto &example : all_kinds_of_units)
+    EXPECT_TRUE(std::ranges::equal(copy.ids(), history.ids()));
+    ASSERT_EQ(copy.frame_count(), history.frame_count());
+    ASSERT_EQ(copy.has_velocities(), history.has_velocities());
+    for (std::size_t frame = 0; frame < copy.frame_count(); ++frame)
     {
-        particle_batch<R> bodies(example.units);
-        bodies.add({"A, B", 1, 0, {R(.1), 0, 0}, {0, R(.3), 0}});
-        bodies.add({"C", 1, 0, {-R(1) / 3, 0, 0}, {0, -R(.7), R(1e-7)}});
-        bodies.add({"not recorded", 0, 0, {5, 5, 5}, {}});
-        auto sim = make_sim<ode::ode_leapfrog<R>>(bodies, R(.01));
-        const auto history = sim.run(R(.1), {.particles = {particle_id{1}, particle_id{0}}});
-        this->file.write(history, {.overwrite = true});
-        const auto copy = this->file.template read<R>();
-
-        ASSERT_EQ(copy.has_physical_units(), example.in_trajectory);
-        if (example.in_trajectory)
+        EXPECT_EQ(copy.time(frame), history.time(frame));
+        for (const auto id : history.ids())
         {
-            EXPECT_EQ(copy.units().length.meters, example.units.length.meters);
-            EXPECT_EQ(copy.units().time.seconds, example.units.time.seconds);
-            EXPECT_EQ(analysis::differences(copy, history).position, std::vector<R>(history.frame_count()));
-        }
-        EXPECT_TRUE(std::ranges::equal(copy.ids(), history.ids()));
-        ASSERT_EQ(copy.frame_count(), 11u);
-        for (std::size_t frame = 0; frame < copy.frame_count(); ++frame)
-        {
-            EXPECT_EQ(copy.time(frame), history.time(frame));
-            for (const auto id : history.ids())
+            EXPECT_EQ(copy.position(frame, id), history.position(frame, id));
+            if (history.has_velocities())
             {
-                EXPECT_EQ(copy.position(frame, id), history.position(frame, id));
                 EXPECT_EQ(copy.velocity(frame, id), history.velocity(frame, id));
             }
         }
     }
+}
+
+template <class R> void expect_same_run(const nbody::trajectory<R> &copy, const nbody::trajectory<R> &history)
+{
+    expect_same_frames(copy, history);
+    ASSERT_TRUE(copy.metadata());
+    const auto &[settings, start, end, counts, samples, interrupted] = *history.metadata();
+    EXPECT_EQ(*copy.metadata()->settings, *settings);
+    EXPECT_EQ(copy.metadata()->start_time, start);
+    EXPECT_EQ(copy.metadata()->end_time, end);
+    EXPECT_EQ(copy.metadata()->counts, counts);
+    EXPECT_EQ(copy.metadata()->interrupted, interrupted);
+    const auto &[times, timesteps, evaluations, rejections] = history.diagnostics();
+    EXPECT_EQ(copy.diagnostics().times, times);
+    EXPECT_EQ(copy.diagnostics().timesteps, timesteps);
+    EXPECT_EQ(copy.diagnostics().evaluations, evaluations);
+    EXPECT_EQ(copy.diagnostics().rejections, rejections);
+}
+
+TYPED_TEST(CsvRoundTrip, ReturnsTheSameTrajectory)
+{
+    using R = TypeParam;
+    const std::vector<particle_id> ids{{1}, {0}};
+    const std::vector<nbody::run_options> choices{
+        {.particles = ids, .diagnostics = {.save_every = 3}},
+        {.save = every(.03), .initial = false, .diagnostics = {.save_every = 100}},
+        {.save = at_times({.015, .07}), .save_velocities = false, .final = false},
+        {.save = every_steps(4), .diagnostics = {.save_every = 2, .timesteps = false, .rejections = false}}};
+    for (const auto &example : all_kinds_of_units)
+    {
+        particle_batch<R> bodies(example.units);
+        bodies.add({"A, B", 1, 0, {R(.1), 0, 0}, {0, R(.3), 0}});
+        bodies.add({"C", 1, R(1e-3), {-R(1) / 3, 0, 0}, {0, -R(.7), R(1e-7)}});
+        bodies.add({"not always recorded", 0, 0, {5, 5, 5}, {}});
+        const nbody::initial_conditions<R> start{
+            bodies, .5, {.softening = R(.01), .gravity = nbody::gravity_solver::barnes_hut, .opening_angle = R(.3)}};
+        for (const auto &sampling : choices)
+        {
+            auto sim = make_sim(start, nbody::method<ode::ode_dopri54<R>>({.dt = .01, .rtol = 1e-4}));
+            auto options = sampling;
+            if (auto *listed = std::get_if<at_times>(&options.save))
+            {
+                std::ranges::transform(listed->times, listed->times.begin(),
+                                       [](const time_input &time) { return time_input(time.value + .5L); });
+            }
+            const auto history = sim.run(R(.1), options);
+            this->file.write(history, {.overwrite = true});
+            const auto copy = this->file.template read<R>();
+            expect_same_run(copy, history);
+            EXPECT_EQ(copy.has_physical_units(), example.units.has_physical_scale());
+
+            /* Without the settings, the frames still know the units that the labels name. */
+            std::filesystem::remove(this->run_path);
+            const auto frames = this->file.template read<R>();
+            expect_same_frames(frames, history);
+            ASSERT_EQ(frames.has_physical_units(), example.named);
+            if (example.named)
+            {
+                EXPECT_EQ(frames.units().length.meters, example.units.length.meters);
+                EXPECT_EQ(frames.units().mass.gm, example.units.mass.gm);
+                EXPECT_EQ(frames.units().time.seconds, example.units.time.seconds);
+            }
+        }
+    }
+}
+
+/** A state keeps its epoch and gravity settings, and a restart continues with the same numbers. */
+TEST_F(CsvTest, RestartsFromAnyFrame)
+{
+    const auto bodies = presets::binary({"A", solar_masses(1), au(.01)}, {"B", solar_masses(.5)},
+                                        {.semi_major_axis = au(2)}, units::astronomical);
+    const initial_conditions start{
+        bodies, years(3), {.softening = au(.01), .gravity = nbody::gravity_solver::barnes_hut, .opening_angle = .25}};
+    file.write(start);
+    const auto copy = file.load();
+    expect_same(copy.particles, bodies);
+    EXPECT_EQ(copy.particles.units(), units::astronomical);
+    auto sim = make_sim(copy, fixed::leapfrog(days(1)));
+    EXPECT_EQ(sim.system().config(), make_sim(start, fixed::leapfrog(days(1))).system().config());
+    EXPECT_EQ(sim.time(), 3);
+
+    const auto history = sim.run(days(20));
+    file.write(history, {.overwrite = true});
+    const auto later = make_sim(file.load({.index = 7}), fixed::leapfrog(days(1)));
+    EXPECT_EQ(later.time(), history.time(7));
+    EXPECT_EQ(later.state().vel.at(1), history.velocity(7, particle_id{1}));
+    EXPECT_NEAR(make_sim(file.load(units::si, {.index = 7}), fixed::leapfrog(days(1))).time() /
+                    seconds(years(history.time(7))).value(),
+                1, 1e-14);
+    EXPECT_THROW((void)file.load({.index = 21}), std::out_of_range);
+
+    /* Other labels do not change the units of a run. Its settings decide them, for every frame. */
+    auto relabeled = contents();
+    relabeled.replace(relabeled.find(",x [AU]"), 7, ",x [km]");
+    std::ofstream(path, std::ios::binary) << relabeled;
+    const auto expected_y = history.position(7, particle_id{1}).y;
+    EXPECT_EQ(file.read().position(7, particle_id{1}).y, expected_y);
+    EXPECT_EQ(make_sim(file.load({.index = 7}), fixed::leapfrog(days(1))).state().pos.at(1).y, expected_y);
+    file.write(history, {.overwrite = true});
+
+    /* The same holds if another program converted a column. */
+    auto text = contents();
+    text.replace(text.find("time [yr]"), 9, "time [day]");
+    text.replace(text.find("\n3,"), 3, "\n1095.75,");
+    text.replace(text.find("\n3,"), 3, "\n1095.75,");
+    text.erase(text.find("\n3."));
+    std::ofstream(path, std::ios::binary) << text << "\n";
+    EXPECT_EQ(file.load().epoch, 3);
+
+    /* A file of particles holds a single state. */
+    file.write(bodies, {.overwrite = true});
+    EXPECT_FALSE(std::filesystem::exists(run_path)) << "It would describe the previous trajectory";
+    expect_same(file.load({.index = 0}).particles, bodies);
+    EXPECT_THROW((void)file.load({.index = 1}), std::out_of_range);
+}
+
+/** The rules of run() are shared with HDF5 and tested there. This tests what the CSV files add. */
+TEST_F(CsvTest, RunsOnceAndRecognizesTheResult)
+{
+    const auto start = presets::binary({"A, B", solar_masses(1)}, {"C", solar_masses(.5)}, {.semi_major_axis = au(2)},
+                                       units::astronomical);
+    const auto sim = make_sim(start, adaptive::dopri54({.dt = days(1), .rtol = 1e-10}));
+    const run_options sampling{.save = every(days(3)), .diagnostics = {.save_every = 4}};
+    file.run(sim, {.duration = days(30), .sampling = sampling});
+    EXPECT_EQ(sim.time(), 0);
+    EXPECT_FALSE(std::filesystem::exists(partial_path));
+    auto same = sim;
+    const auto expected = same.run(days(30), sampling);
+    expect_same_run(file.read(), expected);
+
+    const auto modified = std::filesystem::last_write_time(path);
+    file.run(sim, {.duration = days(30), .sampling = sampling});
+    EXPECT_THROW(file.run(sim, {.duration = days(30)}), std::invalid_argument);
+    EXPECT_EQ(std::filesystem::last_write_time(path), modified);
+
+    std::ostringstream from_file, from_memory;
+    io::print(file, {.output = &from_file});
+    io::print(file, {.index = 3, .format = {.output = &from_file}});
+    io::print(expected, {.output = &from_memory});
+    io::print(expected, 3, {.output = &from_memory});
+    EXPECT_EQ(from_file.str(), from_memory.str());
+
+    /* A run without step data leaves none behind. */
+    file.run(sim, {.duration = days(30), .overwrite = true});
+    EXPECT_FALSE(std::filesystem::exists(diagnostics_path));
+
+    /* The text 0.125 is the same for both number types, but the results of the runs are not. */
+    const auto run = [&]<class R>(R step) {
+        particle_batch<R> bodies(units::normalized());
+        bodies.add({"A", 1, 0, {1, 0, 0}, {0, .5, 0}});
+        bodies.add({"B", 1, 0, {-1, 0, 0}, {0, -.5, 0}});
+        file.run(make_sim(bodies, nbody::method<ode::ode_leapfrog<R>>(step)), {.duration = 1});
+    };
+    std::filesystem::remove(path);
+    std::filesystem::remove(run_path);
+    run(.125f);
+    EXPECT_NO_THROW(run(.125f));
+    EXPECT_THROW(run(.125), std::invalid_argument);
+
+    /* This name would come back without its space, and the run would look like another one. */
+    const auto padded = presets::binary({" A", .5}, {"B", .5});
+    const io::csv unused(path.parent_path() / (path.stem().string() + "-unused.csv"));
+    EXPECT_THROW(unused.run(make_sim(padded, fixed::rk4(.1)), {.duration = 1}), std::invalid_argument);
+    EXPECT_FALSE(unused.exists());
+}
+
+/** Anybody can edit one of the files, or copy it without the others. */
+TEST_F(CsvTest, NoticesFilesThatDoNotBelongTogether)
+{
+    const auto sim = make_sim(presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)},
+                                              {.semi_major_axis = au(2)}, units::astronomical),
+                              fixed::leapfrog(days(1)));
+    const io::csv_run request{.duration = days(4), .sampling = {.diagnostics = {.save_every = 2}}};
+    file.run(sim, request);
+    const auto frames = contents(), settings = contents(run_path), steps = contents(diagnostics_path);
+    const auto restore = [&] {
+        std::ofstream(path, std::ios::binary) << frames;
+        std::ofstream(run_path, std::ios::binary) << settings;
+        std::ofstream(diagnostics_path, std::ios::binary) << steps;
+    };
+    const auto replaced = [](std::string text, const std::string &from, const std::string &to) {
+        const auto start = text.find(from);
+        EXPECT_NE(start, std::string::npos) << from;
+        return text.replace(start, from.size(), to);
+    };
+    const auto last_frame = frames.substr(0, frames.rfind("\n0.0", frames.rfind("\n0.0") - 1) + 1);
+
+    struct change
+    {
+        std::filesystem::path path;
+        std::string text;
+        std::string problem;
+    };
+    const std::vector<change> changes{
+        {path, last_frame, "the number of saved times differs"},
+        {path, replaced(replaced(frames, "\n0,0,A", "\n-1,0,A"), "\n0,1,B", "\n-1,1,B"), "the first time differs"},
+        {path, replaced(frames, ",mass [Msun]", ",gm [Msun]"), "Unknown column 'gm [Msun]'"},
+        {path, "time,id,x,y,z,vx,vy,vz\n0,0,1,0,0,0,1,0\n0,1,-1,0,0,0,-1,0\n",
+         "the particles need a name, a mass and a radius"},
+        {run_path, replaced(settings, "statistics.samples,5", "statistics.samples,6"), "saved times differs"},
+        {run_path, replaced(settings, "recording.velocities,true", "recording.velocities,false"),
+         "only one of them has velocities"},
+        {path, replaced(replaced(frames, "\n0.0109", "\n0.0209"), "\n0.0109", "\n0.0209"), "the last time differs"},
+        {run_path, replaced(settings, "units.normalized,", "units.mode,"), "Incomplete physical references"},
+        {run_path, replaced(settings, "solver.initial_dt,", "solver.dt,"), "Missing setting 'solver.initial_dt'"},
+        {run_path, replaced(settings, "recording.final,true", "recording.final,yes"),
+         "setting 'recording.final': 'yes' is neither true nor false"},
+        {run_path, settings + "gravity.G,1\n", "'gravity.G' is already set in line"},
+        {run_path, replaced(settings, "gravity.G,", "gravity.G,x"), "is not a finite number"},
+        {diagnostics_path, steps.substr(0, steps.rfind("\n0.0") + 1), "Diagnostic count differs"},
+        {diagnostics_path, replaced(steps, ",evaluations", ",rejected"), "Unknown column 'rejected'"}};
+    for (const auto &[changed, text, expected] : changes)
+    {
+        restore();
+        std::ofstream(changed, std::ios::binary) << text;
+        for (const auto &error : {common::capture_failure([&] { (void)file.read(); }),
+                                  common::capture_failure([&] { file.run(sim, request); })})
+        {
+            EXPECT_TRUE(error.value_or("accepted").contains(expected)) << expected << "\n"
+                                                                       << error.value_or("accepted");
+        }
+        EXPECT_EQ(contents(changed), text) << "A refused file stays as it is";
+    }
+
+    /* Without the settings, only the frames are left. */
+    restore();
+    std::filesystem::remove(run_path);
+    EXPECT_EQ(file.read().frame_count(), 5u);
+    for (const auto &error : {common::capture_failure([&] { (void)file.load(); }),
+                              common::capture_failure([&] { file.run(sim, request); })})
+    {
+        EXPECT_TRUE(error.value_or("accepted").contains(run_path.string() + " is missing"));
+    }
+}
+
+/** The files of a trajectory are refused, replaced and kept together. */
+TEST_F(CsvTest, HandlesItsFilesTogether)
+{
+    particle_batch<> colliding(units::normalized());
+    colliding.add({"A", 1, 0, {-1, 0, 0}, {1, 0, 0}});
+    colliding.add({"B", 1, 0, {1, 0, 0}, {-1, 0, 0}});
+    const auto collision = make_sim(colliding, fixed::euler(1));
+    const auto good = make_sim(presets::binary(), fixed::leapfrog(.1));
+    const io::csv_run steps{.duration = 5, .sampling = {.diagnostics = {.save_every = 1}}};
+
+    std::ofstream(run_path) << "mine";
+    EXPECT_THROW(file.run(good, {.duration = 1}), std::filesystem::filesystem_error);
+    EXPECT_THROW(file.write(colliding), std::filesystem::filesystem_error);
+    EXPECT_EQ(contents(run_path), "mine");
+    EXPECT_FALSE(file.exists());
+    std::filesystem::remove(run_path);
+
+    /* A run that fails after a step keeps its frames, its settings and its step data. */
+    file.run(good, {.duration = 1});
+    auto again = steps;
+    again.overwrite = true;
+    EXPECT_THROW(file.run(collision, again), std::domain_error);
+    EXPECT_EQ(file.read().frame_count(), 11u) << "The finished run stays";
+    const auto partial = io::csv(partial_path).read();
+    EXPECT_EQ(partial.frame_count(), 2u);
+    EXPECT_TRUE(partial.metadata()->interrupted);
+    EXPECT_EQ(partial.diagnostics().times.size(), 1u);
+    EXPECT_THROW(file.write(colliding), std::filesystem::filesystem_error);
+
+    /* The next run must not pick up the step data of the failed one. */
+    file.run(good, {.duration = 2, .overwrite = true});
+    EXPECT_EQ(file.read().frame_count(), 21u);
+    EXPECT_FALSE(std::filesystem::exists(diagnostics_path));
+    EXPECT_FALSE(std::filesystem::exists(partial_path));
+}
+
+/** Settings are exact, even where a long double has more digits than a double. */
+TEST(CsvSettings, KeepEveryDigit)
+{
+    using io::detail::parse_setting;
+    using io::detail::setting_text;
+    for (const long double value : {0.0L, 1.0L, 0.1L, -1.0L / 3, units::values::parsec, units::values::solar_gm,
+                                    std::numeric_limits<long double>::epsilon() + 1})
+    {
+        long double copy{};
+        parse_setting(setting_text(value), copy);
+        EXPECT_EQ(copy, value) << setting_text(value);
+    }
+    std::vector<float> times;
+    parse_setting(setting_text(std::vector{.1f, 1e-30f, 3.f}), times);
+    EXPECT_EQ(times, (std::vector{.1f, 1e-30f, 3.f}));
+}
+
+/** Only an error that can go away is worth another attempt. */
+TEST(Retry, WaitsForABusyFile)
+{
+    const auto attempts = [](std::errc reason, int failures) {
+        int calls = 0;
+        const auto action = [&] {
+            if (calls++ < failures)
+            {
+                throw std::filesystem::filesystem_error("busy", std::make_error_code(reason));
+            }
+        };
+        const auto error = common::capture_failure([&] { io::detail::retry_while_busy(action); });
+        return std::pair{calls, error.has_value()};
+    };
+    EXPECT_EQ(attempts(std::errc::device_or_resource_busy, 0), (std::pair{1, false}));
+    EXPECT_EQ(attempts(std::errc::device_or_resource_busy, 2), (std::pair{3, false}));
+    EXPECT_EQ(attempts(std::errc::text_file_busy, 100), (std::pair{6, true}));
+    EXPECT_EQ(attempts(std::errc::no_such_file_or_directory, 1), (std::pair{1, true}));
+    EXPECT_EQ(attempts(std::errc::no_space_on_device, 1), (std::pair{1, true}));
 }
 
 TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
@@ -396,7 +709,7 @@ TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
     {
         file.write(particle_batch<>(scales), {.overwrite = true});
         EXPECT_EQ(contents(), "id,name,mass,radius,x,y,z,vx,vy,vz\n");
-        EXPECT_EQ(file.load(scales).size(), 0u);
+        EXPECT_EQ(file.load(scales).particles.size(), 0u);
     }
 
     /* Particles without mass move in a straight line, so the text of their trajectory is known. */
@@ -405,11 +718,13 @@ TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
     probes.add({"moving", 0, 0, {0, 3, 0}, {2, 0, 0}});
     auto sim = make_sim(probes, fixed::leapfrog(years(.25)));
     file.write(sim.run(years(.25)), {.overwrite = true});
-    EXPECT_EQ(contents(), "time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]\n"
-                          "0,0,at rest,1,0,0,0,0,0\n"
-                          "0,1,moving,0,3,0,2,0,0\n"
-                          "0.25,0,at rest,1,0,0,0,0,0\n"
-                          "0.25,1,moving,0.5,3,0,2,0,0\n");
+    EXPECT_EQ(contents(), "time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],"
+                          "vz [AU/yr]\n"
+                          "0,0,at rest,0,0,1,0,0,0,0,0\n"
+                          "0,1,moving,0,0,0,3,0,2,0,0\n"
+                          "0.25,0,at rest,0,0,1,0,0,0,0,0\n"
+                          "0.25,1,moving,0,0,0.5,3,0,2,0,0\n");
+    EXPECT_TRUE(contents(run_path).starts_with("setting,value\nrecording.number_type,double\nsolver.name,Leapfrog\n"));
 }
 
 /** Catch the error of a file operation. */
@@ -458,7 +773,7 @@ TEST_F(CsvTest, RemovesAPartialFile)
     setrlimit(RLIMIT_FSIZE, &before);
     std::signal(SIGXFSZ, handler);
     EXPECT_EQ(error, std::errc::file_too_large);
-    EXPECT_FALSE(file.exists());
+    EXPECT_FALSE(file.exists() || std::filesystem::exists(partial_path));
 }
 #endif
 } // namespace

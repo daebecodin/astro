@@ -65,13 +65,13 @@ This file mixes AU and km/s, so `load` asks which units the particles should use
 ```cpp
 #include "io.h"
 
-const auto bodies = io::csv("solar_system.csv").load(units::astronomical);
-io::print(bodies);
+const auto start = io::csv("solar_system.csv").load(units::astronomical);
+io::print(start);
 
-auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
+auto sim = make_sim(start, fixed::leapfrog(days(1)));
 ```
 
-`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit. That file has one set of units, so `load()` reads it without asking.
+`io::csv("copy.csv").write(start.particles)` saves the batch again without changing a digit. That file has one set of units, so `load()` reads it without asking.
 
 A trajectory is written the same way, with one line per particle and saved time. Spreadsheets and pandas can open it directly.
 
@@ -81,14 +81,14 @@ io::csv("orbit.csv").write(history);
 ```
 
 ```
-time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
+time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 ```
 
-`io::csv("orbit.csv").read()` reads it back in the units of the file, for plots, distances and `physical(history)`. Energies need masses, which only HDF5 files keep. The [file format](doc/architecture.md#csv-files) lists all columns and units.
+`io::csv("orbit.csv").read()` reads it back in the units of the file, without losing a digit. The settings of the run are next to it in `orbit.run.csv`, so keep the two files together. A trajectory from another program works without them, but only for plots and distances. The [file format](doc/architecture.md#csv-files) lists all columns and units.
 
 ## Save, reuse and restart
 
-`file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
+`io::hdf5` and `io::csv` have the same functions. HDF5 is smaller and faster, and other programs can read CSV more easily. `file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
 
 ```cpp
 #include "io.h"

@@ -14,6 +14,7 @@
 #include "state_units.h"
 
 #include <filesystem>
+#include <memory>
 #include <utility>
 
 namespace io
@@ -141,8 +142,10 @@ class hdf5
         auto &[duration, sampling, compression, overwrite, flush_on_record] = request;
         const hdf5_options options{compression, overwrite, flush_on_record};
         const auto open = [](const std::filesystem::path &path) { return hdf5_reader<R>(path); };
-        const auto create = [&](const std::filesystem::path &path) { return hdf5_writer<R>(path, options); };
-        detail::run_to_file(path_, sim, duration, std::move(sampling), overwrite, open, create);
+        const auto create = [&](const std::filesystem::path &path, const auto &) {
+            return std::make_unique<hdf5_writer<R>>(path, options);
+        };
+        detail::run_to_file(path_, sim, duration, std::move(sampling), overwrite, {}, open, create);
     }
 
     friend void print(const hdf5 &file, format fmt);

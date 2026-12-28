@@ -11,9 +11,11 @@
 #include <csv.hpp>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace io
@@ -52,24 +54,46 @@ inline void append_axes(std::vector<std::string> &labels, const std::array<std::
     return ::csv::make_csv_writer(out).set_auto_flush(false);
 }
 
-/** Create a file and let `write(stream)` fill it. A failure leaves no partial file behind. */
-void save_csv(const std::filesystem::path &path, csv_options options, const auto &write)
+/** A new text file that reports a failed write with its path and its reason. */
+struct text_file
 {
-    auto file = create_file(path, options.overwrite);
-    const auto save = [&] {
-        write(file);
-        /* A full disk may show up only here, when the last lines are written. */
-        file.close();
-        if (!file)
+    std::filesystem::path path;
+    std::ofstream stream;
+
+    explicit text_file(std::filesystem::path file) : path(std::move(file)), stream(create_file(path, false))
+    {
+    }
+
+    /** Call this soon after writing, because the system keeps only its latest reason. */
+    void check() const
+    {
+        if (!stream)
         {
             throw_file_error("Cannot write the file", path);
         }
+    }
+
+    /** A full disk may show up only here, when the last lines are written. */
+    void close()
+    {
+        stream.close();
+        check();
+    }
+};
+
+/**
+ * Let `write(path)` create the file and its companions under a temporary name.
+ *
+ * A failure leaves no partial file behind, and existing files stay as they were.
+ */
+void save_csv(const std::filesystem::path &path, csv_options options, const auto &write)
+{
+    const unfinished_file file(path, options.overwrite, {csv_schema::run_file, csv_schema::diagnostics_file});
+    const auto save = [&] {
+        write(file.path());
+        file.finish();
     };
-    const auto remove_partial_file = [&] {
-        file.close();
-        std::filesystem::remove(path);
-    };
-    astro::detail::cleanup_on_failure(save, remove_partial_file);
+    astro::detail::cleanup_on_failure(save, [&] { file.remove(); });
 }
 } // namespace detail
 } // namespace io

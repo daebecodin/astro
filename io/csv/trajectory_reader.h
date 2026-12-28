@@ -26,23 +26,37 @@ namespace io::detail
 template <math::floating_point R> struct trajectory_columns
 {
     astro::unit_system units;
-    std::size_t time; /**< Its unit is always the one of the trajectory, so it needs no conversion. */
+    number_column<R> time;
     std::optional<std::size_t> id;
     std::optional<std::size_t> name;
+    std::optional<number_column<R>> mass;
+    std::optional<number_column<R>> radius;
     axis_columns<R> position;
     std::optional<axis_columns<R>> velocity;
 };
 
-/** Find every column in the first line. One velocity column requires the other two. */
-template <math::floating_point R> [[nodiscard]] trajectory_columns<R> find_trajectory_columns(const csv_reader &file)
+/**
+ * Find every column in the first line. One velocity column requires the other two.
+ *
+ * `known_units` come from the settings of the run. Without them, the file decides.
+ */
+template <math::floating_point R>
+[[nodiscard]] trajectory_columns<R> find_trajectory_columns(const csv_reader &file,
+                                                            const std::optional<astro::unit_system> &known_units)
 {
     check_labels(file, csv_schema::trajectory_columns);
-    const auto units = trajectory_units(file);
+    const auto units = known_units ? *known_units : trajectory_units(file);
+    const auto column = [&](std::string_view name, const auto &conversion) {
+        return file.find(name).transform(
+            [&](std::size_t index) { return make_column<R>(file, index, units, conversion); });
+    };
     const auto exists = [&](std::string_view name) { return file.find(name).has_value(); };
     trajectory_columns<R> result{.units = units,
-                                 .time = file.require(csv_schema::time),
+                                 .time = make_column<R>(file, file.require(csv_schema::time), units, time_conversion),
                                  .id = file.find(csv_schema::id),
                                  .name = file.find(csv_schema::name),
+                                 .mass = column(csv_schema::mass, mass_conversion),
+                                 .radius = column(csv_schema::radius, length_conversion),
                                  .position = make_axes<R>(file, csv_schema::position, units, length_conversion),
                                  .velocity = {}};
     if (std::ranges::any_of(csv_schema::velocity, exists))
@@ -70,65 +84,79 @@ template <math::floating_point R> class frame_reader
     ode::state<R> state_;
 
     /* One entry per particle, in the same order as the state. */
-    std::vector<particle::particle_id> ids_;
-    std::vector<std::string> names_;
+    std::vector<nbody::recorded_particle<R>> particles_;
     std::vector<std::size_t> lines_; /**< The line that has the particle at this time, or zero. */
 
     std::unordered_map<std::size_t, std::size_t> slots_; /**< Finds the entry of an ID. */
 
     [[nodiscard]] R read_time() const
     {
-        return read_plain_number<R>(file_, columns_.time);
+        return read_number(file_, columns_.time);
     }
 
-    void add_particle(particle::particle_id id, std::string_view name)
+    /** The particle in the current line. Without an ID column, its `index` within this time is the ID. */
+    [[nodiscard]] nbody::recorded_particle<R> read_properties(std::size_t index) const
     {
-        ids_.push_back(id);
-        names_.emplace_back(name);
+        const auto number = [&](const auto &column) { return column ? read_number(file_, *column) : R{0}; };
+        return {.id = columns_.id ? read_id(file_, *columns_.id) : particle::particle_id{index},
+                .name = std::string(columns_.name ? file_.text(*columns_.name) : ""),
+                .mass = number(columns_.mass),
+                .radius = number(columns_.radius)};
+    }
+
+    void add_particle(const nbody::recorded_particle<R> &body)
+    {
+        particles_.push_back(body);
         lines_.push_back(0);
         state_.pos.push_back({});
         state_.vel.push_back({});
     }
 
     /** Find the entry of a particle. The first time adds all particles. */
-    [[nodiscard]] std::size_t find_slot(particle::particle_id id, std::string_view name)
+    [[nodiscard]] std::size_t find_slot(const nbody::recorded_particle<R> &body)
     {
-        const auto [known, is_new] = slots_.try_emplace(id.value, ids_.size());
+        const auto id = body.id.value;
+        const auto [known, is_new] = slots_.try_emplace(id, particles_.size());
         if (is_new && !first_time_)
         {
-            file_.fail(std::format("ID {} does not appear at the first time", id.value), columns_.id);
+            file_.fail(std::format("ID {} does not appear at the first time", id), columns_.id);
         }
         if (is_new)
         {
-            add_particle(id, name);
+            add_particle(body);
         }
         return known->second;
     }
 
     /**
-     * Each particle has one line per time and keeps its name. Without an ID column, only the name
-     * shows that two particles have changed places.
+     * Each particle has one line per time and keeps its name, mass and radius. Without an ID column,
+     * only these show that two particles have changed places.
      */
-    void check_particle(std::size_t slot, std::string_view name) const
+    void check_particle(std::size_t slot, const nbody::recorded_particle<R> &body) const
     {
-        const auto id = ids_[slot].value;
+        const auto &[known_id, name, mass, radius] = particles_[slot];
+        const auto id = known_id.value;
         if (lines_[slot] != 0)
         {
             file_.fail(std::format("Line {} already has ID {} at this time", lines_[slot], id), columns_.id);
         }
-        if (names_[slot] != name)
+        if (body.name != name)
         {
-            file_.fail(std::format("ID {} is '{}' at the first time", id, names_[slot]), columns_.name);
+            file_.fail(std::format("ID {} is '{}' at the first time", id, name), columns_.name);
+        }
+        if (body.mass != mass || body.radius != radius)
+        {
+            const auto changed = body.mass != mass ? columns_.mass : columns_.radius;
+            file_.fail(std::format("ID {} has another value at the first time", id), changed->index);
         }
     }
 
-    /** Store the current line. Without an ID column, its `index` within this time is the ID. */
+    /** Store the current line. */
     void read_sample(std::size_t index)
     {
-        const auto id = columns_.id ? read_id(file_, *columns_.id) : particle::particle_id{index};
-        const auto name = columns_.name ? file_.text(*columns_.name) : "";
-        const auto slot = find_slot(id, name);
-        check_particle(slot, name);
+        const auto body = read_properties(index);
+        const auto slot = find_slot(body);
+        check_particle(slot, body);
         lines_[slot] = file_.line();
         state_.pos.set(slot, read_vector(file_, columns_.position));
         if (columns_.velocity)
@@ -143,7 +171,7 @@ template <math::floating_point R> class frame_reader
         const auto missing = std::ranges::find(lines_, 0uz);
         if (missing != lines_.end())
         {
-            const auto id = ids_[static_cast<std::size_t>(missing - lines_.begin())];
+            const auto id = particles_[static_cast<std::size_t>(missing - lines_.begin())].id;
             file_.fail(std::format("ID {} is missing at time {}", id.value, time_text_));
         }
     }
@@ -152,7 +180,7 @@ template <math::floating_point R> class frame_reader
     void read_frame()
     {
         time_ = read_time();
-        time_text_ = file_.text(columns_.time);
+        time_text_ = file_.text(columns_.time.index);
         std::ranges::fill(lines_, 0uz);
         for (std::size_t i = 0; more_lines_ && read_time() == time_; ++i)
         {
@@ -164,8 +192,8 @@ template <math::floating_point R> class frame_reader
 
   public:
     /** Open a file and read its first time. */
-    explicit frame_reader(const std::filesystem::path &path)
-        : file_(path), columns_(find_trajectory_columns<R>(file_)), more_lines_(file_.next())
+    explicit frame_reader(const std::filesystem::path &path, const std::optional<astro::unit_system> &units = {})
+        : file_(path), columns_(find_trajectory_columns<R>(file_, units)), more_lines_(file_.next())
     {
         if (!more_lines_)
         {
@@ -175,9 +203,16 @@ template <math::floating_point R> class frame_reader
         first_time_ = false;
     }
 
-    [[nodiscard]] const std::vector<particle::particle_id> &ids() const
+    /** The particles in the order of state(). Without their columns, the properties are empty or zero. */
+    [[nodiscard]] const std::vector<nbody::recorded_particle<R>> &particles() const
     {
-        return ids_;
+        return particles_;
+    }
+
+    /** Whether the file has the name, mass and radius of its particles. */
+    [[nodiscard]] bool has_properties() const
+    {
+        return columns_.name && columns_.mass && columns_.radius;
     }
 
     [[nodiscard]] bool has_velocities() const
@@ -195,7 +230,7 @@ template <math::floating_point R> class frame_reader
         return time_;
     }
 
-    /** All particles at the current time, in the order of ids(). */
+    /** All particles at the current time, in the order of particles(). */
     [[nodiscard]] const ode::state<R> &state() const
     {
         return state_;
@@ -210,23 +245,10 @@ template <math::floating_point R> class frame_reader
         }
         if (read_time() <= time_)
         {
-            file_.fail("The times must increase. Sort the lines by time", columns_.time);
+            file_.fail("The times must increase. Sort the lines by time", columns_.time.index);
         }
         read_frame();
         return true;
     }
 };
-
-/** Load all times of a file. */
-template <math::floating_point R> [[nodiscard]] nbody::trajectory<R> load_trajectory(const std::filesystem::path &path)
-{
-    frame_reader<R> frames(path);
-    nbody::trajectory<R> history(frames.ids(), frames.has_velocities());
-    nbody::detail::trajectory_access::set_scales(history, nbody::detail::recording_scales(frames.units()));
-    do
-    {
-        history.append(frames.time(), frames.state());
-    } while (frames.next());
-    return history;
-}
 } // namespace io::detail

@@ -3,11 +3,16 @@
  */
 #pragma once
 
+#include "retry.h"
+
 #include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <string_view>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 namespace io::detail
 {
@@ -25,12 +30,14 @@ namespace io::detail
 /** Open a file for reading. Binary mode keeps every byte as it is, also on Windows. */
 [[nodiscard]] inline std::unique_ptr<std::istream> open_file(const std::filesystem::path &path)
 {
-    auto file = std::make_unique<std::ifstream>(path, std::ios::binary);
-    if (!*file)
-    {
-        throw_file_error("Cannot open the file", path);
-    }
-    return file;
+    return retry_while_busy([&] {
+        auto file = std::make_unique<std::ifstream>(path, std::ios::binary);
+        if (!*file)
+        {
+            throw_file_error("Cannot open the file", path);
+        }
+        return file;
+    });
 }
 
 /**
@@ -49,13 +56,20 @@ namespace io::detail
     return file;
 }
 
-/** The name of a file while it is written: `orbit.h5` becomes `orbit.partial.h5` in the same folder. */
-[[nodiscard]] inline std::filesystem::path partial_path(const std::filesystem::path &path)
+/** A file that belongs to another one in the same folder: `orbit.csv` and "run" give `orbit.run.csv`. */
+[[nodiscard]] inline std::filesystem::path companion_path(const std::filesystem::path &path, std::string_view kind)
 {
     auto name = path.stem();
-    name += ".partial";
+    name += ".";
+    name += kind;
     name += path.extension();
     return path.parent_path() / name;
+}
+
+/** The name of a file while it is written: `orbit.h5` becomes `orbit.partial.h5`. */
+[[nodiscard]] inline std::filesystem::path partial_path(const std::filesystem::path &path)
+{
+    return companion_path(path, "partial");
 }
 
 /**
@@ -67,12 +81,16 @@ namespace io::detail
  *
  * A failure can therefore never damage an existing file, and a file with its real name is always
  * complete. The object only handles names. Create, close and fill the file with its own library.
+ *
+ * Some formats need more than one file. `companions` lists what they can add, such as "run" for
+ * `orbit.run.csv`. All of them are created, replaced and removed together.
  */
 class unfinished_file
 {
     std::filesystem::path target_;
     std::filesystem::path partial_;
     bool overwrite_;
+    std::vector<std::string_view> companions_;
 
     /** Refuse an existing file. The reason is the one that the system itself would give. */
     static void check_free(const char *message, const std::filesystem::path &path)
@@ -92,28 +110,47 @@ class unfinished_file
         }
     }
 
+    /** Call `action` for the companions of a file and then for the file itself. */
+    void for_each_file(const std::filesystem::path &main, const auto &action) const
+    {
+        for (const auto kind : companions_)
+        {
+            action(companion_path(main, kind));
+        }
+        action(main);
+    }
+
+    void check_targets_free() const
+    {
+        for_each_file(target_, [](const auto &path) { check_free("Cannot create the file", path); });
+    }
+
   public:
     /**
-     * Check both names without creating anything. An existing file is refused unless `overwrite` is
-     * set. This includes a partial one, which can hold the results of a run that stopped early.
+     * Check all names. An existing file is refused unless `overwrite` is set. This includes a partial
+     * one, which can hold the results of a run that stopped early. With `overwrite`, partial files are
+     * removed and the others stay until finish().
      *
      * The paths are absolute, so a change of the working folder does not matter. A link stays a link,
      * and the file that it names is replaced.
      */
-    unfinished_file(const std::filesystem::path &path, bool overwrite)
+    unfinished_file(const std::filesystem::path &path, bool overwrite, std::vector<std::string_view> companions = {})
         : target_(std::filesystem::is_symlink(path) ? std::filesystem::canonical(path)
                                                     : std::filesystem::absolute(path)),
-          partial_(partial_path(target_)), overwrite_(overwrite)
+          partial_(partial_path(target_)), overwrite_(overwrite), companions_(std::move(companions))
     {
         if (overwrite)
         {
-            check_replaceable(target_);
+            for_each_file(target_, check_replaceable);
+            remove();
         }
         else
         {
-            check_free("Cannot create the file", target_);
-            check_free("An earlier write was stopped or is still active. Set .overwrite = true to replace its file",
-                       partial_);
+            check_targets_free();
+            for_each_file(partial_, [](const auto &partial) {
+                check_free("An earlier write was stopped or is still active. Set .overwrite = true to replace its file",
+                           partial);
+            });
         }
     }
 
@@ -123,19 +160,38 @@ class unfinished_file
         return partial_;
     }
 
-    /** Give the closed file its real name. Without `overwrite`, a file that appeared meanwhile stays. */
+    /**
+     * Give the closed files their real names. Without `overwrite`, a file that appeared meanwhile stays.
+     *
+     * The main file comes last, so it is never there without its companions. A companion that the new
+     * recording does not have would describe the old one, so it is removed.
+     */
     void finish() const
     {
         if (!overwrite_)
         {
-            check_free("Cannot create the file", target_);
+            check_targets_free();
         }
-        std::filesystem::rename(partial_, target_);
+        for (const auto kind : companions_)
+        {
+            const auto partial = companion_path(partial_, kind);
+            const auto target = companion_path(target_, kind);
+            if (std::filesystem::exists(partial))
+            {
+                retry_while_busy([&] { std::filesystem::rename(partial, target); });
+            }
+            else
+            {
+                std::filesystem::remove(target);
+            }
+        }
+        retry_while_busy([&] { std::filesystem::rename(partial_, target_); });
     }
 
+    /** Remove the partial files. */
     void remove() const
     {
-        std::filesystem::remove(partial_);
+        for_each_file(partial_, [](const auto &partial) { std::filesystem::remove(partial); });
     }
 };
 } // namespace io::detail

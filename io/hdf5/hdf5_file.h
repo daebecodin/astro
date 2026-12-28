@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <format>
 #include <stdexcept>
+#include <string_view>
+#include <system_error>
 
 namespace io::detail
 {
@@ -24,7 +26,22 @@ namespace io::detail
 
     /* HDF5 can still fail, but then its exception says enough, such as "Not an HDF5 file". */
     const HighFive::SilenceHDF5 quiet;
-    HighFive::File file(path.string(), HighFive::File::ReadOnly);
+    HighFive::File file = retry_while_busy([&] {
+        try
+        {
+            return HighFive::File(path.string(), HighFive::File::ReadOnly);
+        }
+        catch (const HighFive::FileException &error)
+        {
+            /* HDF5 has no code for this, only a text. */
+            if (std::string_view(error.what()).contains("Unable to lock file"))
+            {
+                throw std::filesystem::filesystem_error("Another program is writing to the file", path,
+                                                        std::make_error_code(std::errc::resource_unavailable_try_again));
+            }
+            throw;
+        }
+    });
     if (!file.hasAttribute(schema::version_key))
     {
         throw std::invalid_argument(std::format("{} is not an Astro recording", path.string()));
