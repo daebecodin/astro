@@ -6,7 +6,7 @@
 #include "core/simulation/simulation.h"
 #include "hdf5/hdf5_reader.h"
 #include "hdf5/hdf5_writer.h"
-#include "hdf5/initial_conditions.h"
+#include "initial_state.h"
 #include "io/namespaces.h"
 #include "options.h"
 #include "reports/trajectory.h"
@@ -76,7 +76,7 @@ class hdf5
     template <math::floating_point R = double>
     [[nodiscard]] nbody::initial_conditions<R> load(load_options options = {}) const
     {
-        return detail::load_state<R>(path_, options.index);
+        return detail::load_state<R>(hdf5_reader<R>(path_), options.index);
     }
 
     /**
@@ -101,14 +101,14 @@ class hdf5
     template <math::floating_point R>
     void write(const particle::particle_batch<R> &bodies, hdf5_options options = {}) const
     {
-        detail::write_file(path_, bodies, options);
+        write(nbody::initial_conditions<R>{.particles = bodies}, options);
     }
 
     /** Save particles together with their epoch and gravity settings. */
     template <math::floating_point R>
     void write(const nbody::initial_conditions<R> &state, hdf5_options options = {}) const
     {
-        detail::write_file(path_, state, options);
+        write(detail::state_history(state), options);
     }
 
     /** Save a complete trajectory with its run settings and diagnostics. */

@@ -1,5 +1,5 @@
 /** @file
- * Save and restore one complete simulation state for a restart.
+ * Save and restore one complete simulation state for a restart, in any file format.
  *
  * A saved state is an ordinary recording with a single frame. It uses the method label
  * "initial_conditions" and zero steps, so every trajectory reader can open it. Loading returns
@@ -8,29 +8,25 @@
  */
 #pragma once
 
-#include "hdf5_reader.h"
-#include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
-#include <filesystem>
+
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace io::detail
 {
-/// Write a single Cartesian state using the trajectory layout with no fictitious solve.
-template <class R>
-void write_state(const std::filesystem::path &path, const particle::particle_batch<R> &bodies,
-                 astro::time_input epoch, const nbody::system_options<R> &gravity, hdf5_options options)
+/** Turn a state into a recording of one frame, without a solver. */
+template <math::floating_point R> [[nodiscard]] nbody::trajectory<R> state_history(nbody::initial_conditions<R> state)
 {
-    const auto &[softening, solver, opening, shift] = gravity;
-    if (shift)
+    auto &[bodies, epoch, gravity] = state;
+    if (std::exchange(gravity.shift_to_barycentric_frame, false))
     {
-        auto centered = bodies;
-        centered.shift_to_barycentric_frame();
-        return write_state(path, centered, epoch, {softening, solver, opening}, options);
+        bodies.shift_to_barycentric_frame();
     }
     const auto scales = bodies.resolved_units();
     const auto time = astro::resolve<R>(epoch, scales);
@@ -47,16 +43,24 @@ void write_state(const std::filesystem::path &path, const particle::particle_bat
                                .velocities = true,
                                .initial = true,
                                .final = true});
-    const auto bytes = frames_bytes<R>(1, bodies.size(), true) + settings_bytes(*settings);
-    save_hdf5<R>(path, options, bytes, [&](auto &file) {
-        file.initialize(bodies.ids(), true);
-        file.append(time, bodies.initial_state());
-        file.set_metadata({settings, time, time, {}, 1, false});
-    });
+    nbody::trajectory<R> history(bodies.ids(), true);
+    history.append(time, bodies.initial_state());
+    history.set_metadata({settings, time, time, {}, 1, false});
+    return history;
 }
 
-/// Recover static unit symbols only for matching physical scales and labels.
-/// Custom scales retain neutral labels so no string view borrows file metadata.
+/** Return the run summary of a file whose frames can restore a full state, or throw with `message`. */
+[[nodiscard]] const auto &complete_run(const auto &file, const char *message)
+{
+    const auto &metadata = file.metadata();
+    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(), message);
+    return *metadata;
+}
+
+/**
+ * Recover static unit symbols only for matching physical scales and labels.
+ * Custom scales retain neutral labels so no string view borrows file metadata.
+ */
 inline astro::unit_system restart_units(const nbody::physical_scales &refs, const nbody::unit_labels &labels)
 {
     const auto scales = refs.system();
@@ -71,42 +75,22 @@ inline astro::unit_system restart_units(const nbody::physical_scales &refs, cons
     return scales;
 }
 
-/// Save initial particles at epoch zero with the default gravity configuration.
-template <class R>
-void write_file(const std::filesystem::path &path, const particle::particle_batch<R> &bodies, hdf5_options options)
-{
-    write_state(path, bodies, 0, {}, options);
-}
-
-/// Save the full restart state, including epoch and gravitational configuration.
-template <class R>
-void write_file(const std::filesystem::path &path, const nbody::initial_conditions<R> &state, hdf5_options options)
-{
-    const auto &[bodies, epoch, gravity] = state;
-    write_state(path, bodies, epoch, gravity, options);
-}
-
-/// Only an actual sample at the recorded start can be presented as the initial state.
-template <class R> void check_initial(const nbody::run_metadata<R> &run, R time)
-{
-    astro::throw_if(time != run.start_time, "Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
-}
-
-/// Read only the selected frame. Omitting the index requires the original epoch.
+/**
+ * Restore the state of one frame. `file` is an open recording of any format.
+ *
+ * Omitting the index requires the original epoch: only an actual sample at the recorded start can be
+ * presented as the initial state.
+ */
 template <math::floating_point R>
-[[nodiscard]] nbody::initial_conditions<R> load_state(const std::filesystem::path &path,
-                                                      std::optional<std::size_t> index)
+[[nodiscard]] nbody::initial_conditions<R> load_state(const auto &file, std::optional<std::size_t> index)
 {
-    const hdf5_reader<R> file(path);
     const auto &run = complete_run(file, "Restart needs metadata, positions and velocities");
     const auto &[gravity, labels, refs, count, particles] = run.settings->source();
     const auto ids = file.ids();
     astro::throw_if(count != ids.size(), "Cannot restart a subset of the system");
     const auto &[time, positions, speeds] = file.frame(index.value_or(0));
-    if (!index)
-    {
-        check_initial(run, time);
-    }
+    astro::throw_if(!index && time != run.start_time,
+                    "Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
     const auto &[G, softening, solver, opening] = gravity;
     const auto scales = refs ? restart_units(*refs, labels) : units::normalized(G);
     auto bodies = particle::particle_batch<R>::restore(scales, ids, [&](std::size_t i) {

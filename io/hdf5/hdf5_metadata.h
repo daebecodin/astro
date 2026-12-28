@@ -3,6 +3,7 @@
 #include "core/simulation/recording/record_validation.h"
 #include "hdf5_schema.h"
 #include "io/namespaces.h"
+#include "io/run_fields.h"
 #include "math/throw_if.h"
 #include <concepts>
 #include <cstdint>
@@ -12,8 +13,6 @@
 
 namespace io::detail
 {
-namespace field = schema::field;
-
 using HighFive::DataSet;
 using HighFive::File;
 using HighFive::Group;
@@ -22,7 +21,13 @@ using id_type = particle::particle_id;
 /** Store flags and counters with the same widths on every platform. */
 struct write_fields
 {
+    static constexpr bool reading = false;
     Group group;
+
+    [[nodiscard]] bool contains(const char *key) const
+    {
+        return group.hasAttribute(key);
+    }
     template <typename T> void operator()(const char *key, const T &value)
     {
         if (group.hasAttribute(key))
@@ -46,7 +51,13 @@ struct write_fields
 
 struct read_fields
 {
+    static constexpr bool reading = true;
     Group group;
+
+    [[nodiscard]] bool contains(const char *key) const
+    {
+        return group.hasAttribute(key);
+    }
     template <typename T> void operator()(const char *key, T &value) const
     {
         auto attr = group.getAttribute(key);
@@ -70,141 +81,6 @@ struct read_fields
         }
     }
 };
-
-/**
- * Each field name is shared by the reader and writer.
- *
- * The accessors return references with the constness of `settings`. A writer passes const
- * settings and reads through them, while a reader passes mutable settings and fills them in.
- */
-inline void solver_fields(auto fields, auto &settings)
-{
-    auto [name, method, dt, adaptive] = settings.solver();
-    fields("name", name);
-    fields("method", method);
-    fields("initial_dt", dt);
-    if (!adaptive)
-    {
-        return;
-    }
-    auto &[atol, rtol, min_dt, max_dt, max_retries, controller] = *adaptive;
-    fields(field::absolute_tolerance, atol);
-    fields("rtol", rtol);
-    fields("min_dt", min_dt);
-    fields("max_dt", max_dt);
-    fields("max_retries", max_retries);
-    fields("controller", controller);
-}
-
-inline void recording_fields(auto fields, auto &settings)
-{
-    auto [velocities, initial, final] = settings.contents();
-    fields("system_size", settings.system_size);
-    fields("save_every", settings.save_every);
-    fields("initial", initial);
-    fields("final", final);
-    fields("velocities", velocities);
-    if (settings.save_interval)
-    {
-        fields(field::save_interval, *settings.save_interval);
-    }
-}
-
-inline void statistics(auto fields, auto &run)
-{
-    auto &[accepted, rejected, evaluations] = run.counts;
-    fields("start_time", run.start_time);
-    fields("end_time", run.end_time);
-    fields("samples", run.samples);
-    fields("accepted", accepted);
-    fields("rejected", rejected);
-    fields("evaluations", evaluations);
-    if (run.interrupted || fields.group.hasAttribute(field::interrupted))
-    {
-        fields(field::interrupted, run.interrupted);
-    }
-}
-
-/** Older schema 1 recordings used direct gravity and have neither attribute. */
-inline void gravity_method(read_fields fields, auto &config)
-{
-    const bool method = fields.group.hasAttribute(field::gravity_solver);
-    const bool angle = fields.group.hasAttribute(field::opening_angle);
-    astro::throw_if(method != angle, "Incomplete gravity settings");
-    if (!method)
-    {
-        return;
-    }
-
-    std::string name;
-    fields(field::gravity_solver, name);
-    fields(field::opening_angle, config.opening_angle);
-    if (name == field::barnes_hut)
-    {
-        config.gravity = nbody::gravity_solver::barnes_hut;
-    }
-    else if (name != field::direct)
-    {
-        throw std::invalid_argument("Unknown gravity solver");
-    }
-}
-
-inline void gravity_method(write_fields fields, const auto &config)
-{
-    const bool tree = config.gravity == nbody::gravity_solver::barnes_hut;
-    fields(field::gravity_solver, std::string(tree ? field::barnes_hut : field::direct));
-    fields(field::opening_angle, config.opening_angle);
-}
-
-/** All four reference attributes are optional as a group for legacy and numerical files. */
-inline void reference_fields(write_fields fields, const std::optional<nbody::physical_scales> &refs)
-{
-    if (!refs)
-    {
-        return;
-    }
-    (void)refs->system();
-    const auto &[meters, gm, seconds, mode] = *refs;
-    fields(field::meters, meters);
-    fields(field::gm, gm);
-    fields(field::seconds, seconds);
-    fields(field::mode, std::uint8_t(mode == astro::unit_system_mode::normalized_physical));
-}
-
-inline void reference_fields(read_fields fields, std::optional<nbody::physical_scales> &refs)
-{
-    constexpr auto &keys = field::references;
-    std::size_t count = 0;
-    for (const char *key : keys)
-    {
-        count += fields.group.hasAttribute(key);
-    }
-    if (!count)
-    {
-        return;
-    }
-    astro::throw_if(count != keys.size(), "Incomplete physical references");
-    auto &scales = refs.emplace();
-    auto &[meters, gm, seconds, mode] = scales;
-    fields(field::meters, meters);
-    fields(field::gm, gm);
-    fields(field::seconds, seconds);
-    bool normalized{};
-    fields(field::mode, normalized);
-    mode = normalized ? astro::unit_system_mode::normalized_physical : astro::unit_system_mode::physical;
-}
-
-inline void physical_fields(auto gravity, auto units, auto &settings)
-{
-    auto &[length, mass, time] = settings.units;
-    gravity("G", settings.gravity.G);
-    gravity("softening", settings.gravity.softening);
-    gravity_method(gravity, settings.gravity);
-    units("length", length);
-    units("mass", mass);
-    units("time", time);
-    reference_fields(units, settings.references);
-}
 
 /** Store one column per particle property. Rows follow the order of particles/id. */
 template <math::floating_point real>
@@ -266,19 +142,8 @@ template <math::floating_point real> auto read_settings(const File &file, std::s
 {
     auto settings = std::make_shared<nbody::run_settings<real>>();
     settings->particles = read_particles<real>(file.getGroup(schema::particles), ids);
-
-    /* An optional setting must exist before the shared field functions can fill it in. */
-    auto solver = file.getGroup(schema::solver);
-    if (solver.hasAttribute(field::absolute_tolerance))
-    {
-        settings->adaptive.emplace();
-    }
-    solver_fields(read_fields{solver}, *settings);
+    solver_fields(read_fields{file.getGroup(schema::solver)}, *settings);
     const auto recording = file.getGroup(schema::recording);
-    if (recording.hasAttribute(field::save_interval))
-    {
-        settings->save_interval.emplace();
-    }
     recording_fields(read_fields{recording}, *settings);
     if (recording.exist(schema::save_times))
     {

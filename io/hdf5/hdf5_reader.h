@@ -256,15 +256,4 @@ template <math::floating_point real = double> class hdf5_reader
         return {std::move(times), detail::coordinates<real>(datasets_.positions, offset, count, 1, column)};
     }
 };
-
-namespace detail
-{
-/** Return the run summary of a file whose frames can restore a full state, or throw with `message`. */
-template <class R> const nbody::run_metadata<R> &complete_run(const hdf5_reader<R> &file, const char *message)
-{
-    const auto &metadata = file.metadata();
-    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(), message);
-    return *metadata;
-}
-} // namespace detail
 } // namespace io
