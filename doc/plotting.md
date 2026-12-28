@@ -1,8 +1,7 @@
 # Standalone numerical plots
 
-Build and test ordinary numerical plots first. Add Astro trajectories, measurements and
-physical units through adapters after the numerical renderer works independently.
-The standalone project in `plot/` uses the top-level namespace `plots`. Its generic
+The plotting library draws ordinary numbers. Astro trajectories, measurements and
+physical units reach it through adapters. The standalone project in `plot/` uses the top-level namespace `plots`. Its generic
 headers and tests require no Astro, HDF5 or units headers. They do need the small
 standard-library helpers in `common/`, so keep that folder beside `plot/`. The root build leaves
 `ASTRO_PLOT` off by default. Enabling it adds the plotting targets without linking
@@ -238,7 +237,7 @@ Use distinct legend names for overlaid items. RGB channels are integers from
   use the nearest end of the palette. The bar appears only with mapped data
   and hides when the pane is too narrow.
 - Both dimensions use the same ImPlot sampler. The default is `plots::viridis`.
-  See the P4.10 palette list below for the other presets.
+  See [colormaps](#colormaps-and-per-point-styling) for the other presets.
 
 ## Axis configuration
 
@@ -363,7 +362,7 @@ contexts can retain a `plots::playback` and call `draw()` inside an ImGui window
 - `layout[row, column]` borrows a figure from a named matrix, like
   `layout.at(row, column)`. Both throw `std::out_of_range` for an empty cell.
 
-### P4.9.7 — 3D view controls
+### 3D view controls
 
 Pass a `plots::view` in degrees to set the initial orientation. Both angles must
 be finite. The default is 22.5° elevation and −45° azimuth.
@@ -390,7 +389,7 @@ keep keyboard input. Manual zoom pauses automatic fitting for that pane while
 playback continues. Reset resumes automatic fitting for animated figures and
 figures using `.fit()`. Explicit limits and the radius set by `.focus()` stay fixed.
 
-### P4.10.1 — Scientific annotations
+### Annotations
 
 Use `annotate(x, y, text, style)` or `annotate(x, y, z, text, style)` for a
 fixed data coordinate. The style is optional. Pass a reusable
@@ -433,7 +432,7 @@ auto orbit = plots::figure::xyz()
   expose live axis ranges, so a point outside a manually zoomed or auto-fitted
   3D box can still show its label if it projects inside the pane.
 
-### P4.10.2–4 — Reference lines, scales and numeric ticks
+### Reference lines, scales and numeric ticks
 
 ```cpp
 const auto stroke = plots::style().color(plots::orange).pattern(plots::pattern::dashed);
@@ -462,7 +461,7 @@ auto fig = plots::figure::xy()
   on that axis. Explicit limits, focus and shared axes take precedence.
   All these axis calls have corresponding Y and, on 3D figures, Z forms.
 
-### P4.10.5–7 — Configuration, legends and themes
+### Configuration, legends and themes
 
 ```cpp
 const auto key = plots::legend().position(plots::position::bottom_left)
@@ -496,7 +495,7 @@ Series colors and explicit point overrides take precedence over the cycle.
 The SDL window owns its background. An embedded plot leaves its enclosing
 window under host control.
 
-### P4.10.8–9 — Colormaps and per-point styling
+### Colormaps and per-point styling
 
 ```cpp
 auto stars = plots::scatter("Stars", x, y, z)
@@ -524,7 +523,7 @@ Point opacity multiplies the corresponding line or marker opacity.
 uses their midpoint for a constant field. Call it after `.points()` to retain
 other overrides. Set a marker on a line to display sizes along the whole line.
 
-### P4.10.10–11 — Research interface and connected tooltip
+### Research interface and connected tooltip
 
 | Configuration | Settings panel | Playback controls when animated | Connected tooltip |
 |---|---|---|---|
@@ -542,7 +541,7 @@ index, coordinates, units and available timestamp. It skips hidden series and
 future samples. The search is linear in the visible samples in that pane.
 The same 3D depth limitation described under annotations applies to picking.
 
-### P4.10.12–13 — Text and reference planes
+### Rotated text and reference planes
 
 `.angle(degrees)` on `plots::text_style` rotates an annotation counterclockwise
 around the end of its offset. Plain text uses the selected font's glyphs.
@@ -560,7 +559,6 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 ### Plotting TODOs
 
 - [ ] Accept already configured solver instances in `astro::bench`. Define how to reset solver state and preserve controller settings between trials.
-
 - [ ] Equation rendering, including Greek symbols, subscripts, superscripts,
   fractions and roots. Evaluate full LaTeX support separately.
 - [ ] Custom overlays beyond the built-in nearest-point connector.
@@ -571,16 +569,33 @@ extend a plane beyond those bounds. Planes do not affect fitting.
 - [ ] Persist benchmark wall traces and reproducibility metadata separately from trajectories.
 - [ ] Advanced research diagnostics, including phase drift and body-count scaling.
 - [ ] Additional numeric export formats and vector graphics.
-- [ ] P4.11 — Shaded regions and uncertainty bands.
-- [ ] P4.12 — Error bars.
-- [ ] P4.13 — Histograms and distributions.
-- [ ] P4.14 — Heatmaps and density plots.
+- [ ] Shaded regions and uncertainty bands.
+- [ ] Error bars.
+- [ ] Histograms and distributions.
+- [ ] Heatmaps and density plots.
+
+### Figures to add
+
+- **From data Astro already records** — particle snapshots, coordinate and velocity
+  histories, pair separation with the closest approach, phase space such as x–vx,
+  energy against angular momentum, step-size histograms, and markers for periapsis
+  and apoapsis.
+- **Clusters** — virial ratio, half-mass and Lagrangian radii, density and velocity
+  dispersion profiles, and distributions of speed, binding energy and eccentricity.
+- **Planets** — semi-major axis against eccentricity or inclination, period ratios,
+  resonance angles, sky-plane positions, line-of-sight velocity and transit times.
+- **Stability** — Poincaré sections, power spectra and escape-time maps. A MEGNO map
+  needs variational equations first.
+- **Restricted three-body problem** — effective potential, Lagrange points,
+  zero-velocity curves and drift of the Jacobi constant.
+- **Solvers** — phase and period error, runtime and memory against body count, and
+  Barnes–Hut force error against the opening angle.
+- **3D** — force and velocity arrows, potential surfaces and octree cells.
+- **SPH** — density, pressure and temperature fields, once Astro has a fluid model.
 
 ### Later interaction extensions
 
-These are proposed signatures only. Keep the additional behavior in the interaction
-implementation when needed. No live selection or camera switching is required for
-the first release.
+These signatures are proposals and do not exist yet.
 
 ```cpp
 // Future methods on playback, with zero-based cells in reading order.
@@ -589,9 +604,8 @@ void clear_focus(std::size_t cell);
 void seek(double elapsed_seconds);
 ```
 
-Runtime focus would change the selected series index and axis bounds. A future
-Astro adapter should map stable body IDs to unique series labels. A focus change
-must leave the stored measurements and the solver untouched.
+Runtime focus would change the selected series index and axis bounds. It must
+leave the stored measurements and the solver untouched.
 
 ## Build independently
 
@@ -650,11 +664,7 @@ to exercise the native driver with two self-closing windows.
 
 Consult the [SDL installation guide](https://github.com/libsdl-org/SDL/blob/main/INSTALL.md)
 and [ImPlot3D explorer](https://pthom.github.io/imgui_explorer/?lib=implot3d).
-Use the read-only checkouts under `~/gh-clones/` for API design. Compare
-`implot/implot_demo.cpp` for series, `implot_demos/demos/filter.cpp` for linked
-scientific views and `implot3d/implot3d_demo.cpp` for 3D primitives. Check signatures
-against the installed headers before adopting them. The demos are examples only
-and builds require no local reference checkouts.
+Check signatures against the installed headers before adopting them.
 
 ## Astro integration boundary
 
@@ -695,7 +705,7 @@ static. Use `dashboard.animate()` to share one clock across panes with matching
 epochs and time units. Use `.animate(time, seconds)` to supply an explicit clock
 for numerical figures or a matrix.
 
-The numerical builder copies double spans into owned buffers. Future adapters should
+The numerical builder copies double spans into owned buffers. A new adapter should
 use recorded time grids, project or convert data once, check narrowing, preserve gaps,
 and keep the original measurements for analysis. Put Astro dependencies in a separate
 adapter target. Keep gravity, orbital equations, conservation calculations and
@@ -848,7 +858,7 @@ clock and exclude setup, energy analysis, plotting and file output. Exact endpoi
 handling can shorten the final fixed step. Prefer durations divisible by every
 fixed step. Each result retains trials, median, interquartile range, solver
 metadata and diagnostics. Failed rows have no runtime ranking. Inspect
-`data.failures()` before plotting. Zero initial energy leaves relative metrics
+`compare.failures()` before plotting. Zero initial energy leaves relative metrics
 undefined and preserves absolute peak change.
 
 A separate profiling pass records elapsed wall seconds before copying selected
@@ -861,13 +871,13 @@ largest Euclidean difference among bodies at each grid time.
 
 ```cpp
 auto elapsed = plots::figure::xy();
-for (const auto& row : data)
+for (const auto& row : compare)
     elapsed.line(row.elapsed(), row.total_energy()).tooltip(row.epochs());
 plots::show(elapsed, {.overlay=true});
 ```
 
 Use `row.time()` with `row.sampled_energy()` or `row.energy_error()`.
-`data.time()` requires a common sample grid. Each elapsed trace has its own
+`compare.time()` requires a common sample grid. Each elapsed trace has its own
 timestamps. `.tooltip(series)` adds one extra value per sample to the overlay.
 
 ### Files and applications
