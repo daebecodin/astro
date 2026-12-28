@@ -132,7 +132,9 @@ const auto& live = radau_run.state();
 
 `astro.h` remains the application entry point. The independent `math/` headers contain
 numeric, vector, storage, statistics and spatial operations. Physical quantities and
-reference systems live in `units/`. Only `units/quantity/format.h` includes `<format>`, so
+reference systems live in `units/`. The CMake target `astro_units` provides them without the
+simulation code, and the `check_units` target compiles them from a folder that holds only
+`units/` and the few `math/` and `common/` headers they need. Only `units/quantity/format.h` includes `<format>`, so
 `astro.h` leaves it out and `io.h` includes it. Equations and their typed wrappers live together
 in `core/physics/`. Particle initialization, system construction, integrators, recording,
 analysis and presets are separate modules under `core/`. Reports and optional HDF5 storage
@@ -158,6 +160,12 @@ frames. The member spelling is `.physical()`. Use `has_physical_units()` or
 `try_physical()` if physical references may be missing. Numerical access stays available
 for all frames. `analyze(source)` and `source.analysis()` provide physical analysis
 through `astro.h` or `core/analysis/analysis.h`.
+
+Each unit, such as `days` or `au`, is one object of type
+[unit_factory](../units/quantity/unit_factory.h). It takes a number, a quantity to convert
+or a list of either, and can be passed to an algorithm:
+`std::views::transform(samples, days)`. It takes no explicit template argument, so write
+`days(5.0f)` to choose the number type.
 
 Paths, diagnostic columns, named unit conversions, `value` and `si` over ranges are lazy.
 Keep the source alive and unmoved while borrowing it. Obtain a new view after replacing

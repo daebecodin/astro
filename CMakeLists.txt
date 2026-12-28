@@ -2,9 +2,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(astro LANGUAGES CXX)
 
+# Typed quantities, angles and unit systems, without the simulation code.
+add_library(astro_units INTERFACE)
+target_compile_features(astro_units INTERFACE cxx_std_23)
+target_include_directories(astro_units INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_library(astro INTERFACE)
-target_compile_features(astro INTERFACE cxx_std_23)
-target_include_directories(astro INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(astro INTERFACE astro_units)
 
 option(ASTRO_PLOT "Build standalone numerical plots" OFF)
 if(ASTRO_PLOT)
@@ -33,6 +37,29 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         "#include \"astro.h\"\n")
     add_library(check_headers OBJECT "${CMAKE_CURRENT_BINARY_DIR}/check_headers.cpp")
     target_link_libraries(check_headers PRIVATE astro)
+
+    # Compile every units header from a folder that holds only what the units library may use.
+    # A new dependency on core/, io/ or plot/ then fails to build. Add a file here only on purpose.
+    file(GLOB_RECURSE unit_headers RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "units/*.h")
+    set(unit_dependencies
+        common/throw_if.h
+        math/concepts.h
+        math/throw_if.h
+        math/numeric/angle_unit.h
+        math/numeric/numerical.h
+        math/vector/vec.h
+        math/vector/vec2.h
+        math/vector/vec3.h
+        math/vector/vec_arithmetic.h)
+    set(units_only "${CMAKE_CURRENT_BINARY_DIR}/units_only")
+    foreach(header IN LISTS unit_headers unit_dependencies)
+        configure_file("${header}" "${units_only}/${header}" COPYONLY)
+    endforeach()
+    list(TRANSFORM unit_headers REPLACE "(.+)" "#include \"\\1\"\n" OUTPUT_VARIABLE unit_includes)
+    string(JOIN "" unit_includes ${unit_includes})
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/check_units.cpp" CONTENT "${unit_includes}")
+    add_library(check_units OBJECT "${CMAKE_CURRENT_BINARY_DIR}/check_units.cpp")
+    target_include_directories(check_units PRIVATE "${units_only}")
 
     add_executable(astro_simulation examples/simulation.cpp)
     target_link_libraries(astro_simulation PRIVATE astro)

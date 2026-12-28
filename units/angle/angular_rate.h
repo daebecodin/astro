@@ -3,6 +3,7 @@
 #include "angle.h"
 #include "math/throw_if.h"
 #include "units/quantity/quantity_concepts.h"
+#include "units/quantity/unit_factory.h"
 
 namespace astro
 {
@@ -117,51 +118,28 @@ template <angle_unit A, unit_for<dimensions::time> U, math::arithmetic T> conste
     using real = std::conditional_t<std::integral<T>, double, T>;
     return angular_rate<A, U, real>{static_cast<real>(x)};
 }
+
+/** Give a number the unit A per U, or convert an angular rate to it. */
+template <angle_unit A, unit_for<dimensions::time> U> struct to_rate
+{
+    template <math::arithmetic T> [[nodiscard]] constexpr auto operator()(T value) const
+    {
+        return make_rate<A, U>(value);
+    }
+
+    template <angle_unit B, unit_for<dimensions::time> V, math::floating_point R>
+    [[nodiscard]] constexpr auto operator()(angular_rate<B, V, R> value) const
+    {
+        return value.template convert<A, U>();
+    }
+};
 } // namespace detail
 
-template <math::arithmetic T> [[nodiscard]] constexpr auto radians_per_second(T x)
-{
-    return detail::make_rate<angle_unit::radian, units::second_t>(x);
-}
-
-template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R>
-[[nodiscard]] constexpr auto radians_per_second(angular_rate<A, T, R> x)
-{
-    return x.template convert<angle_unit::radian, units::second_t>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto degrees_per_second(T x)
-{
-    return detail::make_rate<angle_unit::degree, units::second_t>(x);
-}
-
-template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R>
-[[nodiscard]] constexpr auto degrees_per_second(angular_rate<A, T, R> x)
-{
-    return x.template convert<angle_unit::degree, units::second_t>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto radians_per_day(T x)
-{
-    return detail::make_rate<angle_unit::radian, units::day_t>(x);
-}
-
-template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R>
-[[nodiscard]] constexpr auto radians_per_day(angular_rate<A, T, R> x)
-{
-    return x.template convert<angle_unit::radian, units::day_t>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto degrees_per_day(T x)
-{
-    return detail::make_rate<angle_unit::degree, units::day_t>(x);
-}
-
-template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R>
-[[nodiscard]] constexpr auto degrees_per_day(angular_rate<A, T, R> x)
-{
-    return x.template convert<angle_unit::degree, units::day_t>();
-}
+/** Angular rates, such as degrees_per_day(1). */
+inline constexpr detail::unit_factory<detail::to_rate<angle_unit::radian, units::second_t>> radians_per_second{};
+inline constexpr detail::unit_factory<detail::to_rate<angle_unit::degree, units::second_t>> degrees_per_second{};
+inline constexpr detail::unit_factory<detail::to_rate<angle_unit::radian, units::day_t>> radians_per_day{};
+inline constexpr detail::unit_factory<detail::to_rate<angle_unit::degree, units::day_t>> degrees_per_day{};
 
 /** Angular frequency ω = 2πf. */
 template <frequency_quantity F> [[nodiscard]] constexpr auto angular_frequency(const F &f)

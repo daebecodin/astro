@@ -3,6 +3,7 @@
 #include "math/numeric/angle_unit.h"
 #include "math/throw_if.h"
 #include "units/quantity/quantity.h"
+#include "units/quantity/unit_factory.h"
 
 #include <compare>
 #include <numbers>
@@ -129,45 +130,25 @@ template <angle_unit Unit, math::arithmetic T> [[nodiscard]] constexpr auto make
     using real = std::conditional_t<std::integral<T>, double, T>;
     return angle<Unit, real>{static_cast<real>(value)};
 }
+
+/** Give a number the angle unit A, or convert an angle to it. */
+template <angle_unit A> struct to_angle
+{
+    template <math::arithmetic T> [[nodiscard]] constexpr auto operator()(T value) const
+    {
+        return make_angle<A>(value);
+    }
+
+    template <angle_unit B, math::floating_point R> [[nodiscard]] constexpr auto operator()(angle<B, R> value) const
+    {
+        return value.template convert<A>();
+    }
+};
 } // namespace detail
 
-template <math::arithmetic T> [[nodiscard]] constexpr auto radians(T x)
-{
-    return detail::make_angle<angle_unit::radian>(x);
-}
-
-template <angle_unit A, math::floating_point R> [[nodiscard]] constexpr auto radians(angle<A, R> x)
-{
-    return x.template convert<angle_unit::radian>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto degrees(T x)
-{
-    return detail::make_angle<angle_unit::degree>(x);
-}
-
-template <angle_unit A, math::floating_point R> [[nodiscard]] constexpr auto degrees(angle<A, R> x)
-{
-    return x.template convert<angle_unit::degree>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto arcminutes(T x)
-{
-    return detail::make_angle<angle_unit::arcminute>(x);
-}
-
-template <angle_unit A, math::floating_point R> [[nodiscard]] constexpr auto arcminutes(angle<A, R> x)
-{
-    return x.template convert<angle_unit::arcminute>();
-}
-
-template <math::arithmetic T> [[nodiscard]] constexpr auto arcseconds(T x)
-{
-    return detail::make_angle<angle_unit::arcsecond>(x);
-}
-
-template <angle_unit A, math::floating_point R> [[nodiscard]] constexpr auto arcseconds(angle<A, R> x)
-{
-    return x.template convert<angle_unit::arcsecond>();
-}
+/** Tagged angles, such as degrees(23.4). */
+inline constexpr detail::unit_factory<detail::to_angle<angle_unit::radian>> radians{};
+inline constexpr detail::unit_factory<detail::to_angle<angle_unit::degree>> degrees{};
+inline constexpr detail::unit_factory<detail::to_angle<angle_unit::arcminute>> arcminutes{};
+inline constexpr detail::unit_factory<detail::to_angle<angle_unit::arcsecond>> arcseconds{};
 } // namespace astro

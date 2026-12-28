@@ -1,6 +1,7 @@
 #pragma once
 
 #include "quantity_vector.h"
+#include "unit_factory.h"
 
 #include <type_traits>
 
@@ -58,193 +59,74 @@ template <units::unit_type U, math::arithmetic... T>
         return vec3{make_quantity<U>(static_cast<common>(components))...};
     }
 }
+
+/** Give a number the unit U, or convert a quantity of the same dimension to it. */
+template <units::unit_type U> struct to_unit
+{
+    template <scalar_input<U> T> [[nodiscard]] constexpr auto operator()(T value) const
+    {
+        return make_quantity<U>(value);
+    }
+};
+
+/** As to_unit, and also for vectors. Two or three numbers become the coordinates of a vector. */
+template <units::unit_type U> struct to_vector_unit
+{
+    template <typename T, typename... Rest>
+        requires coordinate_input<U, T, Rest...>
+    [[nodiscard]] constexpr auto operator()(T first, Rest... rest) const
+    {
+        return make_quantity<U>(first, rest...);
+    }
+};
 } // namespace detail
 
+/*
+ * One object per unit. Each takes a number, a quantity to convert, or a list of either. Lengths,
+ * velocities and accelerations also take vectors: au(1, 0, 0). See unit_factory.h.
+ */
+
 // Time in Julian years and subdivisions of a day
-
-template <detail::scalar_input<units::second_t> T> [[nodiscard]] constexpr auto seconds(T value)
-{
-    return detail::make_quantity<units::second_t>(value);
-}
-
-template <detail::scalar_input<units::minute_t> T> [[nodiscard]] constexpr auto minutes(T value)
-{
-    return detail::make_quantity<units::minute_t>(value);
-}
-
-template <detail::scalar_input<units::hour_t> T> [[nodiscard]] constexpr auto hours(T value)
-{
-    return detail::make_quantity<units::hour_t>(value);
-}
-
-template <detail::scalar_input<units::day_t> T> [[nodiscard]] constexpr auto days(T value)
-{
-    return detail::make_quantity<units::day_t>(value);
-}
-
-template <detail::scalar_input<units::year_t> T> [[nodiscard]] constexpr auto years(T value)
-{
-    return detail::make_quantity<units::year_t>(value);
-}
-
-template <detail::scalar_input<units::megayear_t> T> [[nodiscard]] constexpr auto megayears(T value)
-{
-    return detail::make_quantity<units::megayear_t>(value);
-}
-
-template <detail::scalar_input<units::gigayear_t> T> [[nodiscard]] constexpr auto gigayears(T value)
-{
-    return detail::make_quantity<units::gigayear_t>(value);
-}
+inline constexpr detail::unit_factory<detail::to_unit<units::second_t>> seconds{};
+inline constexpr detail::unit_factory<detail::to_unit<units::minute_t>> minutes{};
+inline constexpr detail::unit_factory<detail::to_unit<units::hour_t>> hours{};
+inline constexpr detail::unit_factory<detail::to_unit<units::day_t>> days{};
+inline constexpr detail::unit_factory<detail::to_unit<units::year_t>> years{};
+inline constexpr detail::unit_factory<detail::to_unit<units::megayear_t>> megayears{};
+inline constexpr detail::unit_factory<detail::to_unit<units::gigayear_t>> gigayears{};
 
 // Length and mass
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::meter_t, T, Rest...>
-[[nodiscard]] constexpr auto meters(T first, Rest... rest)
-{
-    return detail::make_quantity<units::meter_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::kilometer_t, T, Rest...>
-[[nodiscard]] constexpr auto kilometers(T first, Rest... rest)
-{
-    return detail::make_quantity<units::kilometer_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::au_t, T, Rest...>
-[[nodiscard]] constexpr auto au(T first, Rest... rest)
-{
-    return detail::make_quantity<units::au_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::parsec_t, T, Rest...>
-[[nodiscard]] constexpr auto parsecs(T first, Rest... rest)
-{
-    return detail::make_quantity<units::parsec_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::kiloparsec_t, T, Rest...>
-[[nodiscard]] constexpr auto kiloparsecs(T first, Rest... rest)
-{
-    return detail::make_quantity<units::kiloparsec_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::megaparsec_t, T, Rest...>
-[[nodiscard]] constexpr auto megaparsecs(T first, Rest... rest)
-{
-    return detail::make_quantity<units::megaparsec_t>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::light_year_t, T, Rest...>
-[[nodiscard]] constexpr auto light_years(T first, Rest... rest)
-{
-    return detail::make_quantity<units::light_year_t>(first, rest...);
-}
-
-template <detail::scalar_input<units::kilogram_t> T> [[nodiscard]] constexpr auto kilograms(T value)
-{
-    return detail::make_quantity<units::kilogram_t>(value);
-}
-
-template <detail::scalar_input<units::earth_mass_t> T> [[nodiscard]] constexpr auto earth_masses(T value)
-{
-    return detail::make_quantity<units::earth_mass_t>(value);
-}
-
-template <detail::scalar_input<units::jupiter_mass_t> T> [[nodiscard]] constexpr auto jupiter_masses(T value)
-{
-    return detail::make_quantity<units::jupiter_mass_t>(value);
-}
-
-template <detail::scalar_input<units::solar_mass_t> T> [[nodiscard]] constexpr auto solar_masses(T value)
-{
-    return detail::make_quantity<units::solar_mass_t>(value);
-}
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::meter_t>> meters{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::kilometer_t>> kilometers{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::au_t>> au{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::parsec_t>> parsecs{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::kiloparsec_t>> kiloparsecs{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::megaparsec_t>> megaparsecs{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::light_year_t>> light_years{};
+inline constexpr detail::unit_factory<detail::to_unit<units::kilogram_t>> kilograms{};
+inline constexpr detail::unit_factory<detail::to_unit<units::earth_mass_t>> earth_masses{};
+inline constexpr detail::unit_factory<detail::to_unit<units::jupiter_mass_t>> jupiter_masses{};
+inline constexpr detail::unit_factory<detail::to_unit<units::solar_mass_t>> solar_masses{};
 
 // Orbital velocity and acceleration
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::meter_per_second, T, Rest...>
-[[nodiscard]] constexpr auto meters_per_second(T first, Rest... rest)
-{
-    return detail::make_quantity<units::meter_per_second>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::kilometer_per_second, T, Rest...>
-[[nodiscard]] constexpr auto kilometers_per_second(T first, Rest... rest)
-{
-    return detail::make_quantity<units::kilometer_per_second>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::au_per_year, T, Rest...>
-[[nodiscard]] constexpr auto au_per_year(T first, Rest... rest)
-{
-    return detail::make_quantity<units::au_per_year>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::meter_per_second_squared, T, Rest...>
-[[nodiscard]] constexpr auto meters_per_second_squared(T first, Rest... rest)
-{
-    return detail::make_quantity<units::meter_per_second_squared>(first, rest...);
-}
-
-template <typename T, typename... Rest>
-    requires detail::coordinate_input<units::kilometer_per_second_squared, T, Rest...>
-[[nodiscard]] constexpr auto kilometers_per_second_squared(T first, Rest... rest)
-{
-    return detail::make_quantity<units::kilometer_per_second_squared>(first, rest...);
-}
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::meter_per_second>> meters_per_second{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::kilometer_per_second>> kilometers_per_second{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::au_per_year>> au_per_year{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::meter_per_second_squared>>
+    meters_per_second_squared{};
+inline constexpr detail::unit_factory<detail::to_vector_unit<units::kilometer_per_second_squared>>
+    kilometers_per_second_squared{};
 
 // Gravitational parameter
-
-template <detail::scalar_input<units::meter_cubed_per_second_squared> T>
-[[nodiscard]] constexpr auto meters_cubed_per_second_squared(T value)
-{
-    return detail::make_quantity<units::meter_cubed_per_second_squared>(value);
-}
-
-template <detail::scalar_input<units::kilometer_cubed_per_second_squared> T>
-[[nodiscard]] constexpr auto kilometers_cubed_per_second_squared(T value)
-{
-    return detail::make_quantity<units::kilometer_cubed_per_second_squared>(value);
-}
-
-template <detail::scalar_input<units::au_cubed_per_year_squared> T>
-[[nodiscard]] constexpr auto au_cubed_per_year_squared(T value)
-{
-    return detail::make_quantity<units::au_cubed_per_year_squared>(value);
-}
+inline constexpr detail::unit_factory<detail::to_unit<units::meter_cubed_per_second_squared>>
+    meters_cubed_per_second_squared{};
+inline constexpr detail::unit_factory<detail::to_unit<units::kilometer_cubed_per_second_squared>>
+    kilometers_cubed_per_second_squared{};
+inline constexpr detail::unit_factory<detail::to_unit<units::au_cubed_per_year_squared>> au_cubed_per_year_squared{};
 
 // Energy and SPH fluid quantities
-
-template <detail::scalar_input<units::joule_per_kilogram> T> [[nodiscard]] constexpr auto joules_per_kilogram(T value)
-{
-    return detail::make_quantity<units::joule_per_kilogram>(value);
-}
-
-template <detail::scalar_input<units::joule> T> [[nodiscard]] constexpr auto joules(T value)
-{
-    return detail::make_quantity<units::joule>(value);
-}
-
-template <detail::scalar_input<units::kilogram_per_cubic_meter> T>
-[[nodiscard]] constexpr auto kilograms_per_cubic_meter(T value)
-{
-    return detail::make_quantity<units::kilogram_per_cubic_meter>(value);
-}
-
-template <detail::scalar_input<units::pascal> T> [[nodiscard]] constexpr auto pascals(T value)
-{
-    return detail::make_quantity<units::pascal>(value);
-}
+inline constexpr detail::unit_factory<detail::to_unit<units::joule_per_kilogram>> joules_per_kilogram{};
+inline constexpr detail::unit_factory<detail::to_unit<units::joule>> joules{};
+inline constexpr detail::unit_factory<detail::to_unit<units::kilogram_per_cubic_meter>> kilograms_per_cubic_meter{};
+inline constexpr detail::unit_factory<detail::to_unit<units::pascal>> pascals{};
 } // namespace astro
