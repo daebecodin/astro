@@ -658,7 +658,8 @@ for the trajectory. What it does depends on the file:
 | Holds another run, an unfinished one or only particles | Throws `std::invalid_argument`, names the difference and leaves the file alone |
 
 Two runs are the same if the number type, solver settings, particles, units, gravity, sampling, start
-and end agree exactly. The end may differ by the solver's roundoff tolerance.
+and end agree exactly. The end may differ by the solver's roundoff tolerance. Spaces around a name do not
+count, because CSV and FITS files lose them.
 
 The file always holds the complete start, for this check and for restarts. `file.run` therefore throws
 before it integrates if the sampling leaves out velocities, the initial frame or some of the particles.
@@ -795,8 +796,7 @@ unknown and repeated columns, a wrong number of fields, numbers that are not fin
 negative masses and radii, repeated IDs, and particles that are missing at some time.
 
 `write()` stores the shortest text that gives the same number again, so reading the file returns exactly
-the same numbers in the same units. Names keep everything except spaces at their ends, so `run` refuses
-such names: it could never recognize its own file. If one of the units has no common symbol, as in most
+the same numbers in the same units. Names keep everything except the spaces around them. If one of the units has no common symbol, as in most
 normalized systems, the file names none of them and holds plain numbers. For a file of particles,
 nothing can then notice if `load(units)` gets other units.
 
@@ -852,17 +852,18 @@ FITS has its own symbols for some units: `solMass`, `d` and `lyr`. The file uses
 accepts ratios such as `km s-1`. `Mearth` and `Mjup` have no official symbol, so other programs may not
 know them. As in a CSV file, a system without common symbols gives columns without units.
 
-A file from another program needs `ID` in `PARTICLES`, and `TIME`, `X`, `Y`, `Z` in `TRAJECTORY`. Capital and
-small letters mean the same, and columns can come in any order. Without `RUN`, `read()` returns the frames
-in the units of `TIME` and `X`, but energies and `load()` throw.
+A file of particles can also come from another program. Capital and small letters in the column names mean
+the same, and columns can come in any order. A trajectory needs its table `RUN`. Without it, `read()`,
+`load()`, `run()` and `io::print()` all throw and name the missing table. For the same reason, `write()`
+refuses a trajectory without settings, for example one from a CSV file of another program.
 
 Astropy names a table only if it is told to: set `table.meta["EXTNAME"] = "PARTICLES"` before `table.write`.
 
 Limits of the format and of the library below it:
 
-- A path cannot contain brackets or parentheses, because CFITSIO takes them for instructions. Such a path
-  throws before anything is written.
-- Spaces at the end of a name are lost, so `run` refuses such names.
+- Names lose the spaces at their end.
+- A file whose name ends with `.gz` is compressed. Its path cannot contain brackets or parentheses, because
+  CFITSIO takes them for instructions there. All other paths work.
 - The step data stays in memory until the run ends, because only the last table of a file can grow cheaply.
 - A run that throws keeps all of its frames in `orbit.partial.fits`. A program that is killed leaves only the
   complete batches there, of up to 4,096 frames each, and no step data. The settings always match them.

@@ -175,15 +175,12 @@ template <math::floating_point R> class fits_writer
             }
             written_.end_time = times.back();
             written_.samples += times.size();
-            if (settings_)
-            {
-                /*
-                 * If the disk is full later or the program is killed, the frames so far still have settings
-                 * that match. The frames have to be in the file before anything there counts them.
-                 */
-                file_.flush();
-                write_run(written_);
-            }
+            /*
+             * If the disk is full later or the program is killed, the frames so far still have settings
+             * that match. The frames have to be in the file before anything there counts them.
+             */
+            file_.flush();
+            write_run(written_);
         });
     }
 
@@ -226,24 +223,19 @@ template <math::floating_point R> class fits_writer
     void write_tables()
     {
         drain();
-        if (settings_)
+        file_.write(0, [&] { write_run(run_.value_or(written_)); });
+        if (settings_->diagnostics.save_every)
         {
-            file_.write(0, [&] { write_run(run_.value_or(written_)); });
-            if (settings_->diagnostics.save_every)
-            {
-                write_steps();
-            }
+            write_steps();
         }
     }
 
   public:
-    /** `settings` can be null. The scales then come from the trajectory itself. */
-    fits_writer(const std::filesystem::path &path, std::shared_ptr<const nbody::run_settings<R>> settings,
-                const std::optional<nbody::physical_scales> &scales = {})
+    fits_writer(const std::filesystem::path &path, std::shared_ptr<const nbody::run_settings<R>> settings)
         : settings_(std::move(settings)), file_(fits_file::create(path)),
           written_{.settings = settings_, .interrupted = true}
     {
-        if (const auto &known = settings_ ? settings_->references : scales)
+        if (const auto &known = settings_->references)
         {
             symbols_ = symbols_of(known->system());
         }
@@ -268,22 +260,14 @@ template <math::floating_point R> class fits_writer
     {
         ids_.assign_range(ids);
         velocities_ = velocities;
-        file_.write(settings_ ? settings_bytes(*settings_) : ids.size() * sizeof(std::uint64_t), [&] {
-            if (settings_)
-            {
-                const auto column = [&](auto member) {
-                    return settings_->particles | std::views::transform(member) | std::ranges::to<std::vector>();
-                };
-                using body = nbody::recorded_particle<R>;
-                (void)append_particles<R>(file_, ids_, column(&body::name), column(&body::mass), column(&body::radius),
-                                          symbols_);
-                create_run();
-            }
-            else
-            {
-                file_.get().append_bintable(fits_schema::particles, {},
-                                            fits_column(fits_name(table_schema::id), "", 1, stored_ids(ids_)));
-            }
+        file_.write(settings_bytes(*settings_), [&] {
+            const auto column = [&](auto member) {
+                return settings_->particles | std::views::transform(member) | std::ranges::to<std::vector>();
+            };
+            using body = nbody::recorded_particle<R>;
+            (void)append_particles<R>(file_, ids_, column(&body::name), column(&body::mass), column(&body::radius),
+                                      symbols_);
+            create_run();
             create_trajectory();
         });
     }
@@ -316,14 +300,11 @@ template <math::floating_point R> class fits_writer
     /** Write a complete trajectory. Invalid data is refused before the first row. */
     void write(const nbody::trajectory<R> &history)
     {
-        if (settings_)
-        {
-            steps_ = history.diagnostics();
-            nbody::detail::check_diagnostic_columns(steps_, settings_->diagnostics);
-            nbody::detail::check_recorded_run(*history.metadata(), history.frame_count(), history.has_velocities(),
-                                              steps_.times.size());
-            set_metadata(*history.metadata());
-        }
+        steps_ = history.diagnostics();
+        nbody::detail::check_diagnostic_columns(steps_, settings_->diagnostics);
+        nbody::detail::check_recorded_run(*history.metadata(), history.frame_count(), history.has_velocities(),
+                                          steps_.times.size());
+        set_metadata(*history.metadata());
         initialize(history.ids(), history.has_velocities());
         for (const auto &chunk : nbody::detail::trajectory_access::chunks(history))
         {

@@ -9,6 +9,7 @@
 #include "fits_table.h"
 #include "io/namespaces.h"
 #include "io/run_fields.h"
+#include "io/text.h"
 #include "math/throw_if.h"
 
 #include <cstddef>
@@ -122,7 +123,7 @@ struct fits_setting_reader
     }
     void operator()(std::string_view key, std::string &text) const
     {
-        text = without_padding(single<std::string>(key));
+        text = without_trailing_spaces(single<std::string>(key));
     }
     void operator()(std::string_view key, long double &value) const
     {

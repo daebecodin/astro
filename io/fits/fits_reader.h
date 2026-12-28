@@ -10,17 +10,15 @@
 #include "fits_table.h"
 #include "io/namespaces.h"
 #include "io/run_fields.h"
-#include "io/tables/file_units.h"
 #include "io/tables/number_columns.h"
+#include "io/text.h"
 #include "math/throw_if.h"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -34,7 +32,12 @@
 
 namespace io::detail
 {
-/** An open FITS file with the table TRAJECTORY, and with the settings of the run if it has them. */
+/**
+ * An open FITS file with a complete recording: the tables PARTICLES, RUN and TRAJECTORY.
+ *
+ * RUN is in the same file as the frames, so it can only be missing if another program made the file.
+ * Such a file is refused, because without gravity settings nothing could restart or measure it.
+ */
 template <math::floating_point R> class fits_reader
 {
     using chunk_type = nbody::detail::chunk_type<R>;
@@ -57,8 +60,6 @@ template <math::floating_point R> class fits_reader
     bool velocities_ = false;
     std::optional<nbody::run_metadata<R>> metadata_;
     nbody::diagnostic_history<R> diagnostics_;
-    std::optional<astro::unit_system> units_;      /**< Only without settings, which have their own. */
-    std::vector<std::function<R(R)>> conversions_; /**< One for each column of names(), or empty. */
 
     /** Time, position and velocity, in the order in which they are read. */
     [[nodiscard]] std::vector<std::string_view> names() const
@@ -86,7 +87,7 @@ template <math::floating_point R> class fits_reader
             const auto index = labels.require(name);
             const auto &key = keys_.emplace_back(static_cast<long>(index));
             const auto format =
-                without_padding(hdu.header().parse<std::string>(std::format("TFORM{}", index + 1)).value);
+                without_trailing_spaces(hdu.header().parse<std::string>(std::format("TFORM{}", index + 1)).value);
             const auto width = name == table_schema::time ? 1 : ids_.size();
             const bool is_float = format.ends_with('E');
             if (!is_float && !format.ends_with('D'))
@@ -100,26 +101,6 @@ template <math::floating_point R> class fits_reader
             {
                 labels.fail(std::format("Expected {} numbers in each row", width), index);
             }
-        }
-    }
-
-    /** A table of another program names its own units, exactly as a CSV file does. */
-    void read_units()
-    {
-        const fits_table labels(file_, fits_schema::trajectory);
-        check_labels(labels, table_schema::trajectory_columns);
-        units_ = trajectory_units(labels);
-        const auto add = [&](const auto &axes) {
-            for (const auto &axis : axes)
-            {
-                conversions_.push_back(axis.to_batch);
-            }
-        };
-        add(std::array{make_column<R>(labels, labels.require(table_schema::time), *units_, time_conversion)});
-        add(make_axes<R>(labels, table_schema::position, *units_, length_conversion));
-        if (velocities_)
-        {
-            add(make_axes<R>(labels, table_schema::velocity, *units_, velocity_conversion));
         }
     }
 
@@ -147,7 +128,7 @@ template <math::floating_point R> class fits_reader
     }
 
     /** Join the settings with the particles, which have a table of their own. */
-    void read_settings(fits_particles<R> &particles)
+    void read_settings()
     {
         nbody::run_settings<R> settings{};
         nbody::run_metadata<R> run{};
@@ -159,6 +140,7 @@ template <math::floating_point R> class fits_reader
         const auto group = [&](std::string_view name) { return fits_setting_reader{columns, name}; };
         visit_run_fields(group, settings, run);
 
+        fits_particles<R> particles(file_);
         const auto id = particles.require(table_schema::id);
         const auto name = particles.require(table_schema::name);
         const auto mass = particles.require(table_schema::mass);
@@ -211,10 +193,6 @@ template <math::floating_point R> class fits_reader
             add_axes(table_schema::velocity, velocities);
         }
         columns_->read_n_segments_to(elefits::FileMemSegments(static_cast<long>(offset)), keys_, targets);
-        for (std::size_t i = 0; i < conversions_.size(); ++i)
-        {
-            std::ranges::transform(targets[i], targets[i].begin(), conversions_[i]);
-        }
         return chunk;
     }
 
@@ -223,15 +201,7 @@ template <math::floating_point R> class fits_reader
     {
         read_ids();
         open_trajectory();
-        if (file_.has(fits_schema::run))
-        {
-            fits_particles<R> particles(file_);
-            read_settings(particles);
-        }
-        else
-        {
-            read_units();
-        }
+        read_settings();
     }
 
     [[nodiscard]] const auto &metadata() const noexcept
@@ -280,15 +250,8 @@ template <math::floating_point R> class fits_reader
         {
             access::append(history, batch(offset, std::min(capacity, frames_ - offset)));
         }
-        if (metadata_)
-        {
-            history.set_metadata(*metadata_);
-            access::set_diagnostics(history, auto(diagnostics_), history.diagnostic_settings());
-        }
-        else
-        {
-            access::set_scales(history, nbody::detail::recording_scales(*units_));
-        }
+        history.set_metadata(*metadata_);
+        access::set_diagnostics(history, auto(diagnostics_), history.diagnostic_settings());
         return history;
     }
 };

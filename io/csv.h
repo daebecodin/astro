@@ -96,19 +96,6 @@ class csv
         return units ? detail::convert_state(state, *units) : state;
     }
 
-    /** CSV files lose the spaces around a name, so such a run would not be recognized again. */
-    static void check_names(const auto &bodies)
-    {
-        for (const auto &name : bodies.names())
-        {
-            if (name.find_first_of(" \t") == 0 || (!name.empty() && name.find_last_of(" \t") == name.size() - 1))
-            {
-                throw std::invalid_argument(
-                    std::format("The name '{}' starts or ends with a space, which a CSV file does not keep", name));
-            }
-        }
-    }
-
   public:
     explicit csv(std::filesystem::path path) : path_(std::move(path))
     {
@@ -245,7 +232,6 @@ class csv
     void run(const nbody::simulation<R, Solver> &sim, csv_run request) const
     {
         auto &[duration, sampling, overwrite] = request;
-        check_names(sim.system().particles());
         if (!overwrite && exists() && !std::filesystem::exists(detail::companion_path(path_, csv_schema::run_file)))
         {
             return detail::recover_settings(path_, sim, duration, detail::plan_run(sim, duration, std::move(sampling)));

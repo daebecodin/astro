@@ -69,7 +69,7 @@ template <math::floating_point R> class matching_writer : public run_writer<R>
                     const std::filesystem::path &saved_path)
         : run_writer<R>(path, settings), saved_path_(saved_path), saved_(saved_path, run_units(*settings))
     {
-        require(saved_.particles() == settings->particles && saved_.has_velocities());
+        require(saved_.particles() == with_saved_names(*settings).particles && saved_.has_velocities());
     }
 
     void append(R time, const ode::state<R> &state)

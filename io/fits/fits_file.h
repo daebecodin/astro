@@ -62,13 +62,13 @@ template <class T>
     return elefits::make_column(info, static_cast<long>(texts.size()), texts.data());
 }
 
-/** CFITSIO, the library below EleFits, takes brackets in a path for instructions of its own. */
-inline void check_fits_path(const std::filesystem::path &path)
+/** CFITSIO compresses a new file only if it may also read brackets in the path as instructions. */
+inline void check_compressed_path(const std::filesystem::path &path)
 {
-    if (path.string().find_first_of("[](){}") != std::string::npos)
+    if (path.extension() == ".gz" && path.string().find_first_of("[](){}") != std::string::npos)
     {
-        throw std::invalid_argument(
-            std::format("{}: The path of a FITS file cannot contain brackets or parentheses", path.string()));
+        throw std::invalid_argument(std::format(
+            "{}: The path of a compressed FITS file cannot contain brackets. Leave out .gz", path.string()));
     }
 }
 
@@ -130,7 +130,7 @@ class fits_file
     [[nodiscard]] static fits_file create(const std::filesystem::path &path)
     {
         const auto absolute = std::filesystem::absolute(path);
-        check_fits_path(absolute);
+        check_compressed_path(absolute);
         check_new_file(absolute, 0, false);
         /* The stream knows why a file cannot be created. EleFits then needs a free name. */
         (void)create_file(absolute, false);
@@ -141,7 +141,6 @@ class fits_file
     [[nodiscard]] static fits_file open(const std::filesystem::path &path)
     {
         const auto absolute = std::filesystem::absolute(path);
-        check_fits_path(absolute);
         /* This throws if the file is missing or cannot be read. */
         (void)open_file(path);
         try

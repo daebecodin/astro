@@ -212,6 +212,15 @@ void check_runs(const auto &file)
     io::print(expected, 3, {.output = &from_memory});
     EXPECT_EQ(from_file.str(), from_memory.str());
 
+    /* Not every format keeps the spaces around a name, so they do not make another run. */
+    const auto named = [](const char *name) {
+        return make_sim(presets::binary({name, .5}, {"B", .5}), fixed::rk4(.1));
+    };
+    file.run(named(" A \t "), {.duration = 1, .overwrite = true});
+    EXPECT_NO_THROW(file.run(named(" A \t "), {.duration = 1}));
+    EXPECT_NO_THROW(file.run(named("A"), {.duration = 1}));
+    EXPECT_THROW(file.run(named("A A"), {.duration = 1}), std::invalid_argument);
+
     /* The same numbers can come from another number type, but the results of the runs differ. */
     const auto run = [&]<class R>(R step, bool overwrite) {
         particle_batch<R> bodies(units::normalized());

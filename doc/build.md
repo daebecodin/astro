@@ -51,7 +51,9 @@ normally has to be installed by hand. [One patch](../io/conan/elefits/patches/as
 change and the reason for it. Two of them fix memory errors: one when a file with tables is closed, and one
 when a text fills its whole column, as in files from Astropy.
 
-If you installed the package before this second fix, run `conan create` again.
+It also makes CFITSIO accept paths with brackets, such as `orbit (1).fits`.
+
+If you installed the package before these changes, run `conan create` again.
 
 EleFits is under the LGPL 3, unlike the other libraries. This does not matter as long as you only run your
 programs. If you give one that links `astro_fits` to others, include the license and the patch, and let them

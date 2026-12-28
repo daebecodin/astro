@@ -7,6 +7,7 @@
 #include "io/namespaces.h"
 #include "io/tables/columns.h"
 #include "io/tables/table.h"
+#include "io/text.h"
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 #include "math/throw_if.h"
@@ -75,12 +76,6 @@ inline constexpr std::array unit_spellings{unit_spelling{"Msun", "solMass"}, uni
     }
     const auto match = std::ranges::find(unit_spellings, unit, &unit_spelling::fits);
     return std::string(match == unit_spellings.end() ? unit : match->common);
-}
-
-/** FITS fills texts with spaces, so spaces at the end mean nothing. An empty text is a single space. */
-[[nodiscard]] inline std::string without_padding(std::string_view text)
-{
-    return std::string(text.substr(0, text.find_last_not_of(' ') + 1));
 }
 
 /** The labelled columns of a FITS table. For problems it also knows the current row. */
@@ -166,7 +161,7 @@ template <math::floating_point R> class fits_particles : public fits_table
                 }
             });
         }
-        std::ranges::transform(names_, names_.begin(), without_padding);
+        std::ranges::transform(names_, names_.begin(), without_trailing_spaces);
     }
 
     [[nodiscard]] std::size_t size() const noexcept

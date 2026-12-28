@@ -10,6 +10,7 @@
 #include "core/simulation/simulation.h"
 #include "files.h"
 #include "io/namespaces.h"
+#include "io/text.h"
 #include "math/throw_if.h"
 
 #include <cstddef>
@@ -119,6 +120,16 @@ template <math::floating_point R, class Solver>
     return time == sim.time();
 }
 
+/** The settings with the names that every format can keep. Spaces around a name do not make another run. */
+template <math::floating_point R> [[nodiscard]] nbody::run_settings<R> with_saved_names(nbody::run_settings<R> settings)
+{
+    for (auto &body : settings.particles)
+    {
+        body.name = saved_name(std::move(body.name));
+    }
+    return settings;
+}
+
 /** Without a cadence, the choice of columns has no effect and a file does not store it. */
 [[nodiscard]] inline bool same_diagnostics(const nbody::diagnostic_options &a, const nbody::diagnostic_options &b)
 {
@@ -148,8 +159,8 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
         require(file.number_size() == sizeof(R), "holds a run with another number type");
     }
 
-    const auto &saved = *metadata->settings;
-    const auto &wanted = *plan.settings;
+    const auto saved = with_saved_names(*metadata->settings);
+    const auto wanted = with_saved_names(*plan.settings);
     require(saved.solver() == wanted.solver(), "holds a run with another integrator or other solver settings");
     require(saved.source() == wanted.source(), "holds a run with other particles, units or gravity settings");
     const bool same_sampling = saved.cadence() == wanted.cadence() && saved.contents() == wanted.contents() &&

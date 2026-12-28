@@ -5,6 +5,7 @@
 #pragma once
 
 #include "io/namespaces.h"
+#include "io/text.h"
 #include "math/throw_if.h"
 #include "units/system/unit_system.h"
 
@@ -52,17 +53,6 @@ inline constexpr std::array length_units{units::meter,      units::kilometer,  u
 inline constexpr std::array mass_units{units::kilogram, units::earth_mass, units::jupiter_mass, units::solar_mass};
 inline constexpr std::array time_units{units::second, units::minute,   units::hour,    units::day,
                                        units::year,   units::megayear, units::gigayear};
-
-/** Remove the spaces around a text. */
-[[nodiscard]] constexpr std::string_view trimmed(std::string_view text)
-{
-    const auto first = text.find_first_not_of(' ');
-    if (first == std::string_view::npos)
-    {
-        return {};
-    }
-    return text.substr(first, text.find_last_not_of(' ') - first + 1);
-}
 
 /** The name in a column label: "x [AU]" gives "x". */
 [[nodiscard]] constexpr std::string_view column_name(std::string_view label)

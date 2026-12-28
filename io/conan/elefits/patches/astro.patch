@@ -44,7 +44,33 @@ Changes that astro makes to EleFits 5.3.1. EleFits and these changes are under t
    });
    fits_read_col(
 
-2. Compile with current compilers, and with std::int64_t on macOS, where it is a long long.
+2. Take paths literally. CFITSIO otherwise reads brackets and parentheses in a path as instructions, so
+   "orbit (1).fits" could not be created or opened. A new ".gz" file still needs the old function, which
+   compresses it.
+
+--- a/EleCfitsioWrapper/src/lib/FileWrapper.cpp
++++ b/EleCfitsioWrapper/src/lib/FileWrapper.cpp
+@@ -19,5 +19,10 @@
+   fitsfile* fptr;
+   int status = 0;
+-  fits_create_file(&fptr, cfitsio_name.c_str(), &status);
++  const auto dot = filename.rfind('.');
++  if (policy == CreatePolicy::OverWrite || (dot != std::string::npos && filename.substr(dot) == ".gz")) {
++    fits_create_file(&fptr, cfitsio_name.c_str(), &status); // Handles '!' and compresses
++  } else {
++    fits_create_diskfile(&fptr, filename.c_str(), &status);
++  }
+   CfitsioError::may_throw(status, fptr, "Cannot create file: " + filename);
+   HduAccess::init_primary(fptr);
+@@ -32,5 +37,5 @@
+     permission = READWRITE;
+   }
+-  fits_open_file(&fptr, filename.c_str(), permission, &status);
++  fits_open_diskfile(&fptr, filename.c_str(), permission, &status);
+   CfitsioError::may_throw(status, fptr, "Cannot open file: " + filename);
+   return fptr;
+
+3. Compile with current compilers, and with std::int64_t on macOS, where it is a long long.
 
 --- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/BintableWrapper.hpp
 +++ b/EleCfitsioWrapper/EleCfitsioWrapper/impl/BintableWrapper.hpp

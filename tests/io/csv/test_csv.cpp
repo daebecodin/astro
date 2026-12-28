@@ -361,18 +361,19 @@ TEST_F(CsvTest, RestartsFromAnyFrame)
     EXPECT_THROW((void)file.load({.index = 1}), std::out_of_range);
 }
 
-/** The first part is the same for every format. The rest is about several files and lost spaces. */
+/** The first part is the same for every format. The rest is about its several files. */
 TEST_F(CsvTest, RunsOnceAndRecognizesTheResult)
 {
     check_runs(file);
     EXPECT_FALSE(std::filesystem::exists(partial_path));
     EXPECT_FALSE(std::filesystem::exists(diagnostics_path)) << "The last run saved no step data";
 
-    /* This name would come back without its space, and the run would look like another one. */
-    const auto padded = presets::binary({" A", .5}, {"B", .5});
-    const io::csv unused(path.parent_path() / (path.stem().string() + "-unused.csv"));
-    EXPECT_THROW(unused.run(make_sim(padded, fixed::rk4(.1)), {.duration = 1}), std::invalid_argument);
-    EXPECT_FALSE(unused.exists());
+    /* The file loses the spaces around a name. This must not matter without the settings either. */
+    const auto padded = make_sim(presets::binary({" A ", .5}, {"B", .5}), fixed::rk4(.1));
+    file.run(padded, {.duration = 1, .overwrite = true});
+    std::filesystem::remove(run_path);
+    EXPECT_NO_THROW(file.run(padded, {.duration = 1}));
+    EXPECT_TRUE(std::filesystem::exists(run_path));
 }
 
 /** Anybody can edit one of the files, or copy it without the others. */

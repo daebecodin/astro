@@ -16,7 +16,6 @@
 #include "state_units.h"
 #include "tables/particle_reader.h"
 
-#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -100,9 +99,8 @@ class fits
     /**
      * Read the complete trajectory with its settings and step data.
      *
-     * A file from another program works too if it has the tables TRAJECTORY and PARTICLES, with at
-     * least TIME, X, Y, Z and ID. Without RUN it has no settings, so energies throw. Its units are those
-     * of TIME and X, and it has to name all of its units or none.
+     * The file needs all three tables: PARTICLES, RUN and TRAJECTORY. If one is missing, this throws and
+     * names it. load(), run() and io::print() do the same.
      */
     template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read() const
     {
@@ -165,15 +163,19 @@ class fits
         write(detail::state_history(state), options);
     }
 
-    /** Save a complete trajectory with its run settings and step data. */
+    /**
+     * Save a complete trajectory with its run settings and step data.
+     *
+     * A trajectory without settings, for example from a CSV file of another program, throws. No file could
+     * then restart or measure it.
+     */
     template <math::floating_point R> void write(const nbody::trajectory<R> &history, fits_options options = {}) const
     {
         const auto &metadata = history.metadata();
         const auto settings = metadata ? metadata->settings : nullptr;
-        const auto scales =
-            history.has_physical_units() ? nbody::detail::recording_scales(history.units()) : std::nullopt;
+        astro::throw_if(!settings, "A FITS file needs the run settings of a trajectory, and this one has none");
         detail::save_fits(path_, options, detail::recording_bytes(history), [&](const std::filesystem::path &path) {
-            detail::fits_writer<R> file(path, settings, scales);
+            detail::fits_writer<R> file(path, settings);
             file.write(history);
             file.close();
         });
@@ -191,9 +193,6 @@ class fits
     void run(const nbody::simulation<R, Solver> &sim, fits_run request) const
     {
         auto &[duration, sampling, overwrite] = request;
-        const auto padded = [](const std::string &name) { return name.ends_with(' '); };
-        astro::throw_if(std::ranges::any_of(sim.system().particles().names(), padded),
-                        "A FITS file does not keep a space at the end of a name");
         const auto open = [](const std::filesystem::path &path) { return detail::fits_reader<R>(path); };
         const auto create = [](const std::filesystem::path &path, const auto &settings) {
             return std::make_unique<detail::fits_writer<R>>(path, settings);

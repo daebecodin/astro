@@ -98,11 +98,6 @@ TEST_F(FitsTest, RunsOnceAndRecognizesTheResult)
 {
     check_runs(file);
     EXPECT_FALSE(std::filesystem::exists(partial_path));
-
-    /* This name would come back without its space, and the run would look like another one. */
-    EXPECT_THROW(
-        file.run(make_sim(presets::binary({"A ", .5}, {"B", .5}), fixed::rk4(.1)), {.duration = 1, .overwrite = true}),
-        std::invalid_argument);
 }
 
 /** Frames are written in batches of up to 4,096, so a long run needs several of them. */
@@ -133,14 +128,6 @@ TEST_F(FitsTest, JoinsManyBatches)
         ASSERT_EQ(rest.position(frame, {1}), expected.position(frame, {1})) << frame;
         ASSERT_EQ(rest.velocity(frame, {0}), expected.velocity(frame, {0})) << frame;
     }
-
-    /* A trajectory without settings has no step data and no units either. */
-    nbody::trajectory<> frames(expected.ids(), false);
-    frames.append(1, same.state());
-    file.write(frames, {.overwrite = true});
-    expect_same_frames(file.read(), frames);
-    EXPECT_FALSE(file.read().metadata());
-    EXPECT_THROW((void)file.load(), std::invalid_argument);
 }
 
 TEST_F(FitsTest, ReadsFilesFromOtherPrograms)
@@ -168,70 +155,74 @@ TEST_F(FitsTest, ReadsFilesFromOtherPrograms)
     EXPECT_EQ(bodies.initial_state().vel.at(0).x, .001);
     EXPECT_DOUBLE_EQ(file.load(units::astronomical).particles.initial_state().vel.at(0).x,
                      units::astronomical.convert(au(.001) / days(1.)));
+}
 
-    /* A trajectory: two times with a list for each axis. */
-    const std::vector<double> times{0, 86400};
-    const std::vector<double> positions{1, 2, 3, 4};
-    const auto fill = [&](const char *y_unit, std::size_t width) {
-        create([&](auto &other) {
-            other.append_bintable("PARTICLES", {}, fits_column("ID", "", 1, ids));
-            const auto &columns =
-                other.append_bintable("TRAJECTORY", {}, fits_column("X", "km", 2, positions)).columns();
-            columns.append(fits_column("TIME", "s", 1, times)); /* The order of the columns does not matter. */
-            columns.append(fits_column("Y", y_unit, 2, positions));
-            columns.append(fits_column("Z", "km", width, std::vector<double>(2 * width)));
-        });
-    };
-    fill("m", 2);
-    const auto history = file.read();
-    EXPECT_EQ(history.time(1), 86400);
-    EXPECT_EQ(history.units().length.meters, units::kilometer.meters);
-    EXPECT_EQ(history.position(1, {4}).x, 3);
-    EXPECT_DOUBLE_EQ(history.position(1, {2}).y, .004);
-    EXPECT_FALSE(history.has_velocities());
+/** Other programs can save our files again, with small letters and the columns in another order. */
+TEST_F(FitsTest, FindsColumnsByName)
+{
+    const auto history = make_sim(presets::binary(), fixed::leapfrog(.1)).run(1);
+    file.write(history);
+    edit("TRAJECTORY", [](const Euclid::Fits::BintableColumns &columns) {
+        const auto times = columns.read<double>("TIME").container();
+        columns.remove("TIME");
+        columns.append(fits_column("time", "", 1, times));
+        columns.update_name(std::string("X"), "x");
+    });
+    expect_same_run(file.read(), history);
+}
 
-    /* Names of columns mean the same in small letters, which many Python programs use. */
-    edit("TRAJECTORY", [](const auto &columns) {
-        for (const auto *name : {"time", "x", "y", "z"})
+/** The settings are in the same file as the frames. Without them, no call accepts the trajectory. */
+TEST_F(FitsTest, NeedsTheSettingsOfATrajectory)
+{
+    const auto sim = make_sim(presets::binary(), fixed::leapfrog(.1));
+    file.write(sim.system().particles());
+    nbody::trajectory<> frames(sim.system().particles().ids(), true);
+    frames.append(0, sim.state());
+    EXPECT_THROW(file.write(frames, {.overwrite = true}), std::invalid_argument);
+    EXPECT_EQ(file.load(units::normalized()).particles.size(), 2u) << "The previous file stays";
+
+    const std::vector<std::uint64_t> ids{0, 1};
+    const std::vector<double> time{0}, positions{1, 2};
+    create([&](auto &other) {
+        other.append_bintable("PARTICLES", {}, fits_column("ID", "", 1, ids));
+        const auto &columns = other.append_bintable("TRAJECTORY", {}, fits_column("TIME", "s", 1, time)).columns();
+        for (const auto *axis : {"X", "Y", "Z"})
         {
-            columns.update_name(io::detail::fits_name(name), name);
+            columns.append(fits_column(axis, "m", 2, positions));
         }
     });
-    expect_same_frames(file.read(), history);
-
-    /* A trajectory without settings keeps its units. */
-    file.write(history, {.overwrite = true});
-    EXPECT_EQ(file.read().units().length.meters, units::kilometer.meters);
-    expect_same_frames(file.read(), history);
-
-    const auto problem = [&] { return common::capture_failure([&] { (void)file.read(); }).value_or("accepted"); };
-    fill("", 2);
-    EXPECT_TRUE(problem().contains("table TRAJECTORY, column 'y': The column names no unit")) << problem();
-    fill("solMass", 2);
-    EXPECT_TRUE(problem().contains("column 'y [Msun]': Unknown unit 'Msun'")) << problem();
-    fill("m", 3);
-    EXPECT_TRUE(problem().contains("Expected 2 numbers in each row")) << problem();
-    const auto with_column = [&](const auto &column) {
-        fill("m", 2);
-        edit("TRAJECTORY", [&](const auto &columns) {
-            if (columns.has(column.info().name))
-            {
-                columns.remove(column.info().name);
-            }
-            columns.append(column);
-        });
-        return problem();
-    };
-    EXPECT_TRUE(with_column(fits_column("W", "m", 2, positions)).contains("Unknown column 'w [m]'")) << problem();
-    EXPECT_TRUE(with_column(fits_column("Z", "km", 2, std::vector<std::int32_t>(4)))
-                    .contains("column 'z [km]': Expected floating-point numbers"))
-        << problem();
-
-    /* Every particle needs its own ID, even if only one frame is read. */
-    fill("m", 2);
-    edit("PARTICLES", [](const auto &columns) { columns.write(fits_column("ID", "", 1, std::vector{4, 4})); });
     std::ostringstream out;
-    EXPECT_THROW(io::print(file, {.index = 0, .format = {.output = &out}}), std::invalid_argument);
+    const std::vector<std::function<void()>> calls{
+        [&] { (void)file.read(); }, [&] { (void)file.load(); }, [&] { file.run(sim, {.duration = 1}); },
+        [&] { io::print(file, {.output = &out}); }, [&] { io::print(file, {.index = 0, .format = {.output = &out}}); }};
+    for (const auto &call : calls)
+    {
+        const auto problem = common::capture_failure(call).value_or("accepted");
+        EXPECT_TRUE(problem.contains("has no table 'RUN'")) << problem;
+    }
+    EXPECT_EQ(out.str(), "");
+}
+
+/** CFITSIO gives brackets, plus signs and exclamation marks in a path a meaning of their own. */
+TEST_F(FitsTest, TakesPathsLiterally)
+{
+    const auto folder = std::filesystem::path(path).replace_extension();
+    std::filesystem::create_directory(folder);
+    const auto sim = make_sim(presets::binary(), fixed::leapfrog(.1));
+    for (const auto *name :
+         {"orbit (1).fits", "orbit[2].fits", "orbit{3}.fits", "orbit+1", "!orbit.fits", "orbit.fits.gz"})
+    {
+        const io::fits special(folder / name);
+        special.run(sim, {.duration = 1});
+        EXPECT_NO_THROW(special.run(sim, {.duration = 1})) << name;
+        EXPECT_EQ(special.read().frame_count(), 11u) << name;
+        EXPECT_TRUE(std::filesystem::remove(folder / name)) << name;
+        EXPECT_TRUE(std::filesystem::is_empty(folder)) << name;
+    }
+    const io::fits compressed(folder / "orbit (1).fits.gz");
+    EXPECT_THROW(compressed.write(presets::binary()), std::invalid_argument) << "It could not be compressed";
+    EXPECT_TRUE(std::filesystem::is_empty(folder));
+    std::filesystem::remove(folder);
 }
 
 /** Other programs know the units by their FITS names, and write ratios in several ways. */
@@ -267,9 +258,6 @@ TEST_F(FitsTest, NamesTheProblem)
     EXPECT_THROW((void)file.read(), std::filesystem::filesystem_error);
     std::ofstream(path) << "SIMPLE text";
     EXPECT_TRUE(problem().contains("is not a FITS file")) << problem();
-    const io::fits brackets(path.parent_path() / "orbit (1).fits");
-    EXPECT_THROW(brackets.write(presets::binary()), std::invalid_argument);
-    EXPECT_FALSE(brackets.exists());
     EXPECT_THROW(file.write(presets::binary()), std::filesystem::filesystem_error) << "Existing files stay";
 
     file.write(presets::binary(), {.overwrite = true});
@@ -299,6 +287,19 @@ TEST_F(FitsTest, NamesTheProblem)
     EXPECT_TRUE(after("PARTICLES", [&](const columns &all) {
                     all.write(fits_column("MASS", "", 1, infinite));
                 }).contains("table PARTICLES, row 1, column 'mass': The value is not a finite number"));
+    const std::vector<double> narrow(sim.system().particles().size() / 2);
+    const std::vector<std::int32_t> whole{1, 2};
+    const auto replace = [&](const char *name, const auto &column) {
+        return after(name, [&](const columns &all) {
+            all.remove(column.info().name);
+            all.append(column);
+        });
+    };
+    EXPECT_TRUE(replace("TRAJECTORY", fits_column("Z", "", 1, narrow)).contains("Expected 2 numbers in each row"));
+    EXPECT_TRUE(replace("TRAJECTORY", fits_column("Z", "", 2, whole)).contains("Expected floating-point numbers"));
+    EXPECT_NE(replace("PARTICLES", fits_column("ID", "", 1, std::vector<std::uint64_t>{1, 1})), "accepted");
+    std::ostringstream out;
+    EXPECT_THROW(io::print(file, {.index = 0, .format = {.output = &out}}), std::invalid_argument) << "Same ID twice";
     EXPECT_TRUE(after("DIAGNOSTICS", [&](const columns &steps) { steps.remove("TIMESTEP"); }) != "accepted");
 
     /* Reading doubles as floats could merge two times. The other direction is exact. */
