@@ -158,4 +158,12 @@ template <math::floating_point real> void check_run(const run_metadata<real> &ru
     const bool finite_bounds = numeric::finite(start) && numeric::finite(end);
     throw_if(!finite_bounds || end < start, "Invalid recording time bounds");
 }
+
+/** Check a run summary against the frames and diagnostic samples that were recorded with it. */
+template <math::floating_point real>
+void check_recorded_run(const run_metadata<real> &run, std::size_t frames, bool velocities, std::size_t diagnostics)
+{
+    check_run(run, frames, velocities);
+    check_diagnostic_count(run, diagnostics);
+}
 } // namespace astro::nbody::detail

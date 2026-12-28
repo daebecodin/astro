@@ -32,18 +32,15 @@ astro::vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset,
 {
     astro::vec3_soa<real> data;
     data.resize(rows * width);
-    auto &[x, y, z] = data;
-    real *buffers[] = {x.data(), y.data(), z.data()};
-    for (std::size_t i = 0; i < axes.size(); ++i)
-    {
-        axes[i].select({offset, slot}, {rows, width}).read_raw(buffers[i]);
-    }
+    for_each_axis(axes, data, [&](const DataSet &axis, auto &component) {
+        axis.select({offset, slot}, {rows, width}).read_raw(component.data());
+    });
     return data;
 }
 
+/** Read the run summary and settings. Trajectories saved without a run have neither. */
 template <math::floating_point real>
 std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
-                                                       std::size_t frames, bool velocities,
                                                        nbody::diagnostic_options diagnostics)
 {
     if (!file.exist(schema::statistics))
@@ -60,7 +57,6 @@ std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::sp
     settings->diagnostics = diagnostics;
     run.settings = std::move(settings);
     statistics(read_fields{file.getGroup(schema::statistics)}, run);
-    nbody::detail::check_run(run, frames, velocities);
     return run;
 }
 } // namespace io::detail

@@ -140,11 +140,11 @@ inline void gravity_method(read_fields fields, auto &config)
     std::string name;
     fields(field::gravity_solver, name);
     fields(field::opening_angle, opening);
-    if (name == "BarnesHut")
+    if (name == field::barnes_hut)
     {
         solver = nbody::gravity_solver::barnes_hut;
     }
-    else if (name != "Direct")
+    else if (name != field::direct)
     {
         throw std::invalid_argument("Unknown gravity solver");
     }
@@ -154,7 +154,7 @@ inline void gravity_method(write_fields fields, const auto &config)
 {
     auto &[G, softening, solver, opening] = config;
     const bool tree = solver == nbody::gravity_solver::barnes_hut;
-    fields(field::gravity_solver, std::string(tree ? "BarnesHut" : "Direct"));
+    fields(field::gravity_solver, std::string(tree ? field::barnes_hut : field::direct));
     fields(field::opening_angle, opening);
 }
 
@@ -210,14 +210,15 @@ inline void physical_fields(auto gravity, auto units, auto &settings)
     reference_fields(units, refs);
 }
 
-template <math::floating_point real> void write_settings(File &file, const nbody::run_settings<real> &settings)
+/** Store one column per particle property. Rows follow the order of particles/id. */
+template <math::floating_point real>
+void write_particles(Group particles, const std::vector<nbody::recorded_particle<real>> &bodies)
 {
-    auto particles = file.getGroup(schema::particles);
     using body_type = nbody::recorded_particle<real>;
     const auto column = [&]<typename T>(const char *name, T body_type::*member) {
         std::vector<T> values;
-        values.reserve(settings.particles.size());
-        for (const auto &body : settings.particles)
+        values.reserve(bodies.size());
+        for (const auto &body : bodies)
         {
             values.push_back(body.*member);
         }
@@ -226,6 +227,11 @@ template <math::floating_point real> void write_settings(File &file, const nbody
     column(field::name, &body_type::name);
     column(field::mass, &body_type::mass);
     column(field::radius, &body_type::radius);
+}
+
+template <math::floating_point real> void write_settings(File &file, const nbody::run_settings<real> &settings)
+{
+    write_particles(file.getGroup(schema::particles), settings.particles);
     solver_fields(write_fields{file.createGroup(schema::solver)}, settings);
     auto recording = file.createGroup(schema::recording);
     recording_fields(write_fields{recording}, settings);
@@ -251,20 +257,27 @@ template <typename T> auto column(const Group &group, const char *key, std::size
     return data.read<std::vector<T>>();
 }
 
-template <math::floating_point real> auto read_settings(const File &file, std::span<const id_type> ids)
+/** Join the particle columns with their IDs. */
+template <math::floating_point real> auto read_particles(const Group &particles, std::span<const id_type> ids)
 {
-    auto settings = std::make_shared<nbody::run_settings<real>>();
-    const auto particles = file.getGroup(schema::particles);
     auto names = column<std::string>(particles, field::name, ids.size());
     const auto masses = column<real>(particles, field::mass, ids.size());
     const auto radii = column<real>(particles, field::radius, ids.size());
-    auto &bodies = settings->particles;
+    std::vector<nbody::recorded_particle<real>> bodies;
     bodies.reserve(ids.size());
     for (std::size_t i = 0; i < ids.size(); ++i)
     {
         bodies.push_back({ids[i], std::move(names[i]), masses[i], radii[i]});
     }
+    return bodies;
+}
 
+template <math::floating_point real> auto read_settings(const File &file, std::span<const id_type> ids)
+{
+    auto settings = std::make_shared<nbody::run_settings<real>>();
+    settings->particles = read_particles<real>(file.getGroup(schema::particles), ids);
+
+    /* An optional setting must exist before the shared field functions can fill it in. */
     auto solver = file.getGroup(schema::solver);
     if (solver.hasAttribute(field::absolute_tolerance))
     {

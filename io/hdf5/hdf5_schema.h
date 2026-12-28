@@ -50,6 +50,10 @@ inline constexpr auto interrupted = "interrupted";
 inline constexpr auto gravity_solver = "solver";
 inline constexpr auto opening_angle = "opening_angle";
 
+/** Values of the gravity_solver attribute. */
+inline constexpr auto direct = "Direct";
+inline constexpr auto barnes_hut = "BarnesHut";
+
 /** Physical references. A file stores either all four or none. */
 inline constexpr auto meters = "meters";
 inline constexpr auto gm = "gm";
@@ -98,5 +102,15 @@ HighFive::DataSet create_series(auto &parent, const std::string &name, std::vect
 inline axis_datasets axes(const std::array<const char *, 3> &paths, auto &&dataset)
 {
     return {dataset(paths[0]), dataset(paths[1]), dataset(paths[2])};
+}
+
+/** Call visit(dataset, component) for x, y and z, in that order. */
+void for_each_axis(auto &axes, auto &components, auto &&visit)
+{
+    auto &[x_axis, y_axis, z_axis] = axes;
+    auto &[x, y, z] = components;
+    visit(x_axis, x);
+    visit(y_axis, y);
+    visit(z_axis, z);
 }
 } // namespace io::detail

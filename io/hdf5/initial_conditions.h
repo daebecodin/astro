@@ -92,10 +92,8 @@ template <math::floating_point R>
                                                       std::optional<std::size_t> index)
 {
     const hdf5_reader<R> file(path);
-    const auto &metadata = file.metadata();
-    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(),
-                    "Restart needs metadata, positions and velocities");
-    const auto &[settings, start, end, counts, samples, interrupted] = *metadata;
+    const auto &[settings, start, end, counts, samples, interrupted] =
+        complete_run(file, "Restart needs metadata, positions and velocities");
     const auto &[gravity, labels, refs, count, particles] = settings->source();
     const auto ids = file.ids();
     astro::throw_if(count != ids.size(), "Cannot restart a subset of the system");

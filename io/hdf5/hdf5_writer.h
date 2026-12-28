@@ -55,10 +55,6 @@ template <math::floating_point real = double> class hdf5_writer
         bool dirty{};
 
         /// Borrow only the fields used for each stage of a buffered write.
-        auto write_settings() noexcept
-        {
-            return std::tie(options, last);
-        }
         auto frame_buffer() noexcept
         {
             return std::tie(chunk, capacity, last, dirty);
@@ -109,6 +105,10 @@ template <math::floating_point real = double> class hdf5_writer
     }
 
     void create_datasets(output_state &out);
+    void write_frames(const nbody::trajectory<real> &history);
+    void write_diagnostics(const nbody::trajectory<real> &history);
+    void check_new_settings(const nbody::run_settings<real> &settings) const;
+    void write_run(output_state &out);
     void write_batch(const chunk_type &chunk);
     void drain(output_state &out);
     void create_diagnostics(output_state &out, const nbody::diagnostic_options &options);

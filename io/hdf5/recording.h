@@ -70,21 +70,22 @@ template <class R> bool ends_at(const hdf5_reader<R> &file, R end, R target)
 template <class R, class Solver>
 auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solver> &sim, R target)
 {
-    const auto &metadata = file.metadata();
-    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(),
-                    "Expected an HDF5 trajectory with metadata and velocities");
-    const auto &[settings, start, end, counts, samples, interrupted] = *metadata;
+    const auto &[settings, start, end, counts, samples, interrupted] =
+        complete_run(file, "Expected an HDF5 trajectory with metadata and velocities");
     const auto &[name, method, dt, adaptive] = settings->solver();
     const auto &[gravity, labels, refs, size, particles] = settings->source();
     const auto &[every, interval, schedule] = settings->cadence();
     const auto &[velocities, initial, final] = settings->contents();
     const auto &solver = sim.solver();
-    astro::throw_if(method != solver.get_method() || name != solver.get_name() || dt != solver.get_dt() ||
-                    adaptive != nbody::detail::make_adaptive_settings<R>(solver),
+    const bool same_integrator = method == solver.get_method() && name == solver.get_name();
+    const bool same_steps = dt == solver.get_dt() && adaptive == nbody::detail::make_adaptive_settings<R>(solver);
+    astro::throw_if(!same_integrator || !same_steps,
                     "HDF5 recording uses a different integrator or solver settings");
-    const auto &[accepted, rejected, evaluations] = counts;
-    astro::throw_if(interrupted || !initial || !final || every != 1 || interval || !schedule.empty() ||
-                    size != file.particle_count() || samples - 1 != accepted,
+
+    const bool finished = !interrupted && initial && final;
+    const bool every_step = every == 1 && !interval && schedule.empty() && samples - 1 == counts.accepted;
+    const bool every_particle = size == file.particle_count();
+    astro::throw_if(!finished || !every_step || !every_particle,
                     "Expected a complete HDF5 recording of every accepted step");
     astro::throw_if(start != sim.time() || !ends_at(file, end, target),
                     "HDF5 recording has a different initial epoch or duration");

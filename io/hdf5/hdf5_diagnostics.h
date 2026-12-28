@@ -6,12 +6,22 @@
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
+#include <concepts>
+#include <optional>
+#include <vector>
 
 namespace io::detail
 {
 template <typename T> DataSet create_column(Group &group, const char *name, unsigned compression)
 {
     return create_series<T>(group, name, {astro::settings::max_batch_rows}, compression);
+}
+
+/** Create a column only if it was selected. */
+template <typename T>
+std::optional<DataSet> create_optional_column(bool selected, Group &group, const char *name, unsigned compression)
+{
+    return selected ? std::optional{create_column<T>(group, name, compression)} : std::nullopt;
 }
 
 template <math::floating_point real>
@@ -21,28 +31,39 @@ diagnostic_datasets create_diagnostics(File &file, const nbody::diagnostic_optio
     const auto &[every, timesteps, evaluations, rejections] = options;
     auto group = file.createGroup(schema::diagnostics);
     write_fields{group}(key::save_every, every);
-
-    diagnostic_datasets data{every, create_column<real>(group, key::time, compression)};
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    if (timesteps)
-    {
-        step_column = create_column<real>(group, key::timestep, compression);
-    }
-    if (evaluations)
-    {
-        evaluation_column = create_column<std::uint64_t>(group, key::evaluations, compression);
-    }
-    if (rejections)
-    {
-        rejection_column = create_column<std::uint64_t>(group, key::rejections, compression);
-    }
-    return data;
+    return {
+        .save_every = every,
+        .times = create_column<real>(group, key::time, compression),
+        .timesteps = create_optional_column<real>(timesteps, group, key::timestep, compression),
+        .evaluations = create_optional_column<std::uint64_t>(evaluations, group, key::evaluations, compression),
+        .rejections = create_optional_column<std::uint64_t>(rejections, group, key::rejections, compression),
+    };
 }
 
 inline nbody::diagnostic_options diagnostic_settings(const diagnostic_datasets &data)
 {
     auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
     return {cadence, step_column.has_value(), evaluation_column.has_value(), rejection_column.has_value()};
+}
+
+/**
+ * Call visit(dataset, values) for each optional column that the file contains.
+ *
+ * Times are not visited. Every file has them, and they are written last but read first.
+ */
+void visit_recorded_columns(auto &data, auto &samples, auto &&visit)
+{
+    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
+    auto &[times, timesteps, evaluations, rejections] = samples;
+    const auto visit_recorded = [&visit](auto &column, auto &values) {
+        if (column)
+        {
+            visit(*column, values);
+        }
+    };
+    visit_recorded(step_column, timesteps);
+    visit_recorded(evaluation_column, evaluations);
+    visit_recorded(rejection_column, rejections);
 }
 
 template <typename T> void write_column(DataSet &column, std::size_t offset, const std::vector<T> &values)
@@ -55,21 +76,9 @@ template <typename T> void write_column(DataSet &column, std::size_t offset, con
 template <math::floating_point real>
 void write_diagnostics(diagnostic_datasets &data, std::size_t offset, const nbody::diagnostic_history<real> &samples)
 {
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    const auto &[times, timesteps, evaluations, rejections] = samples;
-    if (step_column)
-    {
-        write_column(*step_column, offset, timesteps);
-    }
-    if (evaluation_column)
-    {
-        write_column(*evaluation_column, offset, evaluations);
-    }
-    if (rejection_column)
-    {
-        write_column(*rejection_column, offset, rejections);
-    }
-    write_column(time_column, offset, times);
+    visit_recorded_columns(data, samples,
+                           [offset](auto &column, const auto &values) { write_column(column, offset, values); });
+    write_column(data.times, offset, samples.times);
 }
 
 inline std::size_t diagnostic_interval(const Group &group)
@@ -136,25 +145,27 @@ inline std::vector<std::size_t> read_counts(const DataSet &column, std::size_t o
     return selection.read<std::vector<std::size_t>>();
 }
 
+/** Read one range of values. Counters are checked because the file always stores 64 bits. */
+template <typename T> std::vector<T> read_column(const DataSet &column, std::size_t offset, std::size_t count)
+{
+    if constexpr (std::same_as<T, std::size_t>)
+    {
+        return read_counts(column, offset, count);
+    }
+    else
+    {
+        return column.select({offset}, {count}).read<std::vector<T>>();
+    }
+}
+
 template <math::floating_point real>
 nbody::diagnostic_history<real> read_diagnostics(const diagnostic_datasets &data, std::size_t offset, std::size_t count)
 {
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
     nbody::diagnostic_history<real> samples;
-    auto &[times, timesteps, evaluations, rejections] = samples;
-    times = time_column.select({offset}, {count}).read<std::vector<real>>();
-    if (step_column)
-    {
-        timesteps = step_column->select({offset}, {count}).read<std::vector<real>>();
-    }
-    if (evaluation_column)
-    {
-        evaluations = read_counts(*evaluation_column, offset, count);
-    }
-    if (rejection_column)
-    {
-        rejections = read_counts(*rejection_column, offset, count);
-    }
+    samples.times = read_column<real>(data.times, offset, count);
+    visit_recorded_columns(data, samples, [&]<typename T>(const DataSet &column, std::vector<T> &values) {
+        values = read_column<T>(column, offset, count);
+    });
     nbody::detail::check_diagnostic_history<real>(samples);
     return samples;
 }

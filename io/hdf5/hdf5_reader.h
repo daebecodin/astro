@@ -38,12 +38,9 @@ template <math::floating_point real = double> class hdf5_reader
         check_range(index, 1, frames_);
         const auto column = slot(id);
         astro::vec3<real> value;
-        auto &[x, y, z] = value;
-        real *buffers[] = {&x, &y, &z};
-        for (std::size_t i = 0; i < axes.size(); ++i)
-        {
-            axes[i].select({index, column}, {1, 1}).read_raw(buffers[i]);
-        }
+        detail::for_each_axis(axes, value, [&](const HighFive::DataSet &axis, real &component) {
+            axis.select({index, column}, {1, 1}).read_raw(&component);
+        });
         return value;
     }
 
@@ -62,6 +59,49 @@ template <math::floating_point real = double> class hdf5_reader
         return chunk;
     }
 
+    /** Open the frame columns. All axes must have the shape and number type that the times imply. */
+    void open_trajectory()
+    {
+        auto &[time_column, position_columns, velocity_columns] = datasets_;
+        time_column = file_.getDataSet(schema::time);
+        frames_ = detail::vector_length(time_column);
+        const auto type = time_column.getDataType();
+        astro::throw_if(type.getClass() != HighFive::DataTypeClass::Float || type.getSize() > sizeof(real),
+                        "Incompatible trajectory precision");
+        const std::vector shape{frames_, ids_.size()};
+        const auto open = [&](const std::string &name) {
+            auto data = file_.getDataSet(name);
+            astro::throw_if(data.getDimensions() != shape || data.getDataType() != type,
+                            "Inconsistent trajectory axis dimensions or type");
+            return data;
+        };
+        position_columns = detail::axes(schema::positions, open);
+        if (file_.exist(schema::velocity))
+        {
+            velocity_columns = detail::axes(schema::velocities, open);
+        }
+    }
+
+    /** Diagnostics are optional and have their own time axis. */
+    void open_diagnostics()
+    {
+        diagnostics_ = detail::open_diagnostics(file_, datasets_.times.getDataType());
+        if (diagnostics_)
+        {
+            diagnostic_count_ = detail::vector_length(diagnostics_->times);
+        }
+    }
+
+    /** Read the run summary, if there is one, and compare it with the recorded data. */
+    void open_metadata()
+    {
+        metadata_ = detail::read_metadata<real>(file_, ids_, diagnostic_settings());
+        if (metadata_)
+        {
+            nbody::detail::check_recorded_run(*metadata_, frames_, has_velocities(), diagnostic_count_);
+        }
+    }
+
   public:
     struct frame_type
     {
@@ -75,36 +115,12 @@ template <math::floating_point real = double> class hdf5_reader
         astro::vec3_soa<real> positions;
     };
 
+    /** Open a recording and check its layout. Frames and diagnostics are read on request. */
     explicit hdf5_reader(const std::filesystem::path &path) : file_(path.string(), HighFive::File::ReadOnly)
     {
-        auto &[time_column, position_columns, velocity_columns] = datasets_;
-        time_column = file_.getDataSet(schema::time);
-        frames_ = detail::vector_length(time_column);
-        const auto type = time_column.getDataType();
-        astro::throw_if(type.getClass() != HighFive::DataTypeClass::Float || type.getSize() > sizeof(real),
-                        "Incompatible trajectory precision");
-        const std::vector shape{frames_, ids_.size()};
-        auto open = [&](const std::string &name) {
-            auto data = file_.getDataSet(name);
-            astro::throw_if(data.getDimensions() != shape || data.getDataType() != type,
-                            "Inconsistent trajectory axis dimensions or type");
-            return data;
-        };
-        position_columns = detail::axes(schema::positions, open);
-        if (file_.exist(schema::velocity))
-        {
-            velocity_columns = detail::axes(schema::velocities, open);
-        }
-        diagnostics_ = detail::open_diagnostics(file_, type);
-        if (diagnostics_)
-        {
-            diagnostic_count_ = detail::vector_length(diagnostics_->times);
-        }
-        metadata_ = detail::read_metadata<real>(file_, ids_, frames_, has_velocities(), diagnostic_settings());
-        if (metadata_)
-        {
-            nbody::detail::check_diagnostic_count(*metadata_, diagnostic_count_);
-        }
+        open_trajectory();
+        open_diagnostics();
+        open_metadata();
     }
 
     [[nodiscard]] std::size_t frame_count() const noexcept
@@ -234,4 +250,15 @@ template <math::floating_point real = double> class hdf5_reader
         return {std::move(times), detail::coordinates<real>(position_columns, offset, count, 1, column)};
     }
 };
+
+namespace detail
+{
+/** Return the run summary of a file whose frames can restore a full state, or throw with `message`. */
+template <class R> const nbody::run_metadata<R> &complete_run(const hdf5_reader<R> &file, const char *message)
+{
+    const auto &metadata = file.metadata();
+    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(), message);
+    return *metadata;
+}
+} // namespace detail
 } // namespace io

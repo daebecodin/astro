@@ -157,13 +157,10 @@ template <math::floating_point real> void hdf5_writer<real>::write_batch(const c
         const auto rows = times.size();
         const auto start = frame_count() - rows;
         auto write = [&](detail::axis_datasets &axes, const auto &data) {
-            const auto &[x, y, z] = data;
-            const real *buffers[] = {x.data(), y.data(), z.data()};
-            for (std::size_t i = 0; i < axes.size(); ++i)
-            {
-                axes[i].resize({frame_count(), particle_count()});
-                axes[i].select({start, 0}, {rows, particle_count()}).write_raw(buffers[i]);
-            }
+            detail::for_each_axis(axes, data, [&](HighFive::DataSet &axis, const auto &component) {
+                axis.resize({frame_count(), particle_count()});
+                axis.select({start, 0}, {rows, particle_count()}).write_raw(component.data());
+            });
         };
         write(position_columns, positions);
         if (has_velocities())
@@ -175,58 +172,80 @@ template <math::floating_point real> void hdf5_writer<real>::write_batch(const c
     });
 }
 
-template <math::floating_point real> void hdf5_writer<real>::write(const nbody::trajectory<real> &history)
+/** Create the columns even without samples, so that the reader sees the same settings. */
+template <math::floating_point real>
+void hdf5_writer<real>::write_diagnostics(const nbody::trajectory<real> &history)
 {
     const auto &samples = history.diagnostics();
     const auto options = history.diagnostic_settings();
-    nbody::detail::check_diagnostic_columns(samples, options);
+    const bool has_samples = !samples.times.empty();
+    if (options.save_every || has_samples)
+    {
+        prepare_diagnostics(*output_, options);
+    }
+    if (has_samples)
+    {
+        write_batch(samples);
+    }
+}
+
+/** Write the chunks as they are stored in memory, without copying them again. */
+template <math::floating_point real> void hdf5_writer<real>::write_frames(const nbody::trajectory<real> &history)
+{
+    for (const auto &chunk : nbody::detail::trajectory_access::chunks(history))
+    {
+        frames_ += chunk.times.size();
+        output_->last = chunk.times.back();
+        write_batch(chunk);
+    }
+}
+
+/** Check the whole trajectory first, so that invalid data never reaches the file. */
+template <math::floating_point real> void hdf5_writer<real>::write(const nbody::trajectory<real> &history)
+{
+    const auto &samples = history.diagnostics();
+    nbody::detail::check_diagnostic_columns(samples, history.diagnostic_settings());
     nbody::detail::check_diagnostic_history<real>(samples);
     const auto &metadata = history.metadata();
     if (metadata)
     {
-        nbody::detail::check_run(*metadata, history.frame_count(), history.has_velocities());
-        nbody::detail::check_diagnostic_count(*metadata, samples.times.size());
+        nbody::detail::check_recorded_run(*metadata, history.frame_count(), history.has_velocities(),
+                                          samples.times.size());
     }
+
     initialize(history.ids(), history.has_velocities());
-    auto [policy, last] = output_->write_settings();
-    if (options.save_every || !samples.times.empty())
-    {
-        prepare_diagnostics(*output_, options);
-    }
-    if (!samples.times.empty())
-    {
-        write_batch(samples);
-    }
-    for (const auto &chunk : nbody::detail::trajectory_access::chunks(history))
-    {
-        frames_ += chunk.times.size();
-        last = chunk.times.back();
-        write_batch(chunk);
-    }
+    write_diagnostics(history);
+    write_frames(history);
     if (metadata)
     {
         set_metadata(*metadata);
     }
-    else if (policy.flush_on_record)
+    else if (output_->options.flush_on_record)
     {
         flush();
     }
+}
+
+/** The first summary must describe the particles that this file was created for. */
+template <math::floating_point real>
+void hdf5_writer<real>::check_new_settings(const nbody::run_settings<real> &settings) const
+{
+    nbody::detail::check_settings(settings);
+    const auto id = &nbody::recorded_particle<real>::id;
+    const bool same_particles = std::ranges::equal(settings.particles, ids(), {}, id);
+    astro::throw_if(ids().empty() || !same_particles, "Mismatched particle order");
 }
 
 template <math::floating_point real> void hdf5_writer<real>::set_metadata(const run_type &run)
 {
     auto &out = active();
     auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
-    nbody::detail::check_run(run, frame_count(), has_velocities());
-    nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
+    nbody::detail::check_recorded_run(run, frame_count(), has_velocities(), out.diagnostic_count());
     const auto &settings = *run.settings;
     astro::throw_if(recording && recording->settings != run.settings, "Recording settings changed");
     if (!recording)
     {
-        nbody::detail::check_settings(settings);
-        const auto id = &nbody::recorded_particle<real>::id;
-        astro::throw_if(ids().empty() || !std::ranges::equal(settings.particles, ids(), {}, id),
-                        "Mismatched particle order");
+        check_new_settings(settings);
     }
 
     /* Preserve enabled columns even before the first diagnostic sample. */
@@ -244,6 +263,22 @@ template <math::floating_point real> void hdf5_writer<real>::set_metadata(const 
     }
 }
 
+/** Save the settings once and update the counters at every checkpoint. */
+template <math::floating_point real> void hdf5_writer<real>::write_run(output_state &out)
+{
+    auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
+    if (!recording)
+    {
+        return;
+    }
+    if (!statistics)
+    {
+        detail::write_settings(file, *recording->settings);
+        statistics = file.createGroup(schema::statistics);
+    }
+    detail::statistics(detail::write_fields{*statistics}, *recording);
+}
+
 template <math::floating_point real> void hdf5_writer<real>::flush()
 {
     auto &out = active();
@@ -254,23 +289,14 @@ template <math::floating_point real> void hdf5_writer<real>::flush()
     }
     if (recording)
     {
-        nbody::detail::check_run(*recording, frames_, velocities_);
-        nbody::detail::check_diagnostic_count(*recording, out.diagnostic_count());
+        nbody::detail::check_recorded_run(*recording, frame_count(), has_velocities(), out.diagnostic_count());
     }
 
     drain(out);
     drain_diagnostics(out);
     commit([&] {
-        if (recording)
-        {
-            if (!statistics)
-            {
-                detail::write_settings(file, *recording->settings);
-                statistics = file.createGroup(schema::statistics);
-            }
-            detail::statistics(detail::write_fields{*statistics}, *recording);
-        }
-        file.flush();
+        write_run(out);
+        out.file.flush();
     });
     dirty = false;
 }
