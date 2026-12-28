@@ -114,25 +114,25 @@ TYPED_TEST(BarnesHutTest, HandlesCoincidentSourcesAndEmptyTrees)
     this->tree(this->pos, this->masses, this->acc, 1, 0);
 }
 
-/* These rules do not depend on the number type, so each one is checked once. */
-using BarnesHutRules = BarnesHutTest<double>;
-
-TEST_F(BarnesHutRules, DistantTracerSeesMonopoleAndNeverContributesMass)
+TYPED_TEST(BarnesHutTest, DistantTracerSeesMonopoleAndNeverContributesMass)
 {
-    populate(10);
+    this->populate(10);
     for (int i = 0; i < 10; ++i)
     {
-        pos.set(i, {static_cast<double>(i - 4), 0, 0});
-        masses[i] = 1;
+        this->pos.set(i, {static_cast<TypeParam>(i - 4), 0, 0});
+        this->masses[i] = 1;
     }
-    pos.x[9] = 32;
-    masses[9] = 0;
-    nbody::barnes_hut_acceleration(pos, masses, acc, 1, 0);
-    EXPECT_EQ(acc.x[9], -9.0 / 1024);
-    EXPECT_NEAR(acc.x[4], 0, 1e-14);
-    tree(pos, masses, acc, 1, 0, 0);
-    EXPECT_LT(acc.x[9], -9.0 / 1024);
+    this->pos.x[9] = 32;
+    this->masses[9] = 0;
+    nbody::barnes_hut_acceleration(this->pos, this->masses, this->acc, 1, 0);
+    EXPECT_EQ(this->acc.x[9], -9.0 / 1024);
+    EXPECT_NEAR(this->acc.x[4], 0, 1e-14);
+    this->tree(this->pos, this->masses, this->acc, 1, 0, 0);
+    EXPECT_LT(this->acc.x[9], -9.0 / 1024);
 }
+
+/* These rules do not depend on the number type, so each one is checked once. */
+using BarnesHutRules = BarnesHutTest<double>;
 
 TEST_F(BarnesHutRules, SingleSourceExcludesSelfAndAcceleratesTracers)
 {

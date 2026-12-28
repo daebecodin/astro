@@ -58,6 +58,31 @@ TYPED_TEST(FreeFunctionsTest, AddScaledRejectsMismatchedStorageBeforeWriting)
     reject([](auto &slope) { slope.dvdt.z.clear(); });
 }
 
+TYPED_TEST(FreeFunctionsTest, FreeAndMemberSolvesShareTheSameClockAndCounters)
+{
+    ode::ode_euler<TypeParam> solver(0.25);
+    const ode::testing::TestSystem<TypeParam> system;
+    EXPECT_NO_THROW(solve_steps(solver, system, 0));
+    EXPECT_THROW(solve(solver, system, 1), std::logic_error);
+
+    ode::state<TypeParam> initial;
+    initial.resize(1);
+    initial.vel.x[0] = 2;
+    solver.initialize(0, initial);
+    solver.set_icheck(2);
+    solve(solver, system, 1);
+    EXPECT_TRUE(should_check_integrity(solver));
+    solve_steps(solver, system, 1);
+    EXPECT_FALSE(should_check_integrity(solver));
+    solver.solve_steps(system, 1);
+    ode::solve(solver, system, 0.125, ode::endpoint::exact);
+    EXPECT_EQ(solver.get_t(), 1.625);
+    EXPECT_EQ(solver.get_dt(), 0.25);
+    EXPECT_EQ(solver.get_nstep(), 7u);
+    EXPECT_EQ(solver.get_neval(), 7u);
+    EXPECT_EQ(solver.get_sol().pos.x[0], 3.25);
+}
+
 TEST(FreeFunctions, ChecksAllComponentLengthsBeforeReading)
 {
     ode::state<double> state;
@@ -77,30 +102,5 @@ TEST(FreeFunctions, ChecksAllComponentLengthsBeforeReading)
     vel.y[0] = std::numeric_limits<double>::infinity();
     EXPECT_TRUE(valid_size(state));
     EXPECT_THROW(check_sol_integrity(state), std::runtime_error);
-}
-
-TEST(FreeFunctions, FreeAndMemberSolvesShareTheSameClockAndCounters)
-{
-    ode::ode_euler<> solver(0.25);
-    const ode::testing::TestSystem<> system;
-    EXPECT_NO_THROW(solve_steps(solver, system, 0));
-    EXPECT_THROW(solve(solver, system, 1), std::logic_error);
-
-    ode::state<double> initial;
-    initial.resize(1);
-    initial.vel.x[0] = 2;
-    solver.initialize(0, initial);
-    solver.set_icheck(2);
-    solve(solver, system, 1);
-    EXPECT_TRUE(should_check_integrity(solver));
-    solve_steps(solver, system, 1);
-    EXPECT_FALSE(should_check_integrity(solver));
-    solver.solve_steps(system, 1);
-    ode::solve(solver, system, 0.125, ode::endpoint::exact);
-    EXPECT_EQ(solver.get_t(), 1.625);
-    EXPECT_EQ(solver.get_dt(), 0.25);
-    EXPECT_EQ(solver.get_nstep(), 7u);
-    EXPECT_EQ(solver.get_neval(), 7u);
-    EXPECT_EQ(solver.get_sol().pos.x[0], 3.25);
 }
 } // namespace

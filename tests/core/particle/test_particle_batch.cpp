@@ -180,34 +180,41 @@ TEST_F(ParticleBatchTest, EmptyingAndReservingDoNotRecycleIds)
 }
 
 /** Restore massless particles named after their position in `ids`. */
-auto restore(const std::vector<particle::particle_id> &ids)
+template <typename real> auto restore(const std::vector<particle::particle_id> &ids)
 {
-    return particle::particle_batch<double>::restore(units::si, ids, [](std::size_t i) {
-        return particle::particle<double>{std::to_string(i)};
+    return particle::particle_batch<real>::restore(units::si, ids, [](std::size_t i) {
+        return particle::particle<real>{std::to_string(i)};
     });
 }
 
-TEST_F(ParticleBatchTest, RestoredParticlesAreStoredByIncreasingId)
+/* restore() is a template of its own, so only a float test makes the compiler build it for float. */
+template <typename real> class RestoredBatchTest : public ::testing::Test
 {
-    auto batch = restore({{7}, {2}, {5}});
+};
+using Scalars = ::testing::Types<float, double>;
+TYPED_TEST_SUITE(RestoredBatchTest, Scalars);
+
+TYPED_TEST(RestoredBatchTest, ParticlesAreStoredByIncreasingId)
+{
+    auto batch = restore<TypeParam>({{7}, {2}, {5}});
     ASSERT_EQ(batch.size(), 3u);
     EXPECT_EQ(batch.names()[batch.slot_for({7})], "0");
     EXPECT_EQ(batch.names()[batch.slot_for({2})], "1");
     EXPECT_EQ(batch.names()[batch.slot_for({5})], "2");
     EXPECT_EQ(batch.slot_for({2}), 0u);
     EXPECT_THROW((void)batch.slot_for({3}), std::out_of_range);
-    EXPECT_EQ(batch.add(body).value, 8u);
+    EXPECT_EQ(batch.add({"Next", 1}).value, 8u);
 }
 
 /** Memory must depend on the number of particles and never on the size of an ID. */
 TEST_F(ParticleBatchTest, RestoreChecksIds)
 {
     constexpr auto limit = std::numeric_limits<std::size_t>::max();
-    auto batch = restore({{0}, {limit - 1}});
+    auto batch = restore<double>({{0}, {limit - 1}});
     EXPECT_EQ(batch.slot_for({limit - 1}), 1u);
     EXPECT_THROW(batch.add(body), std::length_error);
     EXPECT_EQ(batch.size(), 2u);
-    EXPECT_THROW((void)restore({{limit}}), std::length_error);
-    EXPECT_THROW((void)restore({{4}, {1}, {4}}), std::invalid_argument);
+    EXPECT_THROW((void)restore<double>({{limit}}), std::length_error);
+    EXPECT_THROW((void)restore<double>({{4}, {1}, {4}}), std::invalid_argument);
 }
 } // namespace
