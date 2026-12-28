@@ -2,6 +2,7 @@
  * Map marker presets to native symbols and render custom 2D glyphs in screen pixels.
  */
 #include "colors.h"
+#include "detail/flags.h"
 #include "detail/range_views.h"
 #include "drawing.h"
 
@@ -138,8 +139,9 @@ style point_ink(const item_appearance &appearance, std::size_t i)
 }
 
 /// Project and clip custom planar symbols at the requested sampling stride.
-void symbols_2d(const drawing &item, marker shape, std::size_t start, std::size_t stride)
+void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 {
+    const auto &[start, stride] = selection;
     const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &[kind, appearance, mapped] = item.settings();
     const auto [x, y, z] = item.coordinates();
@@ -165,117 +167,119 @@ void symbols_2d(const drawing &item, marker shape, std::size_t start, std::size_
         list.PopClipRect();
     }
 }
+
+/// Select the samples to mark, or nothing when the item has no visible marker.
+std::optional<marked_samples> select_markers(const drawing &item)
+{
+    const auto &[fig, index, count, colors, rect, clip] = item;
+    const auto &[kind, appearance, mapped] = item.settings();
+    const auto shape = appearance.marker().value_or(marker::circle);
+    if (shape == marker::none || marker_alpha(appearance) == 0 || hides_endpoint(fig, item.settings(), count))
+    {
+        return std::nullopt;
+    }
+    const int start = marks_endpoint(item.settings()) ? count - 1 : appearance.marker_offset().value_or(0);
+    if (start >= count)
+    {
+        return std::nullopt;
+    }
+    return marked_samples{start, appearance.marker_every().value_or(1)};
+}
+
+/// Resolve the size, edge and fill of every selected sample.
+void collect_styles(const drawing &item, auto selected, batch &scratch)
+{
+    const auto &[fig, index, count, colors, rect, clip] = item;
+    const auto &[kind, appearance, mapped] = item.settings();
+    auto &[x, y, z, ink, fills, edges, sizes] = scratch;
+    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, true));
+    for (const auto i : selected)
+    {
+        const auto local = point_ink(appearance, i);
+        const auto paint = [&](std::optional<rgb> value) {
+            /* Prefer an explicit edge or fill color, then the mapped color, then the series color. */
+            const auto color = value.transform(packed).value_or(colors ? colors[i] : base);
+            return with_alpha(color, marker_alpha(local));
+        };
+        sizes.push_back(marker_radius(local));
+        edges.push_back(paint(local.marker_edge()));
+        fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
+    }
+}
+
+/// Build the native marker settings, replacing the shared style with collected per-sample styles.
+template <class Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch &scratch)
+{
+    const auto &[kind, appearance, mapped] = item.settings();
+    auto &[x, y, z, ink, fills, edges, sizes] = scratch;
+    auto spec = specification<Spec>(appearance, paint, true, item.index);
+    if (!sizes.empty())
+    {
+        spec.MarkerSizes = sizes.data();
+        spec.MarkerLineColors = edges.data();
+        if (!appearance.is_hollow())
+        {
+            spec.MarkerFillColors = fills.data();
+        }
+    }
+    return spec;
+}
 } // namespace
 
 /// Render selected symbols with per-sample overrides and native spatial depth sorting.
 void draw_markers(const drawing &item, batch &scratch)
 {
+    const auto selection = select_markers(item);
+    if (!selection)
+    {
+        return;
+    }
     const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &[kind, appearance, mapped] = item.settings();
     const auto shape = appearance.marker().value_or(marker::circle);
-    if (shape == marker::none || marker_alpha(appearance) == 0)
-    {
-        return;
-    }
-    const bool endpoint =
-        kind == primitive::line && !appearance.marker() && !appearance.marker_every() && !appearance.marker_offset();
-    if (endpoint && fig.times().empty() && count > 1)
-    {
-        return;
-    }
-    const int start = endpoint ? count - 1 : appearance.marker_offset().value_or(0);
-    const int stride = appearance.marker_every().value_or(1);
-    if (start >= count)
-    {
-        return;
-    }
     if (!fig.spatial() && marker_id(shape, false) == ImPlotMarker_None)
     {
-        symbols_2d(item, shape, start, stride);
+        symbols_2d(item, shape, *selection);
         return;
     }
 
-    const auto [x, y, z] = item.coordinates();
-    auto *xs = x.data() + start;
-    auto *ys = y.data() + start;
-    auto *zs = fig.spatial() ? z.data() + start : nullptr;
+    const auto &[start, stride] = *selection;
     const auto selected = strided_indices(start, count, stride);
     const int n = static_cast<int>(std::ranges::size(selected));
     const bool custom = appearance.points() || (colors && appearance.marker_opacity());
     scratch.clear();
     auto &[sx, sy, sz, ink, fills, edges, sizes] = scratch;
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, true));
-    if (stride != 1 || custom)
+    if (custom)
     {
+        collect_styles(item, selected, scratch);
+    }
+    /* Every sample from `start` on is already contiguous. Only a larger stride needs a copy. */
+    const auto gather = [&]<class T>(T *values, auto &buffer) -> T * {
+        if (stride == 1)
+        {
+            return values + start;
+        }
         for (const auto i : selected)
         {
-            if (stride != 1)
-            {
-                sx.push_back(x[i]);
-                sy.push_back(y[i]);
-                if (fig.spatial())
-                {
-                    sz.push_back(z[i]);
-                }
-            }
-            if (custom)
-            {
-                const auto local = point_ink(appearance, i);
-                const auto paint = [&](std::optional<rgb> value) {
-                    /* Prefer an explicit edge or fill color, then the mapped color, then the series color. */
-                    const auto ink = value.transform(packed).value_or(colors ? colors[i] : base);
-                    return with_alpha(ink, marker_alpha(local));
-                };
-                sizes.push_back(marker_radius(local));
-                edges.push_back(paint(local.marker_edge()));
-                fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
-            }
-            else if (colors)
-            {
-                ink.push_back(colors[i]);
-            }
+            buffer.push_back(values[i]);
         }
-        if (stride != 1)
-        {
-            xs = sx.data();
-            ys = sy.data();
-            zs = sz.data();
-        }
-    }
-    auto *paint = !colors || custom ? nullptr : stride == 1 ? colors + start : ink.data();
-    const auto submit = [&]<class Spec>() {
-        auto spec = specification<Spec>(appearance, paint, true, index);
-        if (custom)
-        {
-            spec.MarkerSizes = sizes.data();
-            spec.MarkerLineColors = edges.data();
-            if (!appearance.is_hollow())
-            {
-                spec.MarkerFillColors = fills.data();
-            }
-        }
-        if constexpr (std::same_as<Spec, ImPlot3DSpec>)
-        {
-            spec.Flags = ImPlot3DScatterFlags_NoFit;
-            ImPlot3D::PlotScatter(item.name(), xs, ys, zs, n, spec);
-        }
-        else
-        {
-            spec.Flags = ImPlotItemFlags_NoFit;
-            if (!clip)
-            {
-                spec.Flags |= ImPlotScatterFlags_NoClip;
-            }
-            ImPlot::PlotScatter(item.name(), xs, ys, n, spec);
-        }
+        return buffer.data();
     };
+    const auto [x, y, z] = item.coordinates();
+    const auto *xs = gather(x.data(), sx);
+    const auto *ys = gather(y.data(), sy);
+    auto *paint = colors && !custom ? gather(colors, ink) : nullptr;
     if (fig.spatial())
     {
-        submit.operator()<ImPlot3DSpec>();
+        auto spec = marker_spec<ImPlot3DSpec>(item, paint, scratch);
+        spec.Flags = ImPlot3DScatterFlags_NoFit;
+        ImPlot3D::PlotScatter(item.name(), xs, ys, gather(z.data(), sz), n, spec);
     }
     else
     {
-        submit.operator()<ImPlotSpec>();
+        auto spec = marker_spec<ImPlotSpec>(item, paint, scratch);
+        spec.Flags = combine_flags({{true, ImPlotItemFlags_NoFit}, {!clip, ImPlotScatterFlags_NoClip}});
+        ImPlot::PlotScatter(item.name(), xs, ys, n, spec);
     }
 }
 } // namespace plots::detail

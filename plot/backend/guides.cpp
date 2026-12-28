@@ -152,7 +152,113 @@ void draw_guides(const figure &fig, const figure_cache &cache, viewport rect, st
     }
 }
 
-/** Pick a single visible sample in projected pixels across all visible datasets. */
+namespace
+{
+/** The sample closest to the pointer and where it appears on the screen. */
+struct picked_sample
+{
+    std::size_t item, index;
+    ImVec2 pixel;
+};
+
+/// Select the samples of a dataset that are drawn, or nothing when it is invisible.
+std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
+{
+    const auto &[name, x, y, z] = *fig.lines()[item];
+    const auto &settings = fig.styles()[item];
+    const auto &[kind, ink, mapped] = settings;
+    const bool stroked = kind == primitive::line && ink.pattern() != pattern::none && ink.opacity() != 0.f;
+    if (stroked)
+    {
+        return marked_samples{};
+    }
+    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || hides_endpoint(fig, settings, x.size()))
+    {
+        return std::nullopt;
+    }
+    return marked_samples{ink.marker_offset().value_or(0), ink.marker_every().value_or(1)};
+}
+
+/// Borrow the per-sample opacity, empty when every sample shares one.
+std::span<const float> sample_opacity(const item_appearance &ink)
+{
+    const auto *points = ink.points();
+    if (!points)
+    {
+        return {};
+    }
+    const auto &[colors, fills, edges, sizes, opacity] = *points;
+    return opacity;
+}
+
+/** Find the visible sample nearest to the pointer, in projected pixels, across all datasets. */
+std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector<bool> &hidden, viewport rect,
+                                            std::size_t count, ImVec2 mouse)
+{
+    double best = std::numeric_limits<double>::infinity();
+    std::optional<picked_sample> nearest;
+    for (std::size_t item = 0; item < fig.lines().size(); ++item)
+    {
+        const auto selection = hidden[item] ? std::nullopt : drawn_samples(fig, item);
+        if (!selection)
+        {
+            continue;
+        }
+        const auto &[start, stride] = *selection;
+        const auto [x, y, z] = fig.lines()[item]->coordinates();
+        const auto &[kind, ink, mapped] = fig.styles()[item];
+        const auto opacity = sample_opacity(ink);
+        for (const auto i : strided_indices(start, count ? count : x.size(), stride))
+        {
+            const double depth = fig.spatial() ? z[i] : 0;
+            if ((!opacity.empty() && opacity[i] == 0) || !inside(fig, {x[i], y[i], depth}, count))
+            {
+                continue;
+            }
+            const auto pixel = project(fig, x[i], y[i], depth);
+            const double distance = squared_distance(pixel, mouse);
+            if (rect.contains(pixel) && distance < best)
+            {
+                best = distance;
+                nearest = {item, i, pixel};
+            }
+        }
+    }
+    return nearest;
+}
+
+/// List the time, coordinates and extra field of one sample.
+void sample_tooltip(const figure &fig, std::size_t item, std::size_t sample)
+{
+    if (!ImGui::BeginTooltip())
+    {
+        return;
+    }
+    const auto &[name, x, y, z] = *fig.lines()[item];
+    ImGui::Text("%s  [%zu]", name.c_str(), sample);
+    const auto row = [&](const char *axis, const series &data) {
+        ImGui::Text("%s = %.8g %s", axis, data.values()[sample], data.unit().c_str());
+    };
+    if (!fig.times().empty())
+    {
+        row("t", fig.clock());
+    }
+    row("x", x);
+    row("y", y);
+    if (fig.spatial())
+    {
+        row("z", z);
+    }
+    const auto &[kind, ink, mapping] = fig.styles()[item];
+    if (const auto *extra = ink.tooltip())
+    {
+        row(extra->name().c_str(), *extra);
+    }
+    ImGui::EndTooltip();
+}
+} // namespace
+
+/** Connect the pointer to the nearest visible sample and describe it. */
 void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, std::size_t count)
 {
     if (!ImGui::IsWindowHovered() || !ImGui::IsMouseHoveringRect(rect.origin, rect.end()))
@@ -161,92 +267,15 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
     }
     const auto mouse = ImGui::GetMousePos();
     const auto &[scale, buffers, hidden, camera, labels, extent] = cache;
-    double best = std::numeric_limits<double>::infinity();
-    std::size_t item{}, sample{};
-    ImVec2 pixel{};
-    for (std::size_t i = 0; i < fig.lines().size(); ++i)
-    {
-        if (hidden[i])
-        {
-            continue;
-        }
-        const auto [x, y, z] = fig.lines()[i]->coordinates();
-        const auto &[kind, ink, mapped] = fig.styles()[i];
-        const bool scatter = kind == primitive::scatter;
-        const bool markers_only = scatter || ink.pattern() == pattern::none || ink.opacity() == 0.f;
-        if (markers_only && (ink.marker() == marker::none || marker_alpha(ink) == 0))
-        {
-            continue;
-        }
-        if (markers_only && !scatter && !ink.marker() && !ink.marker_every() && !ink.marker_offset() &&
-            fig.times().empty() && x.size() > 1)
-        {
-            continue;
-        }
-        std::span<const float> opacity;
-        if (const auto *points = ink.points())
-        {
-            const auto &[colors, fills, edges, sizes, alpha] = *points;
-            opacity = alpha;
-        }
-        const auto first = markers_only ? ink.marker_offset().value_or(0) : 0;
-        const auto stride = markers_only ? ink.marker_every().value_or(1) : 1;
-        for (const auto j : strided_indices(first, count ? count : x.size(), stride))
-        {
-            if (!opacity.empty() && opacity[j] == 0)
-            {
-                continue;
-            }
-            const double depth = fig.spatial() ? z[j] : 0;
-            if (!inside(fig, {x[j], y[j], depth}, count))
-            {
-                continue;
-            }
-            const auto point = project(fig, x[j], y[j], depth);
-            if (!rect.contains(point))
-            {
-                continue;
-            }
-            const double distance = squared_distance(point, mouse);
-            if (distance >= best)
-            {
-                continue;
-            }
-            best = distance;
-            item = i;
-            sample = j;
-            pixel = point;
-        }
-    }
-    if (!std::isfinite(best))
+    const auto nearest = nearest_sample(fig, hidden, rect, count, mouse);
+    if (!nearest)
     {
         return;
     }
-    const auto &[name, x, y, z] = *fig.lines()[item];
-    ImGui::GetWindowDrawList()->AddLine(mouse, pixel, ImGui::GetColorU32(ImGuiCol_SliderGrab), 1.5f);
-    if (ImGui::BeginTooltip())
-    {
-        ImGui::Text("%s  [%zu]", name.c_str(), sample);
-        const auto row = [&](const char *axis, const series &data) {
-            ImGui::Text("%s = %.8g %s", axis, data.values()[sample], data.unit().c_str());
-        };
-        if (!fig.times().empty())
-        {
-            row("t", fig.clock());
-        }
-        row("x", x);
-        row("y", y);
-        if (fig.spatial())
-        {
-            row("z", z);
-        }
-        const auto &[kind, ink, mapping] = fig.styles()[item];
-        if (const auto *extra = ink.tooltip())
-        {
-            row(extra->name().c_str(), *extra);
-        }
-        ImGui::EndTooltip();
-    }
+    constexpr float thickness = 1.5f;
+    const auto &[item, sample, pixel] = *nearest;
+    ImGui::GetWindowDrawList()->AddLine(mouse, pixel, ImGui::GetColorU32(ImGuiCol_SliderGrab), thickness);
+    sample_tooltip(fig, item, sample);
 }
 } // namespace plots::detail
 

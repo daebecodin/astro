@@ -70,21 +70,39 @@ template <class R = double> class comparison
         return fig;
     }
 
-    /// Keep independent physical clocks. No interpolation or shared sampling grid is assumed.
-    auto traces(auto project) const
+    /**
+     * Draw one series per run, each on its own clock, without interpolation or a shared grid.
+     *
+     * `project` turns a run into the series to draw. The first run also names the plot, since
+     * every run measures the same quantity.
+     */
+    figure::builder<2> traces(auto project) const
     {
         check_runs();
         auto fig = figure::xy();
-        for (const auto &[label, source, data] : runs_)
+        for (const auto &run : runs_)
         {
-            const auto values = std::invoke(project, data);
+            const series values = std::invoke(project, run);
             if (fig.lines().empty())
             {
                 fig.ylabel(values.name()).title(values.name());
             }
-            fig.line(data.time(), values.named(label));
+            fig.line(run.data.time(), values.named(run.label));
         }
         return fig;
+    }
+
+    /// Draw one conserved quantity from each run.
+    figure::builder<2> measured(series (measurements<R>::*quantity)() const) const
+    {
+        return traces([quantity](const entry &run) { return (run.data.*quantity)(); });
+    }
+
+    /// Draw one orbital element of the same pair of bodies from each run.
+    figure::builder<2> elements(particle::particle_id primary, particle::particle_id target,
+                                series orbit::*member) const
+    {
+        return traces([=](const entry &run) { return orbit(*run.source, primary, target).*member; });
     }
 
   public:
@@ -180,27 +198,27 @@ template <class R = double> class comparison
     /// Compare total energies.
     [[nodiscard]] auto energy() const
     {
-        return traces(&measurements<R>::total_energy);
+        return measured(&measurements<R>::total_energy);
     }
     /// Compare signed energy changes relative to each run's initial energy.
     [[nodiscard]] auto energy_error() const
     {
-        return traces(&measurements<R>::energy_error);
+        return measured(&measurements<R>::energy_error);
     }
     /// Compare the magnitude of the change in linear momentum.
     [[nodiscard]] auto momentum_error() const
     {
-        return traces(&measurements<R>::momentum_error);
+        return measured(&measurements<R>::momentum_error);
     }
     /// Compare absolute angular momentum drift even when initial angular momentum vanishes.
     [[nodiscard]] auto angular_momentum_error() const
     {
-        return traces(&measurements<R>::angular_momentum_error);
+        return measured(&measurements<R>::angular_momentum_error);
     }
     /// Compare barycenter drift relative to uniform motion.
     [[nodiscard]] auto center_of_mass_drift() const
     {
-        return traces(&measurements<R>::center_of_mass_drift);
+        return measured(&measurements<R>::center_of_mass_drift);
     }
 
     /// Compare orbital elements of the same pair of stable IDs in each run.
@@ -225,25 +243,6 @@ template <class R = double> class comparison
     }
 
   private:
-    /// Project one orbital field from each run.
-    figure::builder<2> elements(particle::particle_id primary, particle::particle_id target,
-                                series orbit::*member) const
-    {
-        check_runs();
-        auto fig = figure::xy();
-        for (const auto &[label, source, data] : runs_)
-        {
-            const orbit pair(*source, primary, target);
-            const auto &values = pair.*member;
-            if (fig.lines().empty())
-            {
-                fig.ylabel(values.name()).title(values.name());
-            }
-            fig.line(data.time(), values.named(label));
-        }
-        return fig;
-    }
-
     /// Require actual matching samples, never approximate one solution on the other grid.
     figure::builder<2> errors(bool velocity) const
     {

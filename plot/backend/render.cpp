@@ -1,6 +1,7 @@
 /** @file
  * Prepare plot resources, apply interaction and draw each pane of a playback session.
  */
+#include "detail/flags.h"
 #include "detail/throw_if.h"
 #include "render.h"
 #include "drawing.h"
@@ -152,53 +153,45 @@ bool setup_camera(const figure &fig, detail::camera &camera, const config &setti
     return reset;
 }
 
+/// Translate the figure and session settings into ImPlot3D flags.
+int spatial_flags(const figure &fig, const config &settings)
+{
+    const auto [mouse, pan, zoom, rotate, title, clip, menus, input, canvas] = settings.plot_flags();
+    return detail::combine_flags({{true, ImPlot3DFlags_NoLegend},
+                                  {fig.equal_scale(), ImPlot3DFlags_Equal},
+                                  {!title || canvas, ImPlot3DFlags_NoTitle},
+                                  {!mouse || canvas, ImPlot3DFlags_NoMouseText},
+                                  {!menus || canvas, ImPlot3DFlags_NoMenus},
+                                  {!clip, ImPlot3DFlags_NoClip},
+                                  {!input, ImPlot3DFlags_NoInputs},
+                                  {!rotate, ImPlot3DFlags_NoRotate},
+                                  {!pan, ImPlot3DFlags_NoPan},
+                                  {!zoom, ImPlot3DFlags_NoZoom}});
+}
+
+/// Translate the figure and session settings into ImPlot flags. Clipping is set on each item instead.
+int planar_flags(const figure &fig, const config &settings)
+{
+    const auto [mouse, pan, zoom, rotate, title, clip, menus, input, canvas] = settings.plot_flags();
+    return detail::combine_flags({{true, ImPlotFlags_NoLegend},
+                                  {fig.equal_scale(), ImPlotFlags_Equal},
+                                  {!title, ImPlotFlags_NoTitle},
+                                  {!mouse, ImPlotFlags_NoMouseText},
+                                  {!menus, ImPlotFlags_NoMenus},
+                                  {!input, ImPlotFlags_NoInputs},
+                                  {!zoom, ImPlotFlags_NoBoxSelect},
+                                  {canvas, ImPlotFlags_CanvasOnly}});
+}
+
 /// Configure the native plotting context and return whether drawing may proceed.
 bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, detail::camera &camera,
                 const config &settings)
 {
     const auto title = fig.title().empty() ? "##figure" : fig.title().c_str();
-    const auto [mouse, pan, zoom, rotate, show_title, clip, menus, input, canvas] = settings.plot_flags();
     bool reset = false;
     if (fig.spatial())
     {
-        int flags = ImPlot3DFlags_NoLegend;
-        if (fig.equal_scale())
-        {
-            flags |= ImPlot3DFlags_Equal;
-        }
-        if (!show_title || canvas)
-        {
-            flags |= ImPlot3DFlags_NoTitle;
-        }
-        if (!mouse || canvas)
-        {
-            flags |= ImPlot3DFlags_NoMouseText;
-        }
-        if (!menus || canvas)
-        {
-            flags |= ImPlot3DFlags_NoMenus;
-        }
-        if (!clip)
-        {
-            flags |= ImPlot3DFlags_NoClip;
-        }
-        if (!input)
-        {
-            flags |= ImPlot3DFlags_NoInputs;
-        }
-        if (!rotate)
-        {
-            flags |= ImPlot3DFlags_NoRotate;
-        }
-        if (!pan)
-        {
-            flags |= ImPlot3DFlags_NoPan;
-        }
-        if (!zoom)
-        {
-            flags |= ImPlot3DFlags_NoZoom;
-        }
-        if (!ImPlot3D::BeginPlot(title, size, flags))
+        if (!ImPlot3D::BeginPlot(title, size, spatial_flags(fig, settings)))
         {
             return false;
         }
@@ -206,41 +199,9 @@ bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, deta
         ImPlot3D::SetupBoxScale(x, y, z);
         reset = setup_camera(fig, camera, settings);
     }
-    else
+    else if (!ImPlot::BeginPlot(title, size, planar_flags(fig, settings)))
     {
-        int flags = ImPlotFlags_NoLegend;
-        if (fig.equal_scale())
-        {
-            flags |= ImPlotFlags_Equal;
-        }
-        if (!show_title)
-        {
-            flags |= ImPlotFlags_NoTitle;
-        }
-        if (!mouse)
-        {
-            flags |= ImPlotFlags_NoMouseText;
-        }
-        if (!menus)
-        {
-            flags |= ImPlotFlags_NoMenus;
-        }
-        if (!input)
-        {
-            flags |= ImPlotFlags_NoInputs;
-        }
-        if (!zoom)
-        {
-            flags |= ImPlotFlags_NoBoxSelect;
-        }
-        if (canvas)
-        {
-            flags |= ImPlotFlags_CanvasOnly;
-        }
-        if (!ImPlot::BeginPlot(title, size, flags))
-        {
-            return false;
-        }
+        return false;
     }
     const auto &[angles, manual] = camera;
     detail::setup_axes(fig, links, settings, manual, reset);

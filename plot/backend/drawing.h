@@ -37,6 +37,25 @@ struct drawing
     }
 };
 
+/** Which samples of a dataset are marked: every `stride`-th one, beginning at `start`. */
+struct marked_samples
+{
+    int start{}, stride{1};
+};
+
+/** Lines without marker settings mark only their newest sample, the current position in an animation. */
+[[nodiscard]] inline bool marks_endpoint(const item_style &item)
+{
+    const auto &[kind, ink, mapped] = item;
+    return kind == primitive::line && !ink.marker() && !ink.marker_every() && !ink.marker_offset();
+}
+
+/** An endpoint marker needs a clock to follow, or a dataset that is a single point. */
+[[nodiscard]] inline bool hides_endpoint(const figure &fig, const item_style &item, std::size_t samples)
+{
+    return marks_endpoint(item) && fig.times().empty() && samples > 1;
+}
+
 /// Convert data coordinates to screen pixels using the active 2D or 3D projection.
 ImVec2 project(const figure &, double x, double y, double z);
 /// Check explicit bounds or the current endpoint tracking window.

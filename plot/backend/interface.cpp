@@ -197,109 +197,147 @@ class controls
         }
     }
 
-  public:
-    /// Apply the built-in controls to the currently selected pane.
-    static void edit(figure &fig, figure_cache &cache, const matrix &layout, config &options, legend *shared)
+    /// Edit the axes of the pane. Shared axes stay read-only because the matrix controls them.
+    static void axes_section(figure &fig, const matrix &layout, camera &state)
     {
+        if (!ImGui::CollapsingHeader("Axes"))
+        {
+            return;
+        }
+        for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
+        {
+            if (!ImGui::TreeNode(axis_names[i]))
+            {
+                continue;
+            }
+            const bool linked = !fig.spatial() && (i ? layout.shares_y() : layout.shares_x());
+            axis_panel(fig, i, linked, state);
+            ImGui::TreePop();
+        }
+    }
+
+    /// Show, hide and restyle datasets. A new opacity rebuilds the cached colors.
+    static void datasets_section(figure &fig, figure_cache &cache)
+    {
+        if (!ImGui::CollapsingHeader("Datasets"))
+        {
+            return;
+        }
         auto &[scale, buffers, hidden, camera, labels, extent] = cache;
         auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
-        auto [playback, overlay, lines, key, mouse, pan, zoom, rotation, title, names, ticks, values, colors] =
+        for (const auto &[i, dataset] : enumerate(datasets))
+        {
+            ImGui::PushID(static_cast<int>(i));
+            bool shown = !hidden[i];
+            if (ImGui::Checkbox("##visible", &shown))
+            {
+                hidden[i] = !shown;
+            }
+            ImGui::SameLine();
+            if (ImGui::TreeNode("series", "%s", entry_name(fig, i).data()))
+            {
+                if (dataset_controls(dataset))
+                {
+                    buffers.clear();
+                }
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
+    }
+
+    /// Choose the palette of mapped datasets, which rebuilds the cached colors.
+    static void colormap_section(figure &fig, figure_cache &cache)
+    {
+        if (!ImGui::CollapsingHeader("Colormap"))
+        {
+            return;
+        }
+        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
+        int choice = std::to_underlying(map);
+        const bool changed = ImGui::Combo("Palette", &choice, palette_names.data(), int(palette_names.size()));
+        if (ImGui::Checkbox("Reverse", &reverse) || changed)
+        {
+            map = static_cast<palette>(choice);
+            cache.samples.clear();
+        }
+    }
+
+    /// Edit the settings shared by every pane of the window.
+    static void window_section(config &options)
+    {
+        if (!ImGui::CollapsingHeader("Window"))
+        {
+            return;
+        }
+        auto [playback, overlay, grid, legend, mouse, pan, zoom, rotation, title, names, ticks, values, colors] =
             options.panel_flags();
-        bool show_grid = grid.value_or(lines);
+        bool play = options.controls(), tip = options.tooltip();
+        if (ImGui::Checkbox("Playback controls", &play))
+        {
+            playback = play;
+        }
+        if (ImGui::Checkbox("Point overlay", &tip))
+        {
+            overlay = tip;
+        }
+        ImGui::Checkbox("Coordinates", &mouse);
+        ImGui::Checkbox("Pan", &pan);
+        ImGui::Checkbox("Zoom", &zoom);
+        ImGui::Checkbox("Rotation", &rotation);
+        ImGui::Checkbox("Tick labels", &values);
+        ImGui::Checkbox("Tick marks", &ticks);
+        ImGui::Checkbox("Axis labels", &names);
+        ImGui::Checkbox("Title", &title);
+    }
+
+    /// Show or hide the grid and legend. A shared legend belongs to the window, others to their pane.
+    static void visibility_controls(figure &fig, config &options, bool shared)
+    {
+        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
+        bool show_grid = grid.value_or(options.grid);
         if (ImGui::Checkbox("Grid", &show_grid))
         {
             grid = show_grid;
         }
         ImGui::SameLine();
-        bool show = shared ? key : visible.value_or(key);
-        if (ImGui::Checkbox("Legend", &show))
+        bool show = shared ? options.legend : visible.value_or(options.legend);
+        if (!ImGui::Checkbox("Legend", &show))
         {
-            if (shared)
-            {
-                key = show;
-            }
-            else
-            {
-                visible = show;
-            }
+            return;
         }
+        if (shared)
+        {
+            options.legend = show;
+        }
+        else
+        {
+            visible = show;
+        }
+    }
+
+  public:
+    /// Apply the built-in controls to the currently selected pane.
+    static void edit(figure &fig, figure_cache &cache, const matrix &layout, config &options, legend *shared)
+    {
+        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
+        visibility_controls(fig, options, shared);
         if (fig.spatial() && ImGui::CollapsingHeader("Camera"))
         {
-            camera_controls(camera, box);
+            camera_controls(cache.orientation, box);
         }
-        if (ImGui::CollapsingHeader("Axes"))
-        {
-            for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
-            {
-                if (!ImGui::TreeNode(axis_names[i]))
-                {
-                    continue;
-                }
-                const bool linked = !fig.spatial() && (i ? layout.shares_y() : layout.shares_x());
-                axis_panel(fig, i, linked, camera);
-                ImGui::TreePop();
-            }
-        }
-        if (ImGui::CollapsingHeader("Datasets"))
-        {
-            for (const auto &[i, dataset] : enumerate(datasets))
-            {
-                ImGui::PushID(static_cast<int>(i));
-                bool shown = !hidden[i];
-                if (ImGui::Checkbox("##visible", &shown))
-                {
-                    hidden[i] = !shown;
-                }
-                ImGui::SameLine();
-                if (ImGui::TreeNode("series", "%s", entry_name(fig, i).data()))
-                {
-                    if (dataset_controls(dataset))
-                    {
-                        buffers.clear();
-                    }
-                    ImGui::TreePop();
-                }
-                ImGui::PopID();
-            }
-        }
-        if (ImGui::CollapsingHeader("Colormap"))
-        {
-            int choice = std::to_underlying(map);
-            const bool changed = ImGui::Combo("Palette", &choice, palette_names.data(), int(palette_names.size()));
-            if (ImGui::Checkbox("Reverse", &reverse) || changed)
-            {
-                map = static_cast<palette>(choice);
-                buffers.clear();
-            }
-        }
+        axes_section(fig, layout, cache.orientation);
+        datasets_section(fig, cache);
+        colormap_section(fig, cache);
         if (ImGui::CollapsingHeader("Legend options"))
         {
             legend_controls(shared ? *shared : legend);
         }
         if (ImGui::CollapsingHeader("Appearance"))
         {
-            appearance(colors);
+            appearance(options.theme);
         }
-        if (ImGui::CollapsingHeader("Window"))
-        {
-            bool play = options.controls(), tip = options.tooltip();
-            if (ImGui::Checkbox("Playback controls", &play))
-            {
-                playback = play;
-            }
-            if (ImGui::Checkbox("Point overlay", &tip))
-            {
-                overlay = tip;
-            }
-            ImGui::Checkbox("Coordinates", &mouse);
-            ImGui::Checkbox("Pan", &pan);
-            ImGui::Checkbox("Zoom", &zoom);
-            ImGui::Checkbox("Rotation", &rotation);
-            ImGui::Checkbox("Tick labels", &values);
-            ImGui::Checkbox("Tick marks", &ticks);
-            ImGui::Checkbox("Axis labels", &names);
-            ImGui::Checkbox("Title", &title);
-        }
+        window_section(options);
     }
 };
 
