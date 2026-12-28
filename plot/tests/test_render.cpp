@@ -103,9 +103,9 @@ TEST(Render, MixedGridResizesAndReopens)
                 const auto contains = [](ImU32 target) {
                     for (const auto *list : ImGui::GetDrawData()->CmdLists)
                     {
-                        for (const auto &[position, uv, color] : list->VtxBuffer)
+                        for (const auto &vertex : list->VtxBuffer)
                         {
-                            if (color == target)
+                            if (vertex.col == target)
                             {
                                 return true;
                             }
@@ -117,8 +117,7 @@ TEST(Render, MixedGridResizesAndReopens)
                 EXPECT_TRUE(contains(IM_COL32(203, 85, 21, 128)));
                 EXPECT_TRUE(contains(IM_COL32(211, 103, 19, 255)));
                 auto sample = ImPlot::SampleColormap(.1f, ImPlotColormap_Viridis);
-                auto &[red, green, blue, alpha] = sample;
-                alpha = .5f;
+                sample.w = .5f;
                 EXPECT_TRUE(contains(ImGui::ColorConvertFloat4ToU32(sample)));
                 // The 3D endpoint at t = 0.1 uses its own scalar, not the first sample.
                 EXPECT_TRUE(contains(ImGui::ColorConvertFloat4ToU32(
@@ -190,20 +189,20 @@ TEST(Render, MarkerSelectionAndLegendToggle)
         bool found_edge = false;
         for (const auto *list : ImGui::GetDrawData()->CmdLists)
         {
-            for (const auto &[position, uv, color] : list->VtxBuffer)
+            for (const auto &vertex : list->VtxBuffer)
             {
-                if (color == IM_COL32(35, 201, 71, 128))
+                if (vertex.col == IM_COL32(35, 201, 71, 128))
                 {
                     found_edge = true;
                 }
-                if (color != IM_COL32(173, 31, 57, 128))
+                if (vertex.col != IM_COL32(173, 31, 57, 128))
                 {
                     continue;
                 }
-                const auto &[px, py] = position;
+                const auto &[px, py] = vertex.pos;
                 if (py < 100)
                 {
-                    legend = position;
+                    legend = vertex.pos;
                 }
                 else if (px > 210 && px < 270)
                 {
@@ -322,7 +321,7 @@ TEST(Render, ExtendedMarkersFollowDepthAndClipInThreeDimensions)
             {
                 for (const auto index : list->IdxBuffer)
                 {
-                    const auto &[position, uv, color] = list->VtxBuffer[index];
+                    const auto color = list->VtxBuffer[index].col;
                     if (color != front && color != back && color != clipped)
                     {
                         continue;
@@ -371,16 +370,16 @@ TEST(Matrix, StackedPlotsShareZoomAndLegend)
         std::array<float, 2> centers{};
         for (const auto *list : ImGui::GetDrawData()->CmdLists)
         {
-            for (const auto &[position, uv, color] : list->VtxBuffer)
+            for (const auto &vertex : list->VtxBuffer)
             {
-                if (color != IM_COL32(173, 41, 77, 255))
+                if (vertex.col != IM_COL32(173, 41, 77, 255))
                 {
                     continue;
                 }
-                const auto &[px, py] = position;
+                const auto &[px, py] = vertex.pos;
                 if (py < 60)
                 {
-                    legend = position;
+                    legend = vertex.pos;
                 }
                 else if (px > 150 && px < 500)
                 {
@@ -444,10 +443,10 @@ TEST(Render, IndependentCamerasDuringPlayback)
         std::array<float, 2> positions{};
         for (const auto *list : ImGui::GetDrawData()->CmdLists)
         {
-            for (const auto &[position, uv, color] : list->VtxBuffer)
+            for (const auto &vertex : list->VtxBuffer)
             {
-                const auto &[px, py] = position;
-                if (color != IM_COL32(171, 31, 57, 255) || py < 100)
+                const auto &[px, py] = vertex.pos;
+                if (vertex.col != IM_COL32(171, 31, 57, 255) || py < 100)
                 {
                     continue;
                 }
@@ -548,19 +547,19 @@ TEST(Render, TimedAnnotationsInBothDimensions)
         std::array<int, 2> panes{};
         for (const auto *list : ImGui::GetDrawData()->CmdLists)
         {
-            for (const auto &[position, uv, color] : list->VtxBuffer)
+            for (const auto &vertex : list->VtxBuffer)
             {
-                const auto &[x, y] = position;
+                const auto &[x, y] = vertex.pos;
                 auto &flags = panes[x >= 480];
-                if (color == IM_COL32(17, 31, 51, 128))
+                if (vertex.col == IM_COL32(17, 31, 51, 128))
                 {
                     flags |= y < 230 ? 1 : 2;
                 }
-                if (color == IM_COL32(24, 63, 89, 128))
+                if (vertex.col == IM_COL32(24, 63, 89, 128))
                 {
                     flags |= 4;
                 }
-                if (color == IM_COL32(46, 19, 78, 128))
+                if (vertex.col == IM_COL32(46, 19, 78, 128))
                 {
                     flags |= 8;
                 }
@@ -646,22 +645,22 @@ TEST(Render, ResearchSessionAndSharedPresentation)
     int found = 0;
     for (const auto *list : ImGui::GetDrawData()->CmdLists)
     {
-        for (const auto &[position, uv, color] : list->VtxBuffer)
+        for (const auto &vertex : list->VtxBuffer)
         {
-            const auto &[px, py] = position;
-            if (color == IM_COL32(137, 73, 51, 255) && py < 400)
+            const auto &[px, py] = vertex.pos;
+            if (vertex.col == IM_COL32(137, 73, 51, 255) && py < 400)
             {
                 found |= 1;
             }
-            if (color == IM_COL32(0, 255, 0, 128))
+            if (vertex.col == IM_COL32(0, 255, 0, 128))
             {
                 found |= px < 550 ? 2 : 4;
             }
-            if (color == IM_COL32(96, 171, 240, 255))
+            if (vertex.col == IM_COL32(96, 171, 240, 255))
             {
                 found |= 8;
             }
-            if (color == IM_COL32(19, 61, 93, 128))
+            if (vertex.col == IM_COL32(19, 61, 93, 128))
             {
                 found |= 16;
             }

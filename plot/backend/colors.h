@@ -233,8 +233,7 @@ inline ImVec4 item_color(const style &appearance, bool spatial, int index, bool 
 {
     auto color = appearance.color() ? rgba(*appearance.color())
                                     : (spatial ? ImPlot3D::GetColormapColor(index) : ImPlot::GetColormapColor(index));
-    auto &[r, g, b, alpha] = color;
-    alpha = points ? marker_alpha(appearance) : line_alpha(appearance);
+    color.w = points ? marker_alpha(appearance) : line_alpha(appearance);
     return color;
 }
 
@@ -253,9 +252,7 @@ inline ImVec4 tint(std::optional<rgb> value, ImVec4 fallback)
         return fallback;
     }
     auto color = rgba(*value);
-    const auto &[r, g, b, alpha] = fallback;
-    auto &[red, green, blue, opacity] = color;
-    opacity = alpha;
+    color.w = fallback.w;
     return color;
 }
 

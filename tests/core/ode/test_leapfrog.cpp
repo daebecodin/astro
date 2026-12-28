@@ -113,8 +113,8 @@ template <typename real> class LeapfrogTest : public ::testing::Test
         solver.reset(0, initial);
         solver.set_dt(real{1} / steps);
         solver.solve_steps(binary, steps);
-        const auto &[pos_x, pos_y, pos_z] = solver.get_sol().pos;
-        return std::hypot(pos_x[1] - 0.5 * std::cos(1.0), pos_y[1] - 0.5 * std::sin(1.0));
+        const auto &pos = solver.get_sol().pos;
+        return std::hypot(pos.x[1] - 0.5 * std::cos(1.0), pos.y[1] - 0.5 * std::sin(1.0));
     }
 
     void check_invariants(double roundoff)
@@ -133,11 +133,10 @@ template <typename real> class LeapfrogTest : public ::testing::Test
     void reverse_orbit()
     {
         auto reversed = solver.get_sol();
-        auto &[vx, vy, vz] = reversed.vel;
         for (std::size_t i = 0; i < reversed.size(); ++i)
         {
-            vx[i] *= -1;
-            vy[i] *= -1;
+            reversed.vel.x[i] *= -1;
+            reversed.vel.y[i] *= -1;
         }
         solver.reset(0, reversed);
     }

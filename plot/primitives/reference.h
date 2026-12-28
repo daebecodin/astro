@@ -46,9 +46,8 @@ class reference
     /// Include this named reference in the legend when enabled.
     reference &legend(bool enabled = true)
     {
-        auto &[dimension, coordinate, text, ink, show] = line_;
-        detail::throw_if(enabled && text.empty(), "Name a reference before adding it to the legend");
-        show = enabled;
+        detail::throw_if(enabled && line_.label.empty(), "Name a reference before adding it to the legend");
+        line_.in_legend = enabled;
         return *this;
     }
 

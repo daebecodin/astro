@@ -33,15 +33,13 @@ static_assert(has_loglog<flat> && !has_loglog<spatial>);
 /// Read the resolved label without copying the axis.
 const auto &axis_label(const axis &settings)
 {
-    const auto &[label, range, mode] = settings;
-    return label;
+    return settings.label;
 }
 
 /// Read the active transform for one coordinate.
 scale axis_scale(const axis &settings)
 {
-    const auto &[label, range, mode] = settings;
-    return mode;
+    return settings.scaling;
 }
 
 TEST(Group, SharedAxisSeparateLegendsAndPlayback)
@@ -52,16 +50,15 @@ TEST(Group, SharedAxisSeparateLegendsAndPlayback)
     EXPECT_EQ(axis_label(fig.xaxis()), "Time (s)");
     EXPECT_EQ(axis_label(fig.yaxis()), "Energy (J)");
     ASSERT_EQ(fig.lines().size(), 2u);
-    const auto &[first, x1, y1, z1] = *fig.lines()[0];
-    const auto &[second, x2, y2, z2] = *fig.lines()[1];
+    const auto &first = *fig.lines()[0];
+    const auto &second = *fig.lines()[1];
     ASSERT_TRUE(fig.focus());
-    const auto &[index, radius] = *fig.focus();
-    EXPECT_EQ(first, "Kinetic");
-    EXPECT_EQ(second, "Potential");
-    EXPECT_EQ(index, 1u);
-    EXPECT_EQ(y2.values().data(), potential.values().data());
-    EXPECT_EQ(x1.values().data(), fig.times().data());
-    EXPECT_EQ(x2.values().data(), fig.times().data());
+    EXPECT_EQ(first.label, "Kinetic");
+    EXPECT_EQ(second.label, "Potential");
+    EXPECT_EQ(fig.focus()->index, 1u);
+    EXPECT_EQ(second.y.values().data(), potential.values().data());
+    EXPECT_EQ(first.x.values().data(), fig.times().data());
+    EXPECT_EQ(second.x.values().data(), fig.times().data());
 }
 
 TEST(Group, ReferenceAndManualOverridesInEitherOrder)
@@ -111,16 +108,11 @@ TEST(Axes, SingleSeriesAndUngroupedFallbacks)
 TEST(Axes, ThreeDimensionalLimitsAndScaling)
 {
     auto fig = figure::xyz().xlim(-1, 4).ylim(-7, 1).zlim(1, 5).line("Curve", t, u, k).zlabel("Height").fit().logz();
-    const auto &[x, horizontal, xs] = fig.xaxis();
-    const auto &[y, vertical, ys] = fig.yaxis();
-    const auto &[z, depth, zs] = fig.zaxis();
-    ASSERT_TRUE(horizontal && vertical);
-    const auto &[left, right] = *horizontal;
-    const auto &[bottom, top] = *vertical;
-    EXPECT_EQ(left, -1);
-    EXPECT_EQ(top, 1);
-    EXPECT_EQ(z, "Height");
-    EXPECT_EQ(zs, scale::logarithmic);
+    ASSERT_TRUE(fig.xaxis().range && fig.yaxis().range);
+    EXPECT_EQ(fig.xaxis().range->lower, -1);
+    EXPECT_EQ(fig.yaxis().range->upper, 1);
+    EXPECT_EQ(fig.zaxis().label, "Height");
+    EXPECT_EQ(fig.zaxis().scaling, scale::logarithmic);
     EXPECT_TRUE(fig.auto_fit());
     EXPECT_THROW(fig.equal(), std::invalid_argument);
     EXPECT_TRUE(figure::xy().equal().line("Orbit", k, u).equal_scale());

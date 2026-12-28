@@ -27,19 +27,18 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Build a list with `| std::ranges::to<std::vector>()` when each element comes from
   one input element. Fill a container from a whole range with `assign_range` or
   `append_range`. Keep a loop when it fills several lists or can stop early.
-- Default to structured bindings when reading or updating multiple fields of
-  the same object, including grouped results and records reached through pointers.
-  Bind once per scope and use the bound names consistently. Direct access is
-  fine for a single field. Bind with `const auto&`
-  for reads and `auto&` for updates. Use values for small returned views. Keep
-  method calls intact and keep direct access to unions or layout-sensitive
-  third-party fields at the library boundary.
-- Use plain member access for a single field: `options_[i].fit = on`, not a binding with
-  five unused names. Keep the binding for pairs, tuples and arrays, where a name says more
-  than `.second` or `[0]`.
-- Apply the same structured-binding rules to plotting builders, renderer
-  state, controls and tests. Prefer named accessors for individual properties
-  of large configuration objects.
+- Reach the members of an object in one of two ways, everywhere, including tests:
+  - **Structured binding** when the code uses every part, such as
+    `const auto &[x, y, z] = position;`, or when the parts have no useful names, as in
+    pairs, tuples and arrays. It shows that the whole value matters.
+  - **Member access** when the code uses only some fields, such as `settings.adaptive`.
+    It shows which ones. Use `.` on an object, and `->` through a pointer or
+    `std::optional`.
+
+  Bind with `const auto &` to read, `auto &` to update, and by value for a small
+  returned view. Two cases leave no choice. Code that handles `vec2` and `vec3` at once,
+  or that needs a constant expression, cannot use a binding. Force and integrator loops
+  keep the form that runs fastest.
 - Implement shared plotting features once. Use a unified public API and reuse
   configuration, validation, projection and drawing across dimensions. Use
   compile-time dimension selection where practical. Keep ImPlot and ImPlot3D
@@ -457,7 +456,7 @@ manual recordings or older files without references, use `analysis` in simulatio
 
 The recorder and trajectory share immutable settings. These include the method, initial timestep proposal, adaptive tolerances and limits when applicable, GR15 controller, gravity configuration, sampling options, unit labels, total particle count and recorded particle properties in column order. Physical batches record numerical length, GM and time references and their unit system mode.
 
-Four accessors on `run_settings` borrow related fields: `solver()`, `source()`, `cadence()` and `contents()`. Unpack only the group you need:
+Four accessors on `run_settings` borrow related fields: `solver()`, `source()`, `cadence()` and `contents()`. Use one when you need the whole group. For one or two values, name the field, as in `settings->initial_dt`.
 
 ```cpp
 const auto &[name, method, dt, adaptive] = history.metadata()->settings->solver();

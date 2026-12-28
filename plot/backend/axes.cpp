@@ -26,11 +26,10 @@ int format_tick(double value, char *buffer, int capacity, void *user)
 /// Apply explicit tick positions, text and precision to a native axis.
 template <bool spatial> void setup_ticks(int id, const axis_options &options)
 {
-    const auto &[fit, invert, bounds, span, ticks, numbers] = options;
-    if (numbers)
+    if (options.numbers)
     {
         // Both callback APIs take void*. The formatter only reads these settings.
-        auto *data = const_cast<tick_format *>(&*numbers);
+        auto *data = const_cast<tick_format *>(&*options.numbers);
         if constexpr (spatial)
         {
             ImPlot3D::SetupAxisFormat(id, format_tick, data);
@@ -40,18 +39,18 @@ template <bool spatial> void setup_ticks(int id, const axis_options &options)
             ImPlot::SetupAxisFormat(id, format_tick, data);
         }
     }
-    if (ticks)
+    if (options.ticks)
     {
-        const auto &[positions, labels_text, keep, names] = *ticks;
-        const auto n = static_cast<int>(positions.size());
-        const auto *strings = names.empty() ? nullptr : names.data();
+        const auto &ticks = *options.ticks;
+        const auto n = static_cast<int>(ticks.values.size());
+        const auto *strings = ticks.names.empty() ? nullptr : ticks.names.data();
         if constexpr (spatial)
         {
-            ImPlot3D::SetupAxisTicks(id, positions.data(), n, strings, keep);
+            ImPlot3D::SetupAxisTicks(id, ticks.values.data(), n, strings, ticks.keep);
         }
         else
         {
-            ImPlot::SetupAxisTicks(id, positions.data(), n, strings, keep);
+            ImPlot::SetupAxisTicks(id, ticks.values.data(), n, strings, ticks.keep);
         }
     }
 }
@@ -88,10 +87,9 @@ template <bool spatial> void setup_scale(int id, scale mode)
 /// Restrict how far an axis can pan and zoom.
 template <bool spatial> void setup_constraints(int id, const axis_options &options)
 {
-    const auto &[fit, invert, bounds, span, ticks, numbers] = options;
-    if (bounds)
+    if (options.bounds)
     {
-        const auto &[lo, hi] = *bounds;
+        const auto &[lo, hi] = *options.bounds;
         if constexpr (spatial)
         {
             ImPlot3D::SetupAxisLimitsConstraints(id, lo, hi);
@@ -101,9 +99,9 @@ template <bool spatial> void setup_constraints(int id, const axis_options &optio
             ImPlot::SetupAxisLimitsConstraints(id, lo, hi);
         }
     }
-    if (span)
+    if (options.zoom)
     {
-        const auto &[lo, hi] = *span;
+        const auto &[lo, hi] = *options.zoom;
         if constexpr (spatial)
         {
             ImPlot3D::SetupAxisZoomConstraints(id, lo, hi);

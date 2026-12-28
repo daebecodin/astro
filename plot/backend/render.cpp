@@ -88,12 +88,12 @@ std::optional<detail::axis_link> initial_link(const matrix &layout, std::size_t 
         {
             continue;
         }
-        const auto &[label, range, scaling] = dimension ? fig.yaxis() : fig.xaxis();
-        if (range)
+        const auto &display = dimension ? fig.yaxis() : fig.xaxis();
+        if (display.range)
         {
-            return detail::axis_link{*range, true};
+            return detail::axis_link{*display.range, true};
         }
-        log = scaling == scale::logarithmic;
+        log = display.scaling == scale::logarithmic;
         detail::extend_bounds(bounds, fig, dimension);
     }
     const auto [lo, hi] = bounds;
@@ -172,15 +172,14 @@ int spatial_flags(const figure &fig, const config &settings)
 /// Translate the figure and session settings into ImPlot flags. Clipping is set on each item instead.
 int planar_flags(const figure &fig, const config &settings)
 {
-    const auto [mouse, pan, zoom, rotate, title, clip, menus, input, canvas] = settings.plot_flags();
     return detail::combine_flags({{true, ImPlotFlags_NoLegend},
                                   {fig.equal_scale(), ImPlotFlags_Equal},
-                                  {!title, ImPlotFlags_NoTitle},
-                                  {!mouse, ImPlotFlags_NoMouseText},
-                                  {!menus, ImPlotFlags_NoMenus},
-                                  {!input, ImPlotFlags_NoInputs},
-                                  {!zoom, ImPlotFlags_NoBoxSelect},
-                                  {canvas, ImPlotFlags_CanvasOnly}});
+                                  {!settings.title, ImPlotFlags_NoTitle},
+                                  {!settings.mouse_coordinates, ImPlotFlags_NoMouseText},
+                                  {!settings.menus, ImPlotFlags_NoMenus},
+                                  {!settings.input, ImPlotFlags_NoInputs},
+                                  {!settings.zoom, ImPlotFlags_NoBoxSelect},
+                                  {settings.canvas, ImPlotFlags_CanvasOnly}});
 }
 
 /// Configure the native plotting context and return whether drawing may proceed.
@@ -210,44 +209,41 @@ bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, deta
 /** Build the full color buffer only on first draw with an active context. */
 void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColormap map)
 {
-    auto &[scale, buffers, hidden, camera, labels, extent] = cache;
-    const auto &[label, range, scaling] = scale;
-    if (!buffers.empty())
+    if (!cache.samples.empty())
     {
         return;
     }
-    buffers.resize(fig.styles().size());
-    for (std::size_t i = 0; i < buffers.size(); ++i)
+    cache.samples.resize(fig.styles().size());
+    for (std::size_t i = 0; i < cache.samples.size(); ++i)
     {
-        const auto &[kind, appearance, mapped] = fig.styles()[i];
-        const auto *points = appearance.points();
-        if (!mapped && !points)
+        const auto &item = fig.styles()[i];
+        const auto *points = item.appearance.points();
+        if (!item.mapped && !points)
         {
             continue;
         }
         const point_style empty;
-        const auto &[colors, fills, edges, sizes, opacity] = points ? *points : empty;
+        const auto &samples = points ? *points : empty;
         const auto n = fig.lines()[i]->x.size();
-        auto &buffer = buffers[i];
-        if (!mapped && colors.empty() && opacity.empty())
+        auto &buffer = cache.samples[i];
+        if (!item.mapped && samples.colors.empty() && samples.opacity.empty())
         {
             continue;
         }
         buffer.reserve(n);
         for (std::size_t j = 0; j < n; ++j)
         {
-            auto color = detail::item_color(appearance, fig.spatial(), static_cast<int>(i), false);
-            if (!colors.empty())
+            auto color = detail::item_color(item.appearance, fig.spatial(), static_cast<int>(i), false);
+            if (!samples.colors.empty())
             {
-                color = detail::rgba(colors[j]);
+                color = detail::rgba(samples.colors[j]);
             }
-            else if (mapped)
+            else if (item.mapped)
             {
-                const double value = mapped->field.values()[j];
-                color = ImPlot::SampleColormap(detail::normalize(value, *range, scaling), map);
+                const double value = item.mapped->field.values()[j];
+                color = ImPlot::SampleColormap(detail::normalize(value, *cache.scale.range, cache.scale.scaling), map);
             }
-            auto &[r, g, b, alpha] = color;
-            alpha = detail::sample_alpha(detail::line_alpha(appearance), opacity, j);
+            color.w = detail::sample_alpha(detail::line_alpha(item.appearance), samples.opacity, j);
             buffer.push_back(ImGui::ColorConvertFloat4ToU32(color));
         }
     }
@@ -257,24 +253,22 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
 void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &scratch, detail::viewport rect,
                 std::size_t count, bool points, const config &settings)
 {
-    auto &[scale, buffers, hidden, camera, labels, extent] = cache;
     for (std::size_t index = 0; index < fig.lines().size(); ++index)
     {
-        if (hidden[index])
+        if (cache.hidden[index])
         {
             continue;
         }
         const auto &line = *fig.lines()[index];
-        const auto &[label, x, y, z] = line;
-        const int n = static_cast<int>(count ? count : x.size());
-        auto *colors = buffers[index].empty() ? nullptr : buffers[index].data();
+        const int n = static_cast<int>(count ? count : line.x.size());
+        auto *colors = cache.samples[index].empty() ? nullptr : cache.samples[index].data();
         const detail::drawing item{fig, static_cast<int>(index), n, colors, rect, settings.clipped()};
         if (points)
         {
             detail::draw_markers(item, scratch);
             if (!settings.tooltip() && settings.interactive())
             {
-                hover(label, line.coordinates(), n - 1, fig.times());
+                hover(line.label, line.coordinates(), n - 1, fig.times());
             }
         }
         else
@@ -307,18 +301,16 @@ void draw_colorbar(const figure &fig, const std::string &label, limits range, Im
 detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, detail::batch &scratch,
                              detail::linked_axes &links, ImVec2 size, double elapsed, const config &settings)
 {
-    auto &[scale, buffers, hidden, camera, labels, extent] = cache;
-    const auto &[label, range, scaling] = scale;
     const auto map = detail::colormap_id(fig.colormap(), fig.reversed());
     prepare_colors(fig, cache, map);
     const auto [width, height] = size;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float bar_width = 8 * ImGui::GetFontSize();
-    const bool bar = fig.has_colorbar() && range && width > 2 * bar_width + spacing;
+    const bool bar = fig.has_colorbar() && cache.scale.range && width > 2 * bar_width + spacing;
     const float plot_width = bar ? width - bar_width - spacing : width;
     detail::viewport rect{};
     ImGui::BeginGroup();
-    if (begin_plot(fig, {plot_width, height}, links, camera, settings))
+    if (begin_plot(fig, {plot_width, height}, links, cache.orientation, settings))
     {
         const auto count = fig.times().empty() ? 0 : fig.visible(elapsed / fig.duration());
         focus_limits(fig, count);
@@ -337,7 +329,7 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
         // Project with the live axes, then overlay after ImPlot3D flushes its sorted geometry.
         if (!fig.annotations().empty())
         {
-            detail::project_notes(fig, count, elapsed, labels);
+            detail::project_notes(fig, count, elapsed, cache.labels);
         }
         if (fig.spatial())
         {
@@ -347,14 +339,14 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
         {
             ImPlot::EndPlot();
         }
-        if (!labels.empty())
+        if (!cache.labels.empty())
         {
-            detail::draw_notes(fig, rect, labels);
+            detail::draw_notes(fig, rect, cache.labels);
         }
         if (bar)
         {
             ImGui::SameLine();
-            draw_colorbar(fig, label, *range, {bar_width, height}, map);
+            draw_colorbar(fig, cache.scale.label, *cache.scale.range, {bar_width, height}, map);
         }
     }
     ImGui::EndGroup();

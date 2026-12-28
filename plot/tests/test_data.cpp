@@ -135,15 +135,13 @@ TEST(Series, SharesOneTimeBufferAcrossSeriesPlaybackAndFigures)
     const auto other = figure::xy().line(time, kinetic);
     for (const auto &line : fig.lines())
     {
-        const auto &[label, x, y, z] = *line;
-        EXPECT_EQ(x.values().data(), time.values().data());
+        EXPECT_EQ(line->x.values().data(), time.values().data());
     }
     EXPECT_EQ(fig.times().data(), time.values().data());
-    const auto &[other_label, other_x, other_y, other_z] = *other.lines().front();
-    const auto &[label, x, y, z] = *fig.lines().front();
-    EXPECT_EQ(other_y.values().data(), kinetic.values().data());
-    EXPECT_EQ(y.name(), kinetic.name());
-    EXPECT_EQ(y.unit(), kinetic.unit());
+    const auto &line = *fig.lines().front();
+    EXPECT_EQ(other.lines().front()->y.values().data(), kinetic.values().data());
+    EXPECT_EQ(line.y.name(), kinetic.name());
+    EXPECT_EQ(line.y.unit(), kinetic.unit());
 }
 
 TEST(Series, KeepsCartesianOrderAndFocusInThreeDimensions)
@@ -155,8 +153,7 @@ TEST(Series, KeepsCartesianOrderAndFocusInThreeDimensions)
     EXPECT_EQ(ys.front(), 3);
     EXPECT_EQ(zs.front(), 8);
     ASSERT_TRUE(fig.focus());
-    const auto &[index, radius] = *fig.focus();
-    EXPECT_EQ(index, 0u);
+    EXPECT_EQ(fig.focus()->index, 0u);
 }
 
 TEST(Series, RejectsInvalidShapesLabelsAndClocksWithoutChangingFigure)
@@ -180,7 +177,7 @@ TEST(Series, TooltipSamples)
     constexpr double x[]{1, 2}, y[]{3, 4}, t[]{10, 20};
     auto fig = plots::figure::xy().line("A", x, y).tooltip(plots::series("Time", t, "s"));
     EXPECT_THROW(fig.tooltip(plots::series("Time", plots::samples(t, 1))), std::invalid_argument);
-    const auto &[kind, ink, mapping] = fig.styles().front();
+    const auto &ink = fig.styles().front().appearance;
     ASSERT_NE(ink.tooltip(), nullptr);
     EXPECT_EQ(ink.tooltip()->values()[1], 20);
 }

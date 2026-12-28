@@ -143,9 +143,9 @@ template <math::floating_point real, typename Solver>
 trajectory<real> simulation<real, Solver>::start_recording(recorder<real> &recorder) const
 {
     recorder.reset();
-    const auto &[save, selection, velocities, initial, final, units, diagnostics, endpoint] = recorder.options();
-    const auto ids = selection.empty() ? system().particles().ids() : recorder.ids();
-    return trajectory<real>(ids, velocities);
+    const auto &options = recorder.options();
+    const auto ids = options.particles.empty() ? system().particles().ids() : recorder.ids();
+    return trajectory<real>(ids, options.save_velocities);
 }
 
 /// Capture a duration from the current epoch using the requested sampling policy.

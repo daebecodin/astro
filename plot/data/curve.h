@@ -15,8 +15,7 @@ struct curve
     /** Borrow contiguous coordinates for the numerical renderer. */
     [[nodiscard]] std::array<samples, 3> coordinates() const & noexcept
     {
-        const auto &[legend, xs, ys, zs] = *this;
-        return {xs.values(), ys.values(), zs.values()};
+        return {x.values(), y.values(), z.values()};
     }
     std::array<samples, 3> coordinates() const && = delete;
 };

@@ -39,9 +39,8 @@ template <typename real> class ReaderTest : public ::testing::Test
         state.resize(2);
         for (std::size_t i = 0; i < frames; ++i)
         {
-            auto &[x, y, z] = state.pos;
-            x[0] = i;
-            z[1] = 2 * i;
+            state.pos.x[0] = i;
+            state.pos.z[1] = 2 * i;
             writer.append(i, state);
         }
         writer.close();
@@ -254,10 +253,10 @@ TYPED_TEST(ReaderTest, RestoresSelectedDiagnosticsWithoutFrames)
     EXPECT_EQ(reader.diagnostic_settings(), history.diagnostic_settings());
     const auto restored = reader.read();
     EXPECT_EQ(restored.diagnostic_settings(), history.diagnostic_settings());
-    const auto &[times, timesteps, evaluations, rejections] = restored.diagnostics();
-    EXPECT_EQ(evaluations, history.diagnostics().evaluations);
-    EXPECT_TRUE(timesteps.empty());
-    EXPECT_TRUE(rejections.empty());
+    const auto &columns = restored.diagnostics();
+    EXPECT_EQ(columns.evaluations, history.diagnostics().evaluations);
+    EXPECT_TRUE(columns.timesteps.empty());
+    EXPECT_TRUE(columns.rejections.empty());
 }
 
 TYPED_TEST(ReaderTest, MissingDiagnosticsAreDisabled)
@@ -354,12 +353,10 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     io::hdf5_reader<real> reader(this->file);
     ASSERT_TRUE(reader.metadata());
     const auto &settings = *reader.metadata()->settings;
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, particles, every, interval, schedule,
-                 velocities, initial, final, diagnostics] = settings;
-    EXPECT_EQ(labels, (nbody::unit_labels{"AU", "Msun", "yr"}));
-    EXPECT_EQ(config.G, units::astronomical.G());
-    ASSERT_TRUE(refs);
-    EXPECT_EQ(refs->mode, unit_system_mode::physical);
+    EXPECT_EQ(settings.units, (nbody::unit_labels{"AU", "Msun", "yr"}));
+    EXPECT_EQ(settings.gravity.G, units::astronomical.G());
+    ASSERT_TRUE(settings.references);
+    EXPECT_EQ(settings.references->mode, unit_system_mode::physical);
     const auto history = reader.read();
     const auto data = physical(history);
     EXPECT_NEAR(days(data.time(2)).value(), 2., 1e-6);
@@ -370,7 +367,7 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     const auto &[epochs, values] = centers;
     EXPECT_NEAR(days(epochs.back()).value(), 2., 1e-6);
     EXPECT_EQ(values.back(), meters(0, 0, 0));
-    EXPECT_EQ(interval, static_cast<real>(1.0 / 365.25));
+    EXPECT_EQ(settings.save_interval, static_cast<real>(1.0 / 365.25));
     EXPECT_EQ(reader.frame_count(), 3u);
 }
 
@@ -415,9 +412,9 @@ TYPED_TEST(ReaderTest, GravityMethodRoundTripAndLegacyDefaults)
 
     auto run = Reader(this->file).metadata();
     ASSERT_TRUE(run);
-    const auto &[G, softening, gravity, opening_angle] = run->settings->gravity;
-    EXPECT_EQ(gravity, nbody::gravity_solver::barnes_hut);
-    EXPECT_EQ(opening_angle, 0.375);
+    const auto &config = run->settings->gravity;
+    EXPECT_EQ(config.gravity, nbody::gravity_solver::barnes_hut);
+    EXPECT_EQ(config.opening_angle, 0.375);
     const auto remove = [&](const char *key) {
         HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
         file.getGroup("gravity").deleteAttribute(key);
@@ -478,29 +475,25 @@ TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
     io::hdf5_reader<real> reader(this->file);
     ASSERT_TRUE(reader.metadata());
     const auto &run = *reader.metadata();
-    const auto &[configuration, start, end, counts, samples, interrupted] = run;
-    EXPECT_EQ(samples, 3u);
-    const auto &[accepted, rejected, evaluations] = counts;
-    EXPECT_EQ(accepted, sim.solver().get_nstep());
-    EXPECT_EQ(evaluations, sim.solver().get_neval());
-    EXPECT_EQ(end, 1);
-    const auto &settings = *configuration;
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-                 initial, final, diagnostics] = settings;
-    ASSERT_TRUE(adaptive);
-    EXPECT_EQ(adaptive->controller, "PRS23");
-    EXPECT_EQ(labels.length, "km");
-    EXPECT_EQ(config.softening, 0.25);
-    const auto &[id, label, mass, radius] = bodies[0];
-    EXPECT_EQ(label, "B");
-    EXPECT_EQ(radius, 2);
-    EXPECT_EQ(schedule, recorder.save_times());
-    EXPECT_FALSE(initial);
+    EXPECT_EQ(run.samples, 3u);
+    EXPECT_EQ(run.counts.accepted, sim.solver().get_nstep());
+    EXPECT_EQ(run.counts.evaluations, sim.solver().get_neval());
+    EXPECT_EQ(run.end_time, 1);
+    const auto &settings = *run.settings;
+    ASSERT_TRUE(settings.adaptive);
+    EXPECT_EQ(settings.adaptive->controller, "PRS23");
+    EXPECT_EQ(settings.units.length, "km");
+    EXPECT_EQ(settings.gravity.softening, 0.25);
+    const auto &body = settings.particles[0];
+    EXPECT_EQ(body.name, "B");
+    EXPECT_EQ(body.radius, 2);
+    EXPECT_EQ(settings.save_times, recorder.save_times());
+    EXPECT_FALSE(settings.initial);
     EXPECT_EQ(reader.ids()[0], Id{1});
     EXPECT_EQ(reader.velocity(0, Id{1}).y, 2);
     EXPECT_EQ(reader.frame(1).velocities->y[1], 1);
     auto full = reader.read();
-    EXPECT_EQ(full.metadata()->settings, configuration);
+    EXPECT_EQ(full.metadata()->settings, run.settings);
     EXPECT_EQ(full.velocity(1, Id{1}).y, 2);
     auto part = reader.read(1, 1);
     EXPECT_FALSE(part.metadata());
@@ -531,10 +524,9 @@ TYPED_TEST(ReaderTest, FixedSettingsAndPrecision)
     writer.close();
     io::hdf5_reader<double> reader(this->file);
     ASSERT_TRUE(reader.metadata());
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-                 initial, final, diagnostics] = *reader.metadata()->settings;
-    EXPECT_FALSE(adaptive);
-    EXPECT_EQ(interval, 0.125);
+    const auto &settings = *reader.metadata()->settings;
+    EXPECT_FALSE(settings.adaptive);
+    EXPECT_EQ(settings.save_interval, 0.125);
     EXPECT_EQ(reader.read().position(4, Id{1}).y, 1);
     if constexpr (std::same_as<real, double>)
     {
@@ -563,10 +555,10 @@ TYPED_TEST(ReaderTest, SolverFailurePreservesAcceptedFramesAndCounts)
 
         auto history = io::hdf5_reader<real>(this->file).read();
         ASSERT_TRUE(history.metadata());
-        const auto &[settings, start, end, counts, samples, interrupted] = *history.metadata();
-        EXPECT_EQ(samples, 2u);
-        EXPECT_EQ(counts.accepted, 1u);
-        EXPECT_EQ(end, 1);
+        const auto &run = *history.metadata();
+        EXPECT_EQ(run.samples, 2u);
+        EXPECT_EQ(run.counts.accepted, 1u);
+        EXPECT_EQ(run.end_time, 1);
         EXPECT_EQ(history.frame(1).positions.x[0], 0);
     }
 }
@@ -684,8 +676,7 @@ TEST(InitialState, RoundTripAndSelectedRestart)
     bodies.erase(removed);
     file.write(initial_conditions{bodies, years(100), {.softening = .01}});
     const auto loaded = file.load();
-    const auto &[particles, epoch, gravity] = loaded;
-    EXPECT_EQ(particles.slot_for(last), 1u);
+    EXPECT_EQ(loaded.particles.slot_for(last), 1u);
     auto sim = make_sim(loaded, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
     EXPECT_DOUBLE_EQ(sim.time(), .001);
     EXPECT_DOUBLE_EQ(sim.softening(), .01);
@@ -707,9 +698,8 @@ TEST(InitialState, RoundTripAndSelectedRestart)
     physical.add({"A", 1, 0, {2, 0, 0}, {0, 1, 0}});
     file.write(initial_conditions{physical, 0, {.shift_to_barycentric_frame = true}}, {.overwrite = true});
     const auto restored = file.load();
-    const auto &[centered, start, options] = restored;
-    EXPECT_EQ(centered.resolved_units(), units::astronomical);
-    const auto &[positions, velocities] = centered.initial_state();
+    EXPECT_EQ(restored.particles.resolved_units(), units::astronomical);
+    const auto &[positions, velocities] = restored.particles.initial_state();
     EXPECT_EQ(positions.at(0), (vec3<double>{}));
     EXPECT_EQ(velocities.at(0), (vec3<double>{}));
     std::filesystem::remove(path);

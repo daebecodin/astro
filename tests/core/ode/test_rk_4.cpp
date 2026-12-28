@@ -83,13 +83,11 @@ template <typename real> class RK4Test : public ::testing::Test
     void expect_second_particle()
     {
         const auto &[pos, vel] = solver.get_sol();
-        const auto &[pos_x, pos_y, pos_z] = pos;
-        const auto &[vel_x, vel_y, vel_z] = vel;
         const auto tolerance = 8 * std::numeric_limits<real>::epsilon();
-        EXPECT_NEAR(pos_y[1], 1, tolerance);
-        EXPECT_NEAR(pos_z[1], -1, tolerance);
-        EXPECT_NEAR(vel_y[1], 3, tolerance);
-        EXPECT_NEAR(vel_z[1], -3, tolerance);
+        EXPECT_NEAR(pos.y[1], 1, tolerance);
+        EXPECT_NEAR(pos.z[1], -1, tolerance);
+        EXPECT_NEAR(vel.y[1], 3, tolerance);
+        EXPECT_NEAR(vel.z[1], -3, tolerance);
     }
 };
 

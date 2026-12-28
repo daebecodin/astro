@@ -168,7 +168,7 @@ concept recording = requires(const T &source, id body) {
 /// Restore length conversion scales from recorded physical references.
 inline auto physical_units(const recording auto &source)
 {
-    const auto [units, references, bodies] = plots::detail::recording_fields(source);
+    const auto &references = plots::detail::recorded_settings(source).references;
     plots::detail::throw_if(!references, "Missing physical length scale");
     return references->system();
 }
@@ -187,18 +187,17 @@ struct descriptions
         {
             return;
         }
-        const auto [units, references, bodies] = plots::detail::recording_fields(source);
-        const auto &[length, mass, time] = units;
-        unit = length;
-        time_unit = time;
-        for (const auto &[body, label, m, radius] : bodies)
+        const auto &settings = plots::detail::recorded_settings(source);
+        unit = settings.units.length;
+        time_unit = settings.units.time;
+        for (const auto &body : settings.particles)
         {
-            if (!plots::detail::valid_label(label))
+            if (!plots::detail::valid_label(body.name))
             {
                 continue;
             }
-            names.emplace(body.value, label);
-            ++counts[label];
+            names.emplace(body.id.value, body.name);
+            ++counts[body.name];
         }
     }
 
@@ -305,10 +304,9 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
     plots::detail::throw_if(!n || source.ids().empty(), "Expected a nonempty recording");
     plots::detail::throw_if<std::length_error>(!std::in_range<int>(n), "Too many frames for one plot");
     descriptions labels(source);
-    auto &[unit, time_unit, names, counts] = labels;
     if constexpr (Unit != nullptr)
     {
-        unit = Unit->symbol;
+        labels.unit = Unit->symbol;
     }
     constexpr auto &coordinates = plots::detail::axis_names;
     constexpr std::array selected{coordinates[axes]...};
@@ -317,7 +315,7 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         const auto &path = source.path(body);
         if (fig.lines().empty())
         {
-            add_timeline(fig, source, path, time_unit);
+            add_timeline(fig, source, path, labels.time_unit);
         }
         auto columns = project_path<axes...>(path, n);
         if constexpr (Unit != nullptr)
@@ -335,16 +333,16 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         if constexpr (sizeof...(axes) == 2)
         {
             auto &[x, y] = columns;
-            fig.line(series(selected[0], std::move(x), unit), series(name, std::move(y), unit), ink);
+            fig.line(series(selected[0], std::move(x), labels.unit), series(name, std::move(y), labels.unit), ink);
         }
         else
         {
             auto &[x, y, z] = columns;
-            fig.line(series(coordinates[0], std::move(x), unit), series(coordinates[1], std::move(y), unit),
-                     series(name, std::move(z), unit), ink);
+            fig.line(series(coordinates[0], std::move(x), labels.unit),
+                     series(coordinates[1], std::move(y), labels.unit), series(name, std::move(z), labels.unit), ink);
         }
     }
-    const auto title = [&](std::string axis) { return plots::detail::label_with_unit(axis, unit); };
+    const auto title = [&](std::string axis) { return plots::detail::label_with_unit(axis, labels.unit); };
     fig.xlabel(title(selected[0])).ylabel(title(selected[1])).equal();
     if constexpr (sizeof...(axes) == 3)
     {

@@ -45,10 +45,12 @@ void ode_rk<real, stages>::combine_slopes(state<real> &out, const state<real> &i
         }
 
         out.resize(initial.size());
-        const auto &[x0, y0, z0] = initial.pos;
-        const auto &[vx0, vy0, vz0] = initial.vel;
-        auto &[px, py, pz] = out.pos;
-        auto &[ux, uy, uz] = out.vel;
+        const auto &[start_pos, start_vel] = initial;
+        const auto &[x0, y0, z0] = start_pos;
+        const auto &[vx0, vy0, vz0] = start_vel;
+        auto &[pos, vel] = out;
+        auto &[px, py, pz] = pos;
+        auto &[ux, uy, uz] = vel;
         /* Round start + dt · slope once, after the wide sum over all stages is complete. */
         const auto advance = [dt](real start, weight slope) { return static_cast<real>(start + dt * slope); };
         for (std::size_t i = 0; i < initial.size(); ++i)

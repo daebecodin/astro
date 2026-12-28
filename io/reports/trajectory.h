@@ -54,8 +54,8 @@ inline void print_frame(const auto &history, std::size_t index, const format &fm
         const auto velocity = velocities.transform([&](const auto &columns) { return columns.at(i); });
         if (metadata)
         {
-            const auto &[key, name, mass, radius] = metadata->settings->particles.at(i);
-            row(fmt, id, name, fmt.number(mass), positions.at(i), velocity);
+            const auto &body = metadata->settings->particles.at(i);
+            row(fmt, id, body.name, fmt.number(body.mass), positions.at(i), velocity);
         }
         else
         {

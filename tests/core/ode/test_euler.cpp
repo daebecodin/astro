@@ -39,8 +39,7 @@ template <typename real> class EulerTest : public ::testing::Test
     {
         state.resize(2);
         slope.resize(1);
-        auto &[drdt, dvdt] = slope;
-        drdt.x[0] = 1;
+        slope.drdt.x[0] = 1;
         EXPECT_THROW(ode::add_scaled(state, slope, real{1}), std::invalid_argument);
     }
 

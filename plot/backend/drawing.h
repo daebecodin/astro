@@ -45,8 +45,8 @@ struct marked_samples
 /** Lines without marker settings mark only their newest sample, the current position in an animation. */
 [[nodiscard]] inline bool marks_endpoint(const item_style &item)
 {
-    const auto &[kind, ink, mapped] = item;
-    return kind == primitive::line && !ink.marker() && !ink.marker_every() && !ink.marker_offset();
+    const auto &ink = item.appearance;
+    return item.kind == primitive::line && !ink.marker() && !ink.marker_every() && !ink.marker_offset();
 }
 
 /** An endpoint marker needs a clock to follow, or a dataset that is a single point. */

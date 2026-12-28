@@ -41,35 +41,30 @@ TYPED_TEST(ConservationTest, MovingBinaryMatchesReorderedHistory)
     const auto series = analysis::conservation(history);
     ASSERT_EQ(series.size(), 65u);
     EXPECT_EQ(series.front().energy_error, 0);
-    const auto &[last_time, last_error, relative, linear, angular, displacement] = series.back();
-    EXPECT_EQ(last_time, sim.time());
-    const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
-                 center_of_mass_drift] = drift;
-    EXPECT_EQ(last_error, energy_error);
-    ASSERT_TRUE(relative_energy_error);
-    EXPECT_LT(*relative_energy_error, 1e-5);
-    EXPECT_LT(angular_momentum_drift, 1e-5);
-    EXPECT_LT(momentum_drift, 1e-5);
-    EXPECT_LT(center_of_mass_drift, 1e-5);
+    const auto &final_error = series.back();
+    EXPECT_EQ(final_error.time, sim.time());
+    EXPECT_EQ(final_error.energy_error, drift.energy_error);
+    ASSERT_TRUE(drift.relative_energy_error);
+    EXPECT_LT(*drift.relative_energy_error, 1e-5);
+    EXPECT_LT(drift.angular_momentum_drift, 1e-5);
+    EXPECT_LT(drift.momentum_drift, 1e-5);
+    EXPECT_LT(drift.center_of_mass_drift, 1e-5);
 }
 
 TYPED_TEST(ConservationTest, ZeroBaselineStillReportsAbsoluteErrors)
 {
     analysis::measurements<TypeParam> initial{};
     auto current = initial;
-    auto &[epoch, kinetic, potential, momentum, angular_momentum, center, center_velocity] = current;
-    kinetic = 3;
-    momentum = {3, 4, 0};
-    angular_momentum = {0, 0, -2};
-    center = {0, 1, 0};
+    current.kinetic = 3;
+    current.momentum = {3, 4, 0};
+    current.angular_momentum = {0, 0, -2};
+    current.center = {0, 1, 0};
     const auto drift = analysis::conservation(initial, current);
-    const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
-                 center_of_mass_drift] = drift;
-    EXPECT_FALSE(relative_energy_error);
-    EXPECT_EQ(energy_error, 3);
-    EXPECT_EQ(momentum_drift, 5);
-    EXPECT_EQ(angular_momentum_drift, 2);
-    EXPECT_EQ(center_of_mass_drift, 1);
+    EXPECT_FALSE(drift.relative_energy_error);
+    EXPECT_EQ(drift.energy_error, 3);
+    EXPECT_EQ(drift.momentum_drift, 5);
+    EXPECT_EQ(drift.angular_momentum_drift, 2);
+    EXPECT_EQ(drift.center_of_mass_drift, 1);
 }
 
 TYPED_TEST(ConservationTest, RelativeChangeKeepsTheSignOfTheChange)

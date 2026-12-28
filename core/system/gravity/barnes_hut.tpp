@@ -51,9 +51,9 @@ std::size_t barnes_hut<real>::build(const stage_view &stage, cube bounds, indice
 {
     const auto index = nodes_.size();
     nodes_.emplace_back();
-    node_type node{};
-    node.bounds = bounds;
-    const bool leaf = sources.size() <= leaf_capacity || depth == max_depth || numeric::zero(bounds.half_width / 2);
+    node_type node{.bounds = bounds};
+    const auto &[center, half_width] = bounds;
+    const bool leaf = sources.size() <= leaf_capacity || depth == max_depth || numeric::zero(half_width / 2);
     if (leaf)
     {
         node.begin = static_cast<std::size_t>(sources.data() - indices_.data());
@@ -65,7 +65,7 @@ std::size_t barnes_hut<real>::build(const stage_view &stage, cube bounds, indice
     }
     else
     {
-        const auto counts = partition(stage, sources, bounds.center);
+        const auto counts = partition(stage, sources, center);
         for (std::size_t k = 0; k < counts.size(); ++k)
         {
             if (!counts[k])
@@ -103,10 +103,12 @@ template <math::floating_point real>
 void barnes_hut<real>::walk(const stage_view &stage, const node_type &node, std::size_t target, bool inside,
                             point_type &result) const
 {
+    const auto &[bounds, source, children, begin, count] = node;
+    const auto &[center, half_width] = bounds;
     const auto point = stage.point(target);
-    if (node.count)
+    if (count)
     {
-        for (auto i : std::span(indices_).subspan(node.begin, node.count))
+        for (auto i : std::span(indices_).subspan(begin, count))
         {
             if (i != target)
             {
@@ -116,17 +118,17 @@ void barnes_hut<real>::walk(const stage_view &stage, const node_type &node, std:
         return;
     }
 
-    const auto distance = math::vec::distance(point, node.source.center);
-    if (math::barnes_hut::can_approximate(node.bounds.half_width, distance, stage.theta, inside))
+    const auto distance = math::vec::distance(point, source.center);
+    if (math::barnes_hut::can_approximate(half_width, distance, stage.theta, inside))
     {
-        stage.add(result, point, node.source);
+        stage.add(result, point, source);
         return;
     }
 
-    const auto path = math::octree::octant(point, node.bounds.center);
-    for (std::size_t k = 0; k < node.children.size(); ++k)
+    const auto path = math::octree::octant(point, center);
+    for (std::size_t k = 0; k < children.size(); ++k)
     {
-        if (const auto child = node.children[k])
+        if (const auto child = children[k])
         {
             walk(stage, nodes_[child], target, inside && k == path, result);
         }

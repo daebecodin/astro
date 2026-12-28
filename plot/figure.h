@@ -302,12 +302,6 @@ class figure : public detail::displayable<figure>
         seconds_ = seconds;
     }
 
-    /// Borrow editable appearance fields from the session copy.
-    auto display_settings()
-    {
-        return std::tie(grid_, show_legend_, legend_, box_, palette_, reverse_, styles_);
-    }
-
     /// Borrow the coordinate scale and its interaction settings together.
     auto axis_settings(std::size_t i)
     {
@@ -320,10 +314,9 @@ class figure : public detail::displayable<figure>
         const auto &cycle = preset.series_colors();
         for (const auto &[i, settings] : detail::enumerate(styles_))
         {
-            auto &[kind, ink, mapped] = settings;
-            if (!ink.color())
+            if (!settings.appearance.color())
             {
-                ink.color(cycle[i % cycle.size()]);
+                settings.appearance.color(cycle[i % cycle.size()]);
             }
         }
     }
@@ -415,17 +408,16 @@ class figure : public detail::displayable<figure>
      */
     [[nodiscard]] std::expected<void, const char *> can_use_log_scale(std::size_t index) const
     {
-        const auto &[label, range, scaling] = axes_[index].settings();
-        const auto &[fit, invert, bounds, zoom, ticks, numbers] = options_[index];
+        const auto &display = axes_[index].settings();
+        const auto &options = options_[index];
         const auto not_positive = [](double value) { return value <= 0; };
         const auto has_log_samples = [index](const auto &line) {
             return std::ranges::all_of(line->coordinates()[index], detail::positive<double>);
         };
         const auto has_bad_guide = [index](const auto &guide) {
-            const auto &[dimension, value, text, ink, show] = guide;
-            return dimension == index && value <= 0;
+            return guide.axis == index && guide.value <= 0;
         };
-        if (scaling == scale::logarithmic)
+        if (display.scaling == scale::logarithmic)
         {
             return {};
         }
@@ -433,7 +425,7 @@ class figure : public detail::displayable<figure>
         {
             return std::unexpected("Equal scaling and endpoint focus require linear axes");
         }
-        if (range && not_positive(range->lower))
+        if (display.range && not_positive(display.range->lower))
         {
             return std::unexpected("Log axes require positive limits");
         }
@@ -449,11 +441,11 @@ class figure : public detail::displayable<figure>
         {
             return std::unexpected("Log axes require positive reference values");
         }
-        if (ticks && std::ranges::any_of(ticks->values, not_positive))
+        if (options.ticks && std::ranges::any_of(options.ticks->values, not_positive))
         {
             return std::unexpected("Log axes require positive ticks");
         }
-        if (bounds && not_positive(bounds->lower))
+        if (options.bounds && not_positive(options.bounds->lower))
         {
             return std::unexpected("Log axes require positive zoom bounds");
         }
@@ -1137,8 +1129,7 @@ class figure::builder final : public figure
     /// Add a reference after checking its coordinate against the selected scale.
     builder &guide(detail::guide line)
     {
-        const auto &[i, value, text, ink, show] = line;
-        detail::throw_if(!std::isfinite(value) || (axes_[i].logarithmic() && value <= 0),
+        detail::throw_if(!std::isfinite(line.value) || (axes_[line.axis].logarithmic() && line.value <= 0),
                          "Invalid reference coordinate");
         guides_.push_back(std::move(line));
         return *this;
@@ -1169,8 +1160,8 @@ class figure::builder final : public figure
     /// Apply ordered limits to the visible domain or the permitted zoom span.
     builder &constrain(std::size_t i, double lo, double hi, bool span)
     {
-        auto &[fit, inverted, bounds, zoom, ticks, numbers] = options_[i];
-        (span ? zoom : bounds) = detail::checked_range(lo, hi, span || axes_[i].logarithmic());
+        auto &options = options_[i];
+        (span ? options.zoom : options.bounds) = detail::checked_range(lo, hi, span || axes_[i].logarithmic());
         return *this;
     }
 
@@ -1588,18 +1579,17 @@ class matrix : public detail::displayable<matrix>
                 return;
             }
             detail::throw_if(fig.focus() || fig.equal_scale(), "Linked axes conflict with focus or equal aspect");
-            const auto &[label, range, scaling] = dimension ? fig.yaxis() : fig.xaxis();
-            detail::throw_if(mode && *mode != scaling, "Shared axes require matching scales");
-            mode = scaling;
-            detail::throw_if(range && fixed && *range != *fixed, "Shared axes have conflicting limits");
-            if (range)
+            const auto &display = dimension ? fig.yaxis() : fig.xaxis();
+            detail::throw_if(mode && *mode != display.scaling, "Shared axes require matching scales");
+            mode = display.scaling;
+            detail::throw_if(display.range && fixed && *display.range != *fixed, "Shared axes have conflicting limits");
+            if (display.range)
             {
-                fixed = range;
+                fixed = display.range;
             }
             for (const auto &item : fig.lines())
             {
-                const auto &[name, x, y, z] = *item;
-                const auto &candidate = (dimension ? y : x).unit();
+                const auto &candidate = (dimension ? item->y : item->x).unit();
                 if (candidate.empty())
                 {
                     continue;

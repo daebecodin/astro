@@ -238,16 +238,15 @@ template <math::floating_point real = double> class hdf5_reader
     }
     [[nodiscard]] path_type path(id_type id, std::size_t offset, std::size_t count) const
     {
-        const auto &[time_column, position_columns, velocity_columns] = datasets_;
         check_range(offset, count, frames_);
         const auto column = slot(id);
         if (!count)
         {
             return {};
         }
-        auto times = time_column.select({offset}, {count}).template read<std::vector<real>>();
+        auto times = datasets_.times.select({offset}, {count}).template read<std::vector<real>>();
         nbody::detail::check_times<real>(times);
-        return {std::move(times), detail::coordinates<real>(position_columns, offset, count, 1, column)};
+        return {std::move(times), detail::coordinates<real>(datasets_.positions, offset, count, 1, column)};
     }
 };
 

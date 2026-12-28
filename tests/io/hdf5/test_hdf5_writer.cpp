@@ -70,11 +70,10 @@ TYPED_TEST(WriterTest, DiagnosticColumnsMustMatchTheirOwnTimeAxis)
     const HighFive::AtomicType<TypeParam> type;
     auto data = io::detail::create_diagnostics<TypeParam>(
         file, {.save_every = 2, .evaluations = false, .rejections = false}, 0);
-    auto &[save_every, times, timesteps, evaluations, rejections] = data;
-    times.resize({3});
+    data.times.resize({3});
     EXPECT_THROW(io::detail::open_diagnostics(file, type), std::invalid_argument);
-    ASSERT_TRUE(timesteps);
-    timesteps->resize({3});
+    ASSERT_TRUE(data.timesteps);
+    data.timesteps->resize({3});
     EXPECT_TRUE(io::detail::open_diagnostics(file, type));
     file.createDataSet("diagnostics/rejections", std::vector<TypeParam>(3));
     EXPECT_THROW(io::detail::open_diagnostics(file, type), std::invalid_argument);
@@ -120,9 +119,9 @@ TYPED_TEST(WriterTest, ExportsSelectedDiagnosticColumns)
     const auto data = io::detail::open_diagnostics(file, HighFive::AtomicType<real>());
     ASSERT_TRUE(data);
     EXPECT_EQ(io::detail::diagnostic_settings(*data), history.diagnostic_settings());
-    const auto &[times, timesteps, evaluations, rejections] = history.diagnostics();
-    EXPECT_EQ(file.getDataSet("diagnostics/time").read<std::vector<real>>(), times);
-    EXPECT_EQ(file.getDataSet("diagnostics/timestep").read<std::vector<real>>(), timesteps);
+    const auto &columns = history.diagnostics();
+    EXPECT_EQ(file.getDataSet("diagnostics/time").read<std::vector<real>>(), columns.times);
+    EXPECT_EQ(file.getDataSet("diagnostics/timestep").read<std::vector<real>>(), columns.timesteps);
 }
 
 TYPED_TEST(WriterTest, PreservesDiagnosticSettingsWithoutSamples)
@@ -136,9 +135,8 @@ TYPED_TEST(WriterTest, PreservesDiagnosticSettingsWithoutSamples)
     File file(this->path.string(), File::ReadOnly);
     const auto data = io::detail::open_diagnostics(file, HighFive::AtomicType<real>());
     ASSERT_TRUE(data);
-    const auto &[save_every, times, timesteps, evaluations, rejections] = *data;
-    EXPECT_EQ(save_every, 10u);
-    EXPECT_EQ(io::detail::vector_length(times), 0u);
+    EXPECT_EQ(data->save_every, 10u);
+    EXPECT_EQ(io::detail::vector_length(data->times), 0u);
 }
 
 TYPED_TEST(WriterTest, ManualTrajectoryPreservesDiagnosticCadenceOnExport)
@@ -168,9 +166,8 @@ TYPED_TEST(WriterTest, RejectsCounterRegressionAcrossFlushWithoutLosingSamples)
     writer.append_diagnostic(2, 1, {.rejected = 1, .evaluations = 10}, options);
     writer.close();
     auto samples = io::hdf5_reader<TypeParam>(this->path).diagnostics();
-    const auto &[times, timesteps, evaluations, rejections] = samples;
-    EXPECT_EQ(evaluations, (std::vector<std::size_t>{9, 10}));
-    EXPECT_EQ(rejections, (std::vector<std::size_t>{1, 1}));
+    EXPECT_EQ(samples.evaluations, (std::vector<std::size_t>{9, 10}));
+    EXPECT_EQ(samples.rejections, (std::vector<std::size_t>{1, 1}));
 }
 
 TYPED_TEST(WriterTest, InterruptedRecordingPreservesEarlierSamples)
@@ -195,9 +192,9 @@ TYPED_TEST(WriterTest, InterruptedRecordingPreservesEarlierSamples)
     writer.close();
     auto history = io::hdf5_reader<real>(this->path).read();
     ASSERT_TRUE(history.metadata());
-    const auto &[settings, start, end, counts, samples, interrupted] = *history.metadata();
-    EXPECT_TRUE(interrupted);
-    EXPECT_EQ(counts.accepted, 2u);
+    const auto &run = *history.metadata();
+    EXPECT_TRUE(run.interrupted);
+    EXPECT_EQ(run.counts.accepted, 2u);
     EXPECT_EQ(history.diagnostics().times.size(), 1u);
 }
 
@@ -357,10 +354,9 @@ TYPED_TEST(WriterTest, CompressedSegmentsPreserveSelectionAndMetadata)
         const auto frame = expected.frame(i);
         std::array<real, 2> values;
         pos.select({i, 0}, {1, 2}).read_raw(values.data());
-        const auto &[time, positions, velocities] = frame;
-        EXPECT_TRUE(std::ranges::equal(values, positions.y));
+        EXPECT_TRUE(std::ranges::equal(values, frame.positions.y));
         vel.select({i, 0}, {1, 2}).read_raw(values.data());
-        EXPECT_TRUE(std::ranges::equal(values, velocities->y));
+        EXPECT_TRUE(std::ranges::equal(values, frame.velocities->y));
     }
     auto stats = file.getGroup("statistics");
     EXPECT_EQ(stats.getAttribute("samples").read<unsigned>(), 5u);

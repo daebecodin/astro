@@ -83,8 +83,7 @@ TEST(Figure, OwnsSamplesAndSharesImmutableLines)
     ASSERT_EQ(a.lines().size(), 1u);
     EXPECT_EQ(b.lines().size(), 2u);
     EXPECT_EQ(a.lines()[0], b.lines()[0]);
-    const auto &[label, horizontal, vertical, depth] = *a.lines().front();
-    EXPECT_EQ(vertical.front(), 3);
+    EXPECT_EQ(a.lines().front()->y.front(), 3);
 }
 
 TEST(Figure, RejectsInvalidSeries)

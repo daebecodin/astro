@@ -376,8 +376,8 @@ constexpr vec2<real> eccentricity_vector(const vec2<real> &position, const vec2<
 {
     const auto &[rx, ry] = position;
     const auto &[vx, vy] = velocity;
-    const auto [ex, ey, ez] = eccentricity_vector(rx, ry, real{0}, vx, vy, real{0}, mu);
-    return {ex, ey};
+    const auto e = eccentricity_vector(rx, ry, real{0}, vx, vy, real{0}, mu);
+    return {e.x, e.y};
 }
 
 /** Spatial eccentricity vector pointing toward periapsis when e > 0. */
@@ -440,9 +440,7 @@ constexpr std::pair<vec2<real>, vec2<real>> keplerian_to_cartesian(real a, real 
                                                                    real mu)
 {
     auto [position, velocity] = keplerian_to_cartesian(a, e, real{0}, real{0}, periapsis, true_anomaly, mu);
-    const auto &[rx, ry, rz] = position;
-    const auto &[vx, vy, vz] = velocity;
-    return {vec2<real>{rx, ry}, vec2<real>{vx, vy}};
+    return {vec2<real>{position.x, position.y}, vec2<real>{velocity.x, velocity.y}};
 }
 
 namespace detail
@@ -480,7 +478,8 @@ template <math::floating_point real> constexpr vec3<real> reference_axis(const v
 
 template <math::floating_point real> constexpr real inclination(const vec3<real> &normal)
 {
-    return std::atan2(vec::magnitude(normal.x, normal.y), normal.z);
+    const auto &[x, y, z] = normal;
+    return std::atan2(vec::magnitude(x, y), z);
 }
 
 template <math::floating_point real> constexpr real node_longitude(const vec3<real> &axis)

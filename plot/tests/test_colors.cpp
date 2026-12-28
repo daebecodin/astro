@@ -40,7 +40,7 @@ TEST(Colors, GroupDefaultsAndLocalOverrides)
         EXPECT_FALSE(field);
         EXPECT_EQ(appearance.marker(), marker::diamond);
         EXPECT_EQ(appearance.marker_size(), 5);
-        const auto &[k, inherited, m] = original.styles()[i];
+        const auto &inherited = original.styles()[i].appearance;
         EXPECT_EQ(inherited.color(), i == 1 ? custom : blue);
         EXPECT_EQ(copy.lines()[i], original.lines()[i]);
     }
@@ -59,35 +59,35 @@ TEST(Colors, OneRangeAcrossMappedItemsAndAllFrames)
                    .colormap(inferno)
                    .colorbar()
                    .animate(time);
-    const auto [label, range, scaling] = fig.color_axis();
-    EXPECT_EQ(label, "Speed (m/s)");
-    ASSERT_TRUE(range);
-    const auto [lo, hi] = *range;
+    const auto mapped = fig.color_axis();
+    EXPECT_EQ(mapped.label, "Speed (m/s)");
+    ASSERT_TRUE(mapped.range);
+    const auto [lo, hi] = *mapped.range;
     EXPECT_EQ(lo, -5);
     EXPECT_EQ(hi, 4);
     EXPECT_TRUE(fig.has_colorbar());
     EXPECT_EQ(fig.colormap(), inferno);
     fig.color(blue);
-    const auto [name, remaining, scale] = fig.color_axis();
-    ASSERT_TRUE(remaining);
-    const auto [lower, upper] = *remaining;
+    const auto remaining = fig.color_axis();
+    ASSERT_TRUE(remaining.range);
+    const auto [lower, upper] = *remaining.range;
     EXPECT_EQ(lower, 1);
     EXPECT_EQ(upper, 4);
     fig.clim(0, 2);
-    const auto [title, fixed, mode] = fig.color_axis();
-    ASSERT_TRUE(fixed);
-    EXPECT_EQ(detail::normalize(-1, *fixed), 0);
-    EXPECT_EQ(detail::normalize(1, *fixed), .5f);
-    EXPECT_EQ(detail::normalize(4, *fixed), 1);
+    const auto fixed = fig.color_axis();
+    ASSERT_TRUE(fixed.range);
+    EXPECT_EQ(detail::normalize(-1, *fixed.range), 0);
+    EXPECT_EQ(detail::normalize(1, *fixed.range), .5f);
+    EXPECT_EQ(detail::normalize(4, *fixed.range), 1);
 }
 
 TEST(Colors, ConstantFieldAndExtremeLimits)
 {
     const double zero[]{0};
     auto fig = figure::xy().scatter("A", zero, zero).color_by(series("Time", zero));
-    const auto [label, range, scaling] = fig.color_axis();
-    ASSERT_TRUE(range);
-    EXPECT_EQ(detail::normalize(0, *range), .5f);
+    const auto mapped = fig.color_axis();
+    ASSERT_TRUE(mapped.range);
+    EXPECT_EQ(detail::normalize(0, *mapped.range), .5f);
     constexpr auto max = std::numeric_limits<double>::max();
     EXPECT_EQ(detail::normalize(0, {-max, max}), .5f);
 }
@@ -106,9 +106,9 @@ TEST(Colors, RejectsInvalidStylesWithoutChangingMapping)
     EXPECT_THROW(fig.color_by(time), std::invalid_argument);
     EXPECT_THROW(fig.color_by(series("Speed", short_data, "m/s")), std::invalid_argument);
     EXPECT_THROW(fig.color_by(series("Speed", invalid, "m/s")), std::invalid_argument);
-    const auto &[kind, base, mapped] = fig.styles().back();
-    EXPECT_EQ(base.color(), blue);
-    EXPECT_FALSE(mapped || base.marker());
+    const auto &item = fig.styles().back();
+    EXPECT_EQ(item.appearance.color(), blue);
+    EXPECT_FALSE(item.mapped || item.appearance.marker());
 }
 /// Equal ratios cover equal distances on a logarithmic scale.
 TEST(Colors, NormalizeFollowsTheSelectedScale)

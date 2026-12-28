@@ -72,22 +72,23 @@ template <position_vector P, velocity_vector V, gravity_source Source>
     raw.eccentricity = type == orbit_type::circular ? 0 : e;
     math::orbit::detail::set_angles(raw, normalize(h), r, e_vector);
     math::orbit::detail::set_orbit_size(raw, type == orbit_type::parabolic ? 0.L : energy, mu);
+    const auto &[axis, eccentricity, inclination, node, periapsis, anomaly, period] = raw;
     const auto momentum = quantity<units::specific_angular_momentum_si, long double>{magnitude(h)};
     physical_orbital_elements<long double> result{
         .type = type,
         .semi_latus_rectum = semi_latus_rectum(momentum, meters_cubed_per_second_squared(mu)),
-        .eccentricity = dimensionless<long double>{raw.eccentricity},
-        .inclination = radians(raw.inclination),
-        .longitude_of_ascending_node = radians(raw.longitude_of_ascending_node),
-        .argument_of_periapsis = radians(raw.argument_of_periapsis),
-        .true_anomaly = radians(raw.true_anomaly)};
+        .eccentricity = dimensionless<long double>{eccentricity},
+        .inclination = radians(inclination),
+        .longitude_of_ascending_node = radians(node),
+        .argument_of_periapsis = radians(periapsis),
+        .true_anomaly = radians(anomaly)};
     if (type != orbit_type::parabolic)
     {
-        result.semi_major_axis = meters(numeric::checked_cast<long double>(raw.semi_major_axis));
+        result.semi_major_axis = meters(numeric::checked_cast<long double>(axis));
     }
     /* Only bound orbits have a period. An empty period stays empty for the other conics. */
     result.orbital_period =
-        raw.orbital_period.transform([](auto period) { return seconds(detail::positive_or_throw(period)); });
+        period.transform([](auto time) { return seconds(detail::positive_or_throw(time)); });
     return result;
 }
 

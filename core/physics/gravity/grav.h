@@ -173,8 +173,8 @@ template <math::floating_point real>
 {
     const auto &[target_x, target_y] = target;
     const auto &[source_x, source_y] = source;
-    const auto [ax, ay, az] = softened_accel(m, target_x, target_y, real{0}, source_x, source_y, real{0}, softening, g);
-    return {ax, ay};
+    const auto accel = softened_accel(m, target_x, target_y, real{0}, source_x, source_y, real{0}, softening, g);
+    return {accel.x, accel.y};
 }
 
 /** Spatial acceleration toward the source of mass m. */

@@ -21,13 +21,13 @@ struct clock_units
 
 inline clock_units display_clock(const auto &run, std::optional<units::time> requested = {})
 {
-    const auto &[gravity, labels, refs, size, bodies] = run.settings->source();
     if (!requested)
     {
-        return {1, labels.time};
+        return {1, run.settings->units.time};
     }
-    astro::throw_if(!refs, "A physical clock requires recorded reference scales");
-    return {units::conversion_factor(refs->system().time, *requested), std::string(requested->symbol)};
+    astro::throw_if(!run.settings->references, "A physical clock requires recorded reference scales");
+    return {units::conversion_factor(run.settings->references->system().time, *requested),
+            std::string(requested->symbol)};
 }
 
 /**
@@ -86,21 +86,21 @@ template <class R> R estimated_frames(R start, R target, R interval)
 inline void solver_settings(const format &fmt, const auto &run, auto target, const clock_units &clock,
                             std::optional<ode::endpoint> endpoint)
 {
-    const auto &[name, method, dt, adaptive] = run.settings->solver();
+    const auto &settings = *run.settings;
     const auto &[factor, time] = clock;
     const auto start = run.start_time;
     auto &out = fmt.stream();
     std::println(out, "Initial time        {} {}\nTarget time         {} {}\n{:<20}{} {}", fmt.number(start * factor),
-                 time, fmt.number(target * factor), time, adaptive ? "Initial step" : "Time step",
-                 fmt.number(dt * factor), time);
-    if (adaptive)
+                 time, fmt.number(target * factor), time, settings.adaptive ? "Initial step" : "Time step",
+                 fmt.number(settings.initial_dt * factor), time);
+    if (const auto &adaptive = settings.adaptive)
     {
-        const auto &[atol, rtol, minimum, maximum, retries, controller] = *adaptive;
-        std::println(out, "Relative tolerance  {}\nAbsolute tolerance  {}", fmt.number(rtol), fmt.number(atol));
+        std::println(out, "Relative tolerance  {}\nAbsolute tolerance  {}", fmt.number(adaptive->rtol),
+                     fmt.number(adaptive->atol));
         return;
     }
     const auto policy = endpoint.value_or(ode::endpoint::exact);
-    std::println(out, "Estimated steps     {:.0f}", estimated_steps(start, target, dt, policy));
+    std::println(out, "Estimated steps     {:.0f}", estimated_steps(start, target, settings.initial_dt, policy));
 }
 
 /// Print how often frames are saved and whether they hold velocities.
@@ -133,13 +133,13 @@ inline void sampling_settings(const format &fmt, const auto &run, auto target, c
 inline void settings(const format &fmt, const auto &run, auto target, const clock_units &clock,
                      std::optional<ode::endpoint> endpoint = {})
 {
-    const auto &[gravity, units, refs, count, bodies] = run.settings->source();
-    const auto &[G, epsilon, solver, opening] = gravity;
+    const auto &settings = *run.settings;
+    const bool direct = settings.gravity.gravity == nbody::gravity_solver::direct;
     auto &out = fmt.stream();
     heading(out, "Simulation info");
     std::println(out, "Integrator          {}\nParticles           {}\nGravity             {}\nG                   {}",
-                 run.settings->method, count, solver == nbody::gravity_solver::direct ? "Direct" : "Barnes-Hut",
-                 fmt.number(G));
+                 settings.method, settings.system_size, direct ? "Direct" : "Barnes-Hut",
+                 fmt.number(settings.gravity.G));
     solver_settings(fmt, run, target, clock, endpoint);
     sampling_settings(fmt, run, target, clock);
 }
@@ -147,15 +147,14 @@ inline void settings(const format &fmt, const auto &run, auto target, const cloc
 /// Report actual endpoints, including fixed-step rounding and interrupted runs.
 inline void summary(const format &fmt, const auto &run, const clock_units &clock)
 {
-    const auto &[config, start, end, counts, frames, interrupted] = run;
-    const auto &[accepted, rejected, evaluations] = counts;
+    const auto &[accepted, rejected, evaluations] = run.counts;
     const auto &[factor, time] = clock;
     auto &out = fmt.stream();
-    heading(out, interrupted ? "Simulation interrupted" : "Simulation complete");
+    heading(out, run.interrupted ? "Simulation interrupted" : "Simulation complete");
     std::println(out,
                  "Final time          {} {}\nAccepted steps      {}\nRejected steps      {}\nForce evaluations   "
                  "{}\nRecorded frames     {}",
-                 fmt.number(end * factor), time, accepted, rejected, evaluations, frames);
+                 fmt.number(run.end_time * factor), time, accepted, rejected, evaluations, run.samples);
 }
 } // namespace detail
 

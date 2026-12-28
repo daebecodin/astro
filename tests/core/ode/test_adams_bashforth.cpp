@@ -43,13 +43,11 @@ template <typename real> class AdamsBashforthTest : public ::testing::Test
     void expect_polynomial_solution()
     {
         const auto &[pos, vel] = solver.get_sol();
-        const auto &[pos_x, pos_y, pos_z] = pos;
-        const auto &[vel_x, vel_y, vel_z] = vel;
         const auto tolerance = 256 * std::numeric_limits<real>::epsilon();
-        EXPECT_NEAR(pos_y[0], 16, tolerance);
-        EXPECT_NEAR(vel_y[0], 32, tolerance);
-        EXPECT_NEAR(pos_z[0], -16, tolerance);
-        EXPECT_NEAR(vel_z[0], -32, tolerance);
+        EXPECT_NEAR(pos.y[0], 16, tolerance);
+        EXPECT_NEAR(vel.y[0], 32, tolerance);
+        EXPECT_NEAR(pos.z[0], -16, tolerance);
+        EXPECT_NEAR(vel.z[0], -32, tolerance);
     }
 
     void reset_pair()

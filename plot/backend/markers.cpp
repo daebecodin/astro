@@ -134,22 +134,21 @@ style point_ink(const item_appearance &appearance, std::size_t i)
     style ink = appearance;
     if (const auto *points = appearance.points())
     {
-        const auto &[colors, fills, edges, sizes, opacity] = *points;
-        if (!fills.empty() && !ink.is_hollow())
+        if (!points->fills.empty() && !ink.is_hollow())
         {
-            ink.marker_fill(fills[i]);
+            ink.marker_fill(points->fills[i]);
         }
-        if (!edges.empty())
+        if (!points->edges.empty())
         {
-            ink.marker_edge(edges[i]);
+            ink.marker_edge(points->edges[i]);
         }
-        if (!sizes.empty())
+        if (!points->sizes.empty())
         {
-            ink.marker_size(sizes[i]);
+            ink.marker_size(points->sizes[i]);
         }
-        if (!opacity.empty())
+        if (!points->opacity.empty())
         {
-            ink.marker_opacity(sample_alpha(marker_alpha(appearance), opacity, i));
+            ink.marker_opacity(sample_alpha(marker_alpha(appearance), points->opacity, i));
         }
     }
     return ink;
@@ -159,27 +158,26 @@ style point_ink(const item_appearance &appearance, std::size_t i)
 void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 {
     const auto &[start, stride] = selection;
-    const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &appearance = item.settings().appearance;
     const auto [x, y, z] = item.coordinates();
     auto &list = *ImGui::GetWindowDrawList();
     const auto radius = marker_radius(appearance);
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, false, index, true));
-    if (clip)
+    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, false, item.index, true));
+    if (item.clip)
     {
-        list.PushClipRect(rect.origin, rect.end(), true);
+        list.PushClipRect(item.rect.origin, item.rect.end(), true);
     }
-    for (const auto i : strided_indices(start, count, stride))
+    for (const auto i : strided_indices(start, item.count, stride))
     {
         const auto center = ImPlot::PlotToPixels(x[i], y[i]);
-        if (!rect.contains(center))
+        if (!item.rect.contains(center))
         {
             continue;
         }
         auto ink = point_ink(appearance, i);
-        draw_symbol(list, center, shape, ink, colors ? colors[i] : base, ink.marker_size().value_or(radius));
+        draw_symbol(list, center, shape, ink, item.colors ? item.colors[i] : base, ink.marker_size().value_or(radius));
     }
-    if (clip)
+    if (item.clip)
     {
         list.PopClipRect();
     }
@@ -188,15 +186,14 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 /// Select the samples to mark, or nothing when the item has no visible marker.
 std::optional<marked_samples> select_markers(const drawing &item)
 {
-    const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &appearance = item.settings().appearance;
     const auto shape = appearance.marker().value_or(marker::circle);
-    if (shape == marker::none || marker_alpha(appearance) == 0 || hides_endpoint(fig, item.settings(), count))
+    if (shape == marker::none || marker_alpha(appearance) == 0 || hides_endpoint(item.fig, item.settings(), item.count))
     {
         return std::nullopt;
     }
-    const int start = marks_endpoint(item.settings()) ? count - 1 : appearance.marker_offset().value_or(0);
-    if (start >= count)
+    const int start = marks_endpoint(item.settings()) ? item.count - 1 : appearance.marker_offset().value_or(0);
+    if (start >= item.count)
     {
         return std::nullopt;
     }
@@ -206,21 +203,19 @@ std::optional<marked_samples> select_markers(const drawing &item)
 /// Resolve the size, edge and fill of every selected sample.
 void collect_styles(const drawing &item, auto selected, batch &scratch)
 {
-    const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &appearance = item.settings().appearance;
-    auto &[x, y, z, ink, fills, edges, sizes] = scratch;
-    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, true));
+    const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, item.fig.spatial(), item.index, true));
     for (const auto i : selected)
     {
         const auto local = point_ink(appearance, i);
         const auto paint = [&](std::optional<rgb> value) {
             /* Prefer an explicit edge or fill color, then the mapped color, then the series color. */
-            const auto color = value.transform(packed).value_or(colors ? colors[i] : base);
+            const auto color = value.transform(packed).value_or(item.colors ? item.colors[i] : base);
             return with_alpha(color, marker_alpha(local));
         };
-        sizes.push_back(marker_radius(local));
-        edges.push_back(paint(local.marker_edge()));
-        fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
+        scratch.sizes.push_back(marker_radius(local));
+        scratch.edges.push_back(paint(local.marker_edge()));
+        scratch.fills.push_back(local.is_hollow() ? 0 : paint(local.marker_fill()));
     }
 }
 
@@ -228,15 +223,14 @@ void collect_styles(const drawing &item, auto selected, batch &scratch)
 template <class Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch &scratch)
 {
     const auto &appearance = item.settings().appearance;
-    auto &[x, y, z, ink, fills, edges, sizes] = scratch;
     auto spec = specification<Spec>(appearance, paint, true, item.index);
-    if (!sizes.empty())
+    if (!scratch.sizes.empty())
     {
-        spec.MarkerSizes = sizes.data();
-        spec.MarkerLineColors = edges.data();
+        spec.MarkerSizes = scratch.sizes.data();
+        spec.MarkerLineColors = scratch.edges.data();
         if (!appearance.is_hollow())
         {
-            spec.MarkerFillColors = fills.data();
+            spec.MarkerFillColors = scratch.fills.data();
         }
     }
     return spec;
@@ -251,21 +245,19 @@ void draw_markers(const drawing &item, batch &scratch)
     {
         return;
     }
-    const auto &[fig, index, count, colors, rect, clip] = item;
     const auto &appearance = item.settings().appearance;
     const auto shape = appearance.marker().value_or(marker::circle);
-    if (!fig.spatial() && marker_id(shape, false) == ImPlotMarker_None)
+    if (!item.fig.spatial() && marker_id(shape, false) == ImPlotMarker_None)
     {
         symbols_2d(item, shape, *selection);
         return;
     }
 
     const auto &[start, stride] = *selection;
-    const auto selected = strided_indices(start, count, stride);
+    const auto selected = strided_indices(start, item.count, stride);
     const int n = static_cast<int>(std::ranges::size(selected));
-    const bool custom = appearance.points() || (colors && appearance.marker_opacity());
+    const bool custom = appearance.points() || (item.colors && appearance.marker_opacity());
     scratch.clear();
-    auto &[sx, sy, sz, ink, fills, edges, sizes] = scratch;
     if (custom)
     {
         collect_styles(item, selected, scratch);
@@ -283,19 +275,19 @@ void draw_markers(const drawing &item, batch &scratch)
         return buffer.data();
     };
     const auto [x, y, z] = item.coordinates();
-    const auto *xs = gather(x.data(), sx);
-    const auto *ys = gather(y.data(), sy);
-    auto *paint = colors && !custom ? gather(colors, ink) : nullptr;
-    if (fig.spatial())
+    const auto *xs = gather(x.data(), scratch.x);
+    const auto *ys = gather(y.data(), scratch.y);
+    auto *paint = item.colors && !custom ? gather(item.colors, scratch.colors) : nullptr;
+    if (item.fig.spatial())
     {
         auto spec = marker_spec<ImPlot3DSpec>(item, paint, scratch);
         spec.Flags = ImPlot3DScatterFlags_NoFit;
-        ImPlot3D::PlotScatter(item.name(), xs, ys, gather(z.data(), sz), n, spec);
+        ImPlot3D::PlotScatter(item.name(), xs, ys, gather(z.data(), scratch.z), n, spec);
     }
     else
     {
         auto spec = marker_spec<ImPlotSpec>(item, paint, scratch);
-        spec.Flags = combine_flags({{true, ImPlotItemFlags_NoFit}, {!clip, ImPlotScatterFlags_NoClip}});
+        spec.Flags = combine_flags({{true, ImPlotItemFlags_NoFit}, {!item.clip, ImPlotScatterFlags_NoClip}});
         ImPlot::PlotScatter(item.name(), xs, ys, n, spec);
     }
 }

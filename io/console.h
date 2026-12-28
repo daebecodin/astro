@@ -55,19 +55,18 @@ struct console
     /// Publish measured elapsed seconds separately from simulated time.
     void end(const auto &run)
     {
-        const auto &[started, last, start, target, clock, visible] = state;
-        if (!output || started == std::chrono::steady_clock::time_point{})
+        if (!output || state.started == std::chrono::steady_clock::time_point{})
         {
             return;
         }
-        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - started;
-        if (visible)
+        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - state.started;
+        if (state.visible)
         {
             std::println(*output, "");
         }
         if (summary)
         {
-            detail::summary({.precision = precision, .output = output}, run, clock);
+            detail::summary({.precision = precision, .output = output}, run, state.units);
             std::println(*output, "Runtime             {:.6f} s", elapsed.count());
         }
     }

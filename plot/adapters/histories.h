@@ -50,17 +50,17 @@ template <class R = double> class comparison
         check_runs();
         const auto *first = runs_.front().source;
         bool shared_clock = true;
-        for (const auto &[label, source, data] : runs_)
+        for (const auto &run : runs_)
         {
-            fig = trajectory::detail::project<nullptr, Axes...>(*source, std::move(fig), label + " / ");
-            if (source == first)
+            fig = trajectory::detail::project<nullptr, Axes...>(*run.source, std::move(fig), run.label + " / ");
+            if (run.source == first)
             {
                 continue;
             }
-            shared_clock = shared_clock && source->frame_count() == first->frame_count();
+            shared_clock = shared_clock && run.source->frame_count() == first->frame_count();
             for (std::size_t i = 0; shared_clock && i < first->frame_count(); ++i)
             {
-                shared_clock = analysis::same_epoch(first->time(i), source->time(i));
+                shared_clock = analysis::same_epoch(first->time(i), run.source->time(i));
             }
         }
         if (!shared_clock)

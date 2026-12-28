@@ -29,17 +29,16 @@ template <math::floating_point R> struct change_summary
 /** Summarize a nonempty series. Throws std::domain_error if any difference is not finite. */
 template <math::floating_point R> change_summary<R> changes_from_first(std::span<const R> values)
 {
-    change_summary<R> result;
+    R largest{};
     long double sum{};
     for (R value : values)
     {
         const R change = value - values.front();
         throw_if<std::domain_error>(!std::isfinite(change), "Nonfinite energy change");
-        result.largest = std::max(result.largest, std::abs(change));
+        largest = std::max(largest, std::abs(change));
         sum += static_cast<long double>(change) * change;
     }
-    result.rms = std::sqrt(sum / values.size());
-    return result;
+    return {largest, std::sqrt(sum / values.size())};
 }
 } // namespace detail
 

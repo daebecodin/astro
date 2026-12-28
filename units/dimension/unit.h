@@ -102,6 +102,8 @@ struct binary_scale
 {
     long double mantissa;
     std::intmax_t exponent;
+
+    constexpr bool operator==(const binary_scale &) const = default;
 };
 
 constexpr binary_scale split_scale(long double value)

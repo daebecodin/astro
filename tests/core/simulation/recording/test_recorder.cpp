@@ -243,9 +243,9 @@ TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
     auto data = sim.record_steps(3, recorder);
     ASSERT_EQ(data.frame_count(), 3u);
     EXPECT_EQ(data.frame(1).time, 0.5);
-    const auto &[time, positions, velocities] = data.frame(2);
-    EXPECT_EQ(time, 0.75);
-    EXPECT_EQ(positions.y[0], 3);
+    const auto frame = data.frame(2);
+    EXPECT_EQ(frame.time, 0.75);
+    EXPECT_EQ(frame.positions.y[0], 3);
     EXPECT_EQ(data.velocity(1, Id{0}).y, 1);
     EXPECT_EQ(data.ids()[0], Id{3});
     EXPECT_EQ(data.particle_count(), 2u);
@@ -300,11 +300,10 @@ TYPED_TEST(RecorderTest, DisabledBoundariesAndBorrowedState)
     nbody::recorder<TypeParam> recorder({.save = nbody::every_steps(2), .initial = false, .final = false});
     Sink<TypeParam> sink;
     sim.record_steps(1, recorder, sink);
-    const auto &[times, source, fail] = sink;
-    EXPECT_TRUE(times.empty());
+    EXPECT_TRUE(sink.times.empty());
     sim.record(0.5, recorder, sink);
-    EXPECT_EQ(times, std::vector<TypeParam>{0.5});
-    EXPECT_EQ(source, &sim.state());
+    EXPECT_EQ(sink.times, std::vector<TypeParam>{0.5});
+    EXPECT_EQ(sink.source, &sim.state());
 }
 
 TYPED_TEST(RecorderTest, ZeroStepsAndFreshTrajectories)
@@ -358,9 +357,9 @@ TYPED_TEST(RecorderTest, CleanupFailurePreservesOriginalException)
     BrokenSink sink;
     sink.fail = true;
     EXPECT_THROW(sim.record_steps(1, recorder, sink), std::runtime_error);
-    const auto &[settings, start, end, counts, samples, interrupted] = *recorder.metadata();
-    EXPECT_EQ(counts.accepted, 1u);
-    EXPECT_EQ(samples, 0u);
+    const auto &run = *recorder.metadata();
+    EXPECT_EQ(run.counts.accepted, 1u);
+    EXPECT_EQ(run.samples, 0u);
 }
 
 TYPED_TEST(RecorderTest, FailedWriteDoesNotPublishSample)
@@ -489,23 +488,20 @@ TYPED_TEST(RecorderTest, MetadataFollowsSelectedColumnsAndOnlyCountsRecordedWork
     recorder.reset();
     ASSERT_TRUE(data.metadata());
     const auto &run = *data.metadata();
-    const auto &[settings, start, end, counts, samples, interrupted] = run;
-    EXPECT_EQ(start, 0.25);
-    EXPECT_EQ(end, 1.25);
-    const auto &[accepted, rejected, evaluations] = counts;
-    EXPECT_EQ(accepted, 3u);
-    EXPECT_EQ(evaluations, 3u);
-    EXPECT_EQ(samples, data.frame_count());
-    const auto &[name, method, dt, adaptive, config, labels, refs, size, bodies, every, interval, schedule, velocities,
-                 initial, final, diagnostics] = *settings;
-    EXPECT_EQ(size, 3u);
-    EXPECT_EQ(labels.length, "km");
-    EXPECT_EQ(dt, 0.25);
-    EXPECT_EQ(interval, 0.125);
-    EXPECT_FALSE(adaptive);
-    ASSERT_EQ(bodies.size(), 2u);
-    EXPECT_EQ(bodies[0].name, "D");
-    EXPECT_EQ(bodies[1].id, Id{0});
+    EXPECT_EQ(run.start_time, 0.25);
+    EXPECT_EQ(run.end_time, 1.25);
+    EXPECT_EQ(run.counts.accepted, 3u);
+    EXPECT_EQ(run.counts.evaluations, 3u);
+    EXPECT_EQ(run.samples, data.frame_count());
+    const auto &settings = *run.settings;
+    EXPECT_EQ(settings.system_size, 3u);
+    EXPECT_EQ(settings.units.length, "km");
+    EXPECT_EQ(settings.initial_dt, 0.25);
+    EXPECT_EQ(settings.save_interval, 0.125);
+    EXPECT_FALSE(settings.adaptive);
+    ASSERT_EQ(settings.particles.size(), 2u);
+    EXPECT_EQ(settings.particles[0].name, "D");
+    EXPECT_EQ(settings.particles[1].id, Id{0});
 }
 
 TYPED_TEST(RecorderTest, AdaptiveTimeGridPreservesAcceptedStepsAndCounters)
@@ -519,12 +515,11 @@ TYPED_TEST(RecorderTest, AdaptiveTimeGridPreservesAcceptedStepsAndCounters)
     EXPECT_EQ(data.frame(10).time, sim.time());
     EXPECT_EQ(sim.solver().get_dt(), reference.solver().get_dt());
     EXPECT_EQ(sim.state().pos.y, reference.state().pos.y);
-    const auto &[settings, start, end, counts, samples, interrupted] = *data.metadata();
-    ASSERT_TRUE(settings->adaptive);
-    EXPECT_EQ(settings->adaptive->controller, "PRS23");
-    const auto &[accepted, rejected, evaluations] = counts;
-    EXPECT_EQ(evaluations, reference.solver().get_neval());
-    EXPECT_EQ(accepted, reference.solver().get_nstep());
+    const auto &run = *data.metadata();
+    ASSERT_TRUE(run.settings->adaptive);
+    EXPECT_EQ(run.settings->adaptive->controller, "PRS23");
+    EXPECT_EQ(run.counts.evaluations, reference.solver().get_neval());
+    EXPECT_EQ(run.counts.accepted, reference.solver().get_nstep());
 }
 
 TYPED_TEST(RecorderTest, IndependentRunsCannotContinueAtMatchingTime)

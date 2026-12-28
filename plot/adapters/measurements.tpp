@@ -180,7 +180,7 @@ template <math::floating_point R> series measurements<R>::center_of_mass_drift()
 template <class R>
 orbit::orbit(const nbody::trajectory<R> &history, particle::particle_id primary, particle::particle_id target)
 {
-    const auto [length, mass, unit] = detail::labels(history);
+    const auto labels = detail::labels(history);
     using element = math::orbit::orbital_elements<R>;
     const analysis::detail::recorded_pair pair(history, primary, target);
     std::vector<element> elements;
@@ -190,18 +190,17 @@ orbit::orbit(const nbody::trajectory<R> &history, particle::particle_id primary,
     const element no_orbit{gap, gap, gap, gap, gap, gap, std::nullopt};
     /* The conversion reports an undefined angle as zero. Show a gap so it cannot pass for a value. */
     const auto hide_undefined = [gap](element values) {
-        auto &[a, e, inc, node, peri, phase, period] = values;
-        if (!std::isfinite(a))
+        if (!std::isfinite(values.semi_major_axis))
         {
-            a = gap;
+            values.semi_major_axis = gap;
         }
-        if (numeric::zero(e))
+        if (numeric::zero(values.eccentricity))
         {
-            peri = gap;
+            values.argument_of_periapsis = gap;
         }
-        if (inc == 0 || inc == std::numbers::pi_v<R>)
+        if (values.inclination == 0 || values.inclination == std::numbers::pi_v<R>)
         {
-            node = gap;
+            values.longitude_of_ascending_node = gap;
         }
         return values;
     };
@@ -216,12 +215,12 @@ orbit::orbit(const nbody::trajectory<R> &history, particle::particle_id primary,
         return detail::numeric_column(name, elements | std::views::transform(member), label);
     };
     time = measurements(history).time();
-    semi_major_axis = field("Semimajor axis", &element::semi_major_axis, length);
+    semi_major_axis = field("Semimajor axis", &element::semi_major_axis, labels.length);
     eccentricity = field("Eccentricity", &element::eccentricity);
     inclination = field("Inclination", &element::inclination, "rad");
     longitude_of_ascending_node = field("Ascending node", &element::longitude_of_ascending_node, "rad");
     argument_of_periapsis = field("Argument of periapsis", &element::argument_of_periapsis, "rad");
     true_anomaly = field("True anomaly", &element::true_anomaly, "rad");
-    period = field("Orbital period", &element::orbital_period, unit);
+    period = field("Orbital period", &element::orbital_period, labels.time);
 }
 } // namespace plots

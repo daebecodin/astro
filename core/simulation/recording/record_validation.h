@@ -32,21 +32,18 @@ inline void check_diagnostic_options(const diagnostic_options &options)
 /** An interrupted run can miss its last samples. A finished run must have all of them. */
 template <math::floating_point real> void check_diagnostic_count(const run_metadata<real> &run, std::size_t size)
 {
-    const auto &[settings, start, end, counts, samples, interrupted] = run;
-    const auto every = settings->diagnostics.save_every;
-    const auto expected = every ? counts.accepted / every : 0;
+    const auto every = run.settings->diagnostics.save_every;
+    const auto expected = every ? run.counts.accepted / every : 0;
     const bool complete = size == expected;
-    const bool cut_short = interrupted && size < expected;
+    const bool cut_short = run.interrupted && size < expected;
     throw_if(!complete && !cut_short, "Diagnostic count differs from accepted-step cadence");
 }
 
 /** Counters only grow during a run. Counters that are not recorded are not compared. */
 inline void check_diagnostic_counts(run_counts counts, run_counts previous, const diagnostic_options &options)
 {
-    const auto &[last_accepted, last_rejected, last_evaluations] = previous;
-    const auto &[accepted, rejected, evaluations] = counts;
-    const bool fewer_evaluations = options.evaluations && evaluations < last_evaluations;
-    const bool fewer_rejections = options.rejections && rejected < last_rejected;
+    const bool fewer_evaluations = options.evaluations && counts.evaluations < previous.evaluations;
+    const bool fewer_rejections = options.rejections && counts.rejected < previous.rejected;
     throw_if(fewer_evaluations || fewer_rejections, "Decreasing diagnostic counters");
 }
 
@@ -84,18 +81,17 @@ inline void check_cadence(std::size_t every, const auto &interval, bool schedule
 /** Check gravity, the physical scales and the recorded particles. */
 template <math::floating_point real> void check_recorded_system(const run_settings<real> &settings)
 {
-    const auto &[config, labels, refs, size, bodies] = settings.source();
-    throw_if(!valid_config(config) || size < bodies.size(), "Invalid recorded system");
-    if (refs)
+    throw_if(!valid_config(settings.gravity) || settings.system_size < settings.particles.size(),
+             "Invalid recorded system");
+    if (settings.references)
     {
         /* Building the unit system rejects invalid scales. */
-        (void)refs->system();
+        (void)settings.references->system();
     }
     constexpr auto valid_particle = [](const auto &body) {
-        const auto &[id, label, mass, radius] = body;
-        return math::physical::valid_mass(mass) && math::physical::valid_radius(radius);
+        return math::physical::valid_mass(body.mass) && math::physical::valid_radius(body.radius);
     };
-    throw_if(!std::ranges::all_of(bodies, valid_particle), "Invalid recorded particle");
+    throw_if(!std::ranges::all_of(settings.particles, valid_particle), "Invalid recorded particle");
 }
 
 /** Check when frames are saved: one cadence, with increasing times. */
@@ -109,26 +105,24 @@ template <math::floating_point real> void check_save_schedule(const run_settings
 /** A saved starting state has no solver. It must hold its one frame, with velocities. */
 template <math::floating_point real> void check_initial_state(const run_settings<real> &settings)
 {
-    const auto &[name, method, dt, adaptive] = settings.solver();
-    const auto &[velocities, initial, final] = settings.contents();
-    const bool has_solver = dt != 0 || adaptive;
-    const bool has_state = initial && velocities;
+    const bool has_solver = settings.initial_dt != 0 || settings.adaptive;
+    const bool has_state = settings.initial && settings.velocities;
     throw_if(has_solver || !has_state, "Invalid initial state metadata");
 }
 
 /** Check the first timestep and, for adaptive solvers, the tolerances and step bounds. */
 template <math::floating_point real> void check_solver(const run_settings<real> &settings)
 {
-    const auto &[name, method, dt, adaptive] = settings.solver();
-    ode::check_timestep(dt);
-    if (!adaptive)
+    ode::check_timestep(settings.initial_dt);
+    if (!settings.adaptive)
     {
         return;
     }
-    const auto &[atol, rtol, minimum, maximum, retries, controller] = *adaptive;
-    math::error::check_tolerances(atol, rtol);
-    ode::check_timestep_bounds(minimum, maximum);
-    throw_if(!numeric::in_closed_range(dt, minimum, maximum), "Recorded timestep outside adaptive bounds");
+    const auto &adaptive = *settings.adaptive;
+    math::error::check_tolerances(adaptive.atol, adaptive.rtol);
+    ode::check_timestep_bounds(adaptive.min_dt, adaptive.max_dt);
+    throw_if(!numeric::in_closed_range(settings.initial_dt, adaptive.min_dt, adaptive.max_dt),
+             "Recorded timestep outside adaptive bounds");
 }
 
 /** Check the complete description of a run before it is saved or after it is read. */

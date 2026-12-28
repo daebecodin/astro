@@ -147,13 +147,13 @@ template <math::floating_point real> class recorded_pair
             return;
         }
 
-        const auto &[first_id, first_name, first_mass, first_radius] = bodies[first_];
-        const auto &[second_id, second_name, second_mass, second_radius] = bodies[second_];
-        if (first_id != reference || second_id != target)
+        const auto &first = bodies[first_];
+        const auto &second = bodies[second_];
+        if (first.id != reference || second.id != target)
         {
             return;
         }
-        mu_ = math::grav::gravitational_parameter(first_mass, second_mass, run->settings->gravity.G);
+        mu_ = math::grav::gravitational_parameter(first.mass, second.mass, run->settings->gravity.G);
     }
 
     pair_view<real> at(std::size_t index) const

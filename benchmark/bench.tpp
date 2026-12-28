@@ -134,12 +134,11 @@ template <math::floating_point R> class grid_sampler
 template <math::floating_point R>
 bench<R>::bench(source initial, bench_options options) : system_(std::move(initial)), options_(options)
 {
-    const auto &[trials, warmup, every, interval, diagnostics] = options;
-    throw_if(!system_ || !trials || !every || warmup >= SIZE_MAX - trials,
+    throw_if(!system_ || !options.trials || !options.save_every || options.warmup >= SIZE_MAX - options.trials,
              "Expected system, positive trials and sampling cadence");
-    if (interval)
+    if (options.save_interval)
     {
-        ode::check_timestep(system_->time_value(*interval));
+        ode::check_timestep(system_->time_value(*options.save_interval));
     }
 }
 
@@ -267,18 +266,17 @@ void bench<R>::profile(result &row, nbody::simulation<R, Solver> &sim, const sou
 {
     constexpr auto incomplete = "Incomplete benchmark trace";
     auto [path, grid, wall] = row.recordings();
-    const auto &[count, warmup, every, interval, diagnostics] = options;
-    const nbody::run_options recording{.save = nbody::every_steps(every),
-                                       .diagnostics = {.save_every = diagnostics ? every : 0}};
+    const nbody::run_options recording{.save = nbody::every_steps(options.save_every),
+                                       .diagnostics = {.save_every = options.diagnostics ? options.save_every : 0}};
     std::optional<detail::grid_sampler<R>> sampler;
-    if (interval)
+    if (options.save_interval)
     {
         grid.emplace(initial->particles().ids(), true);
-        sampler.emplace(*interval, *grid, initial, sim);
+        sampler.emplace(*options.save_interval, *grid, initial, sim);
     }
 
     const auto &solver = sim.solver();
-    detail::frame_clock clock(wall, every);
+    detail::frame_clock clock(wall, options.save_every);
     path = nbody::detail::profiled_run(sim).run(duration, recording, [&] {
         clock.accepted(solver.get_nstep());
         if (sampler)
@@ -330,12 +328,11 @@ void bench<R>::run_once(const task &execute, result &row, R duration, round_type
 /// Warmups come first, then the timed trials, then one profile.
 template <math::floating_point R> auto bench<R>::round_at(std::size_t index) const -> round_type
 {
-    const auto &[trials, warmup, every, interval, diagnostics] = options_;
-    if (index < warmup)
+    if (index < options_.warmup)
     {
         return round_type::warmup;
     }
-    return index < warmup + trials ? round_type::timed : round_type::profile;
+    return index < options_.warmup + options_.trials ? round_type::timed : round_type::profile;
 }
 
 /// Interleave warmups and trials before recording one separate profile per setting.
@@ -348,8 +345,7 @@ auto bench<R>::run(time_input span) const -> std::vector<result>
 
     auto rows = jobs_ | std::views::keys | std::ranges::to<std::vector<result>>();
     const auto baseline = run_reference(duration);
-    const auto &[trials, warmup, every, interval, diagnostics] = options_;
-    const auto rounds = warmup + trials + 1;
+    const auto rounds = options_.warmup + options_.trials + 1;
     for (std::size_t index = 0; index < rounds; ++index)
     {
         /* Start each round with a different method, so none always runs first. */

@@ -57,19 +57,18 @@ class annotation
     /** Include the starting timestamp, in the units of the playback series. */
     annotation &from(double time)
     {
-        auto &[position, text, appearance, start, end] = note_;
-        detail::throw_if(!std::isfinite(time) || (end && time > *end), "Expected a finite start at or before the end");
-        start = time;
+        detail::throw_if(!std::isfinite(time) || (note_.end && time > *note_.end),
+                         "Expected a finite start at or before the end");
+        note_.start = time;
         return *this;
     }
 
     /** Include the ending timestamp, in the units of the playback series. */
     annotation &until(double time)
     {
-        auto &[position, text, appearance, start, end] = note_;
-        detail::throw_if(!std::isfinite(time) || (start && time < *start),
+        detail::throw_if(!std::isfinite(time) || (note_.start && time < *note_.start),
                          "Expected a finite end at or after the start");
-        end = time;
+        note_.end = time;
         return *this;
     }
 
@@ -89,10 +88,9 @@ class annotation
     annotation(std::array<double, 3> coordinates, std::string label, text_style style)
         : note_{coordinates, std::move(label), style}
     {
-        const auto &[position, text, appearance, start, end] = note_;
-        const auto &[x, y, z] = position;
+        const auto &[x, y, z] = note_.position;
         const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
-        detail::throw_if(!finite || text.empty() || text.contains('\0'),
+        detail::throw_if(!finite || note_.text.empty() || note_.text.contains('\0'),
                          "Expected finite coordinates and nonempty annotation text without nulls");
     }
 

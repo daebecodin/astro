@@ -54,22 +54,22 @@ float edge(float anchor, float delta, float extent)
 /// Render one label and its optional border, background and leader.
 void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
 {
-    const auto &[point, text, style, start, end] = label;
+    const auto &style = label.appearance;
     const auto &[x, y] = anchor;
     const auto [dx, dy] = style.offset();
     const auto ink = [&](std::optional<rgb> color) {
         auto value = color.transform(rgba).value_or(ImGui::GetStyleColorVec4(ImGuiCol_Text));
-        auto &[red, green, blue, alpha] = value;
-        alpha *= style.opacity();
+        value.w *= style.opacity();
         return ImGui::GetColorU32(value);
     };
     const auto color = ink(style.color());
     const auto size = style.size().value_or(ImGui::GetFontSize());
     auto *font = ImGui::GetFont();
-    const auto [width, height] = font->CalcTextSizeA(size, std::numeric_limits<float>::max(), 0, text.c_str());
+    const auto [width, height] = font->CalcTextSizeA(size, std::numeric_limits<float>::max(), 0, label.text.c_str());
     constexpr float pad = 3;
     const ImVec2 box{width + 2 * pad, height + 2 * pad};
-    const float left = edge(x, dx, box.x), top = edge(y, dy, box.y);
+    const auto &[box_width, box_height] = box;
+    const float left = edge(x, dx, box_width), top = edge(y, dy, box_height);
     const viewport frame{{left, top}, box};
     const auto lo = frame.origin, hi = frame.end();
     if (style.has_arrow())
@@ -85,7 +85,7 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     {
         list.AddRect(lo, hi, ink(style.border()));
     }
-    list.AddText(font, size, {left + pad, top + pad}, color, text.c_str());
+    list.AddText(font, size, {left + pad, top + pad}, color, label.text.c_str());
     if (style.angle() == 0)
     {
         return;
@@ -136,12 +136,11 @@ void project_notes(const figure &fig, std::size_t count, double elapsed, std::ve
     }
     for (const auto &[i, note] : enumerate(notes))
     {
-        const auto &[point, text, style, start, end] = note;
-        if (!note.visible(time) || !inside(fig, point, count) || style.opacity() == 0)
+        if (!note.visible(time) || !inside(fig, note.position, count) || note.appearance.opacity() == 0)
         {
             continue;
         }
-        const auto &[x, y, z] = point;
+        const auto &[x, y, z] = note.position;
         const auto [px, py] = project(fig, x, y, z);
         if (std::isfinite(px) && std::isfinite(py))
         {

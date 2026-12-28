@@ -18,15 +18,14 @@ namespace detail
 /** Validate a sorted copy so the requested output order stays intact. */
 inline void check_run_options(const run_options &options)
 {
-    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options;
-    check_schedule(save);
-    throw_if(endpoint.has_value(), "Only a recording with a duration accepts an endpoint in its options");
-    if (diagnostics.save_every)
+    check_schedule(options.save);
+    throw_if(options.endpoint.has_value(), "Only a recording with a duration accepts an endpoint in its options");
+    if (options.diagnostics.save_every)
     {
-        check_diagnostic_options(diagnostics);
+        check_diagnostic_options(options.diagnostics);
     }
 
-    auto sorted = selected;
+    auto sorted = options.particles;
     std::ranges::sort(sorted);
     const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
     throw_if(duplicate, "Duplicate recording particle ID");
@@ -148,11 +147,11 @@ template <math::floating_point real> run_counts recorder<real>::current_counts(c
 template <math::floating_point real>
 void recorder<real>::end_run(const auto &solver, recording_storage<real> auto &storage, bool interrupted)
 {
-    auto &[settings, start, end, counts, samples, stopped] = metadata_.value();
-    counts = current_counts(solver);
-    end = solver.get_t();
-    samples = samples_;
-    stopped |= interrupted;
+    auto &run = metadata_.value();
+    run.counts = current_counts(solver);
+    run.end_time = solver.get_t();
+    run.samples = samples_;
+    run.interrupted |= interrupted;
     if constexpr (requires { storage.set_metadata(*metadata_); })
     {
         storage.set_metadata(*metadata_);
@@ -162,20 +161,19 @@ void recorder<real>::end_run(const auto &solver, recording_storage<real> auto &s
 /** Reuse the selected-state buffers and resolve each requested ID once per session. */
 template <math::floating_point real> void recorder<real>::initialize(const system<real> &system)
 {
-    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options_;
     const auto &particles = system.particles();
     if (numeric::nonzero(source_size_))
     {
         return check_source(particles);
     }
 
-    if (detail::needs_scales(save))
+    if (detail::needs_scales(options_.save))
     {
-        sampler_ = detail::make_sampler<real>(save, system.units());
+        sampler_ = detail::make_sampler<real>(options_.save, system.units());
     }
 
     const auto source = particles.ids();
-    if (selected.empty())
+    if (options_.particles.empty())
     {
         all_ids_.assign_range(source);
     }
@@ -251,25 +249,24 @@ void recorder<real>::publish(real time, const ode::state<real> &state, recording
 template <math::floating_point real>
 void recorder<real>::initial(real time, const ode::state<real> &state, recording_storage<real> auto &storage)
 {
-    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options_;
     check_state(time, state);
     if constexpr (!detail::diagnostic_storage<decltype(storage), real>)
     {
-        throw_if(diagnostics.save_every != 0, "This destination cannot store solver diagnostics");
+        throw_if(options_.diagnostics.save_every != 0, "This destination cannot store solver diagnostics");
     }
 
     /* Set up storage before the first sample, even when the initial frame is disabled. */
-    if constexpr (requires { storage.initialize(ids(), velocities); })
+    if constexpr (requires { storage.initialize(ids(), options_.save_velocities); })
     {
         if (!observed_time_)
         {
-            storage.initialize(ids(), velocities);
+            storage.initialize(ids(), options_.save_velocities);
         }
     }
-    detail::check_destination(storage, ids(), velocities);
+    detail::check_destination(storage, ids(), options_.save_velocities);
     const auto &source = selection(state);
     const bool scheduled = sampler_ && sampler_->begin(time, source);
-    const bool first = include_start && !observed_time_;
+    const bool first = options_.initial && !observed_time_;
     if (scheduled || first)
     {
         publish(time, source, storage);

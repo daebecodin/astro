@@ -67,20 +67,19 @@ viewport legend_box(const matrix &layout, const legend_rows &rows, viewport rect
     const auto &[origin, size] = rect;
     const auto &[x, y] = origin;
     const auto &[width, height] = size;
-    const auto &[font, pad, gap, sample, row] = metrics;
     const bool across = options.is_horizontal();
     float content = 0;
     for (const auto &entry : rows)
     {
         const auto [pane, item] = entry.front();
         const float length = metrics.length(entry_name(layout.figures()[pane], item));
-        content = across ? content + length + gap : std::max(content, length);
+        content = across ? content + length + metrics.gap : std::max(content, length);
     }
-    const float desired = row * (across ? 1 : rows.size()) + 2 * pad;
+    const float desired = metrics.row * (across ? 1 : rows.size()) + 2 * metrics.pad;
     const float h = legend_length(desired, height * legend_layout::max_height, across);
-    const float w = legend_length(content + 2 * pad, width * legend_layout::max_width, h < desired);
+    const float w = legend_length(content + 2 * metrics.pad, width * legend_layout::max_width, h < desired);
     const auto slot = std::to_underlying(options.location());
-    return {{anchored(x, width, w, pad, slot % 3), anchored(y, height, h, pad, slot / 3)}, {w, h}};
+    return {{anchored(x, width, w, metrics.pad, slot % 3), anchored(y, height, h, metrics.pad, slot / 3)}, {w, h}};
 }
 
 /// Draw a miniature stroke and marker using the plotted item's appearance.
@@ -97,14 +96,15 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
             reference.appearance.color(gray);
         }
     }
-    const auto &[kind, appearance, mapping] = guide ? reference : fig.styles()[index];
+    const auto &settings = guide ? reference : fig.styles()[index];
+    const auto &appearance = settings.appearance;
     auto &list = *ImGui::GetWindowDrawList();
     const auto [x, y] = origin;
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, false));
     const auto paint = [&](double t) {
         return colors.empty() ? base : colors[static_cast<std::size_t>(t * (colors.size() - 1))];
     };
-    if (kind == primitive::line)
+    if (settings.kind == primitive::line)
     {
         stroke line(appearance.pattern().value_or(pattern::solid));
         line.edge(size, 0, 1, [&](double a, double b) {
@@ -112,7 +112,7 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
                          line_width(appearance));
         });
     }
-    const bool marked = kind == primitive::scatter || appearance.marker_every() || appearance.marker_offset();
+    const bool marked = settings.kind == primitive::scatter || appearance.marker_every() || appearance.marker_offset();
     const auto shape = appearance.marker().value_or(marked ? marker::circle : marker::none);
     draw_symbol(list, {x + size / 2, y}, shape, appearance, paint(.5),
                 std::min(marker_radius(appearance), legend_layout::max_marker * ImGui::GetFontSize()));
@@ -134,13 +134,12 @@ void toggle(const legend_entry &entry, std::span<figure_cache> caches)
 void draw_entry(const figure &fig, std::span<figure_cache> caches, const legend_entry &entry, const legend &options,
                 const legend_metrics &metrics, float width)
 {
-    const auto &[font, pad, gap, sample, row] = metrics;
     const auto [pane, item] = entry.front();
-    const auto &[scale, buffers, hidden, camera, labels, extent] = caches[pane];
+    const auto &cache = caches[pane];
     const auto label = entry_name(fig, item);
     const auto [x, y] = ImGui::GetCursorScreenPos();
-    const float length = metrics.length(label), middle = y + row / 2;
-    ImGui::InvisibleButton("entry", {options.is_horizontal() ? length : std::max(1.f, width), row});
+    const float length = metrics.length(label), middle = y + metrics.row / 2;
+    ImGui::InvisibleButton("entry", {options.is_horizontal() ? length : std::max(1.f, width), metrics.row});
     if (ImGui::IsItemClicked() && options.is_interactive())
     {
         toggle(entry, caches);
@@ -155,13 +154,13 @@ void draw_entry(const figure &fig, std::span<figure_cache> caches, const legend_
     {
         ImGui::SetTooltip("%s", label.data());
     }
-    const auto ink = ImGui::GetColorU32(hidden[item] ? ImGuiCol_TextDisabled : ImGuiCol_Text);
+    const auto ink = ImGui::GetColorU32(cache.hidden[item] ? ImGuiCol_TextDisabled : ImGuiCol_Text);
     const std::span<const ImU32> paint =
-        item < buffers.size() ? std::span<const ImU32>(buffers[item]) : std::span<const ImU32>{};
-    swatch(fig, static_cast<int>(item), paint, {x, middle}, sample);
-    list.AddText(ImGui::GetFont(), font, {x + sample + gap, y + gap / 2}, ink, label.data(),
-                 label.data() + label.size());
-    if (hidden[item])
+        item < cache.samples.size() ? std::span<const ImU32>(cache.samples[item]) : std::span<const ImU32>{};
+    swatch(fig, static_cast<int>(item), paint, {x, middle}, metrics.sample);
+    list.AddText(ImGui::GetFont(), metrics.font, {x + metrics.sample + metrics.gap, y + metrics.gap / 2}, ink,
+                 label.data(), label.data() + label.size());
+    if (cache.hidden[item])
     {
         list.AddLine({x, middle}, {x + length, middle}, ink);
     }
@@ -175,8 +174,8 @@ std::string_view entry_name(const figure &fig, std::size_t item)
     {
         return fig.lines()[item]->label;
     }
-    const auto &[axis, value, label, ink, show] = fig.guides()[item - fig.lines().size()];
-    return show ? std::string_view(label) : std::string_view{};
+    const auto &guide = fig.guides()[item - fig.lines().size()];
+    return guide.in_legend ? std::string_view(guide.label) : std::string_view{};
 }
 
 /** Shared and local legends use the same placement, interaction and swatches. */
@@ -185,8 +184,8 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
 {
     const auto &[width, height] = rect.size;
     const legend_metrics metrics(options);
-    const auto &[font, pad, gap, sample, row] = metrics;
-    if (rows.empty() || width < legend_layout::min_width * font || height < legend_layout::min_height * font)
+    if (rows.empty() || width < legend_layout::min_width * metrics.font ||
+        height < legend_layout::min_height * metrics.font)
     {
         return;
     }
@@ -195,7 +194,7 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
     ImGui::SetCursorScreenPos(corner);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, rgba(options.background().value_or(bg)));
     ImGui::PushStyleColor(ImGuiCol_Border, rgba(options.border().value_or(edge)));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, pad});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics.pad, metrics.pad});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
     const bool across = options.is_horizontal();
     const int flags = combine_flags(
@@ -207,10 +206,10 @@ void draw_legend(const matrix &layout, std::span<figure_cache> caches, const leg
             const auto [pane, item] = entry.front();
             if (i && across)
             {
-                ImGui::SameLine(0, gap);
+                ImGui::SameLine(0, metrics.gap);
             }
             ImGui::PushID(static_cast<int>(i));
-            draw_entry(layout.figures()[pane], caches, entry, options, metrics, size.x - 2 * pad);
+            draw_entry(layout.figures()[pane], caches, entry, options, metrics, size.x - 2 * metrics.pad);
             ImGui::PopID();
         }
     }

@@ -26,19 +26,18 @@ struct progress_state
     /// Overwrite the progress line only when the selected refresh interval has elapsed.
     void update(long double time, std::chrono::milliseconds refresh, const format &fmt)
     {
-        auto &[started_at, last_update, first, end, display, shown] = *this;
         const auto now = clock::now();
-        if (now - last_update < refresh)
+        if (now - last < refresh)
         {
             return;
         }
-        last_update = now;
-        const auto fraction = completed_fraction(time, first, end);
+        last = now;
+        const auto fraction = completed_fraction(time, start, target);
         auto &out = fmt.stream();
-        const auto &[factor, unit] = display;
+        const auto &[factor, unit] = units;
         std::print(out, "\rCurrent time        {} {}   {:6.2f}%    ", fmt.number(time * factor), unit, 100 * fraction);
         out.flush();
-        shown = true;
+        visible = true;
     }
 };
 } // namespace io::detail

@@ -41,9 +41,8 @@ template <class R> void print(const particle::particle_batch<R> &bodies, format 
     auto &out = fmt.stream();
     detail::heading(out, "Initial conditions");
     const auto scales = bodies.resolved_units();
-    const auto &[length, mass, time, mode] = scales;
     std::println(out, "Particles           {}\nG                   {}\nUnits               {} {} {}", bodies.size(),
-                 fmt.number(scales.template G<R>()), length.symbol, mass.symbol, time.symbol);
+                 fmt.number(scales.template G<R>()), scales.length.symbol, scales.mass.symbol, scales.time.symbol);
     detail::columns(out, true);
     const auto &[positions, velocities] = bodies.initial_state();
     const auto ids = bodies.ids();
@@ -58,9 +57,8 @@ template <class R> void print(const particle::particle_batch<R> &bodies, format 
 /// Include the restart epoch alongside the saved particles.
 template <class R> void print(const nbody::initial_conditions<R> &state, format fmt = {})
 {
-    const auto &[particles, epoch, gravity] = state;
     std::println(fmt.stream(), "Epoch               {}",
-                 fmt.number(astro::resolve<R>(epoch, particles.resolved_units())));
-    print(particles, fmt);
+                 fmt.number(astro::resolve<R>(state.epoch, state.particles.resolved_units())));
+    print(state.particles, fmt);
 }
 } // namespace io

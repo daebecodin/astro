@@ -121,9 +121,8 @@ constexpr std::uintmax_t chunked_bytes(std::size_t begin, std::size_t end, std::
 /** Bytes in one diagnostic sample: its time and the selected columns. */
 template <math::floating_point real> constexpr std::size_t diagnostic_bytes(const nbody::diagnostic_options &options)
 {
-    const auto &[save_every, timesteps, evaluations, rejections] = options;
-    const std::size_t reals = timesteps ? 2 : 1;
-    const std::size_t counters = std::size_t{evaluations} + std::size_t{rejections};
+    const std::size_t reals = options.timesteps ? 2 : 1;
+    const std::size_t counters = std::size_t{options.evaluations} + std::size_t{options.rejections};
     return reals * sizeof(real) + counters * sizeof(std::uint64_t);
 }
 
@@ -133,9 +132,9 @@ template <math::floating_point real> std::uintmax_t settings_bytes(const nbody::
     constexpr std::size_t id_bytes = sizeof(std::uint64_t);
     constexpr std::size_t name_overhead = 40; /* HDF5 stores a reference, a header and padding with each name. */
     std::uintmax_t bytes = settings.save_times.size() * sizeof(real);
-    for (const auto &[id, name, mass, radius] : settings.particles)
+    for (const auto &body : settings.particles)
     {
-        bytes += id_bytes + name.size() + name_overhead + sizeof(mass) + sizeof(radius);
+        bytes += id_bytes + body.name.size() + name_overhead + sizeof(body.mass) + sizeof(body.radius);
     }
     return bytes;
 }

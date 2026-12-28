@@ -13,25 +13,24 @@ class theme_scope
     /// Apply theme and input changes for one drawing pass.
     explicit theme_scope(const config &settings, bool transparent)
     {
-        const auto &[window, frame, plot, border, grid, axis, ticks, title, text, legend, edge, tooltip, accent,
-                     selection, button, cycle, pad, gap, thickness, rounding] = settings.colors();
+        const auto &colors = settings.colors();
         const auto gui = [&](ImGuiCol id, rgb color) {
             ImGui::PushStyleColor(id, rgba(color));
             ++gui_count_;
         };
-        gui(ImGuiCol_Text, text);
-        gui(ImGuiCol_WindowBg, window);
-        gui(ImGuiCol_FrameBg, frame);
-        gui(ImGuiCol_PopupBg, tooltip);
-        gui(ImGuiCol_Border, edge);
-        gui(ImGuiCol_Button, button);
-        gui(ImGuiCol_ButtonHovered, accent);
-        gui(ImGuiCol_SliderGrab, accent);
-        gui(ImGuiCol_CheckMark, accent);
-        gui(ImGuiCol_Header, button);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, thickness);
+        gui(ImGuiCol_Text, colors.text);
+        gui(ImGuiCol_WindowBg, colors.window);
+        gui(ImGuiCol_FrameBg, colors.frame);
+        gui(ImGuiCol_PopupBg, colors.tooltip);
+        gui(ImGuiCol_Border, colors.legend_border);
+        gui(ImGuiCol_Button, colors.button);
+        gui(ImGuiCol_ButtonHovered, colors.accent);
+        gui(ImGuiCol_SliderGrab, colors.accent);
+        gui(ImGuiCol_CheckMark, colors.accent);
+        gui(ImGuiCol_Header, colors.button);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, colors.rounding);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {colors.spacing, colors.spacing});
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, colors.thickness);
         const auto both = [&](ImPlotCol id, ImPlot3DCol space, rgb color) {
             const bool background = id == ImPlotCol_FrameBg || id == ImPlotCol_PlotBg;
             const auto value = transparent && background ? ImVec4(0, 0, 0, 0) : rgba(color);
@@ -42,20 +41,20 @@ class theme_scope
             }
             ++plot_count_;
         };
-        both(ImPlotCol_FrameBg, ImPlot3DCol_FrameBg, frame);
-        both(ImPlotCol_PlotBg, ImPlot3DCol_PlotBg, plot);
-        both(ImPlotCol_PlotBorder, ImPlot3DCol_PlotBorder, border);
-        both(ImPlotCol_TitleText, ImPlot3DCol_TitleText, title);
-        both(ImPlotCol_InlayText, ImPlot3DCol_InlayText, text);
-        both(ImPlotCol_AxisGrid, ImPlot3DCol_AxisGrid, grid);
-        both(ImPlotCol_AxisText, ImPlot3DCol_AxisText, axis);
-        both(ImPlotCol_AxisTick, ImPlot3DCol_AxisTick, ticks);
-        ImPlot::PushStyleColor(ImPlotCol_Selection, rgba(selection));
-        ImPlot::PushStyleVar(ImPlotStyleVar_PlotPadding, ImVec2{pad, pad});
-        ImPlot::PushStyleVar(ImPlotStyleVar_PlotBorderSize, thickness);
+        both(ImPlotCol_FrameBg, ImPlot3DCol_FrameBg, colors.frame);
+        both(ImPlotCol_PlotBg, ImPlot3DCol_PlotBg, colors.plot);
+        both(ImPlotCol_PlotBorder, ImPlot3DCol_PlotBorder, colors.border);
+        both(ImPlotCol_TitleText, ImPlot3DCol_TitleText, colors.title);
+        both(ImPlotCol_InlayText, ImPlot3DCol_InlayText, colors.text);
+        both(ImPlotCol_AxisGrid, ImPlot3DCol_AxisGrid, colors.grid);
+        both(ImPlotCol_AxisText, ImPlot3DCol_AxisText, colors.axis);
+        both(ImPlotCol_AxisTick, ImPlot3DCol_AxisTick, colors.ticks);
+        ImPlot::PushStyleColor(ImPlotCol_Selection, rgba(colors.selection));
+        ImPlot::PushStyleVar(ImPlotStyleVar_PlotPadding, ImVec2{colors.padding, colors.padding});
+        ImPlot::PushStyleVar(ImPlotStyleVar_PlotBorderSize, colors.thickness);
         if (spatial_)
         {
-            ImPlot3D::PushStyleVar(ImPlot3DStyleVar_PlotPadding, ImVec2{pad, pad});
+            ImPlot3D::PushStyleVar(ImPlot3DStyleVar_PlotPadding, ImVec2{colors.padding, colors.padding});
         }
         auto &map = ImPlot::GetInputMap();
         // ImPlot indexes its pan button even when disabled. Require a modifier

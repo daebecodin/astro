@@ -46,10 +46,9 @@ TEST(PhysicalAnalysis, EquivalentSystemsAndRecordedTimes)
         EXPECT_EQ(physical::measure(history).values.back().center, physical::center_of_mass(sim));
         const auto drift = physical::conservation(history);
         EXPECT_EQ(drift.back().time, epochs.back());
-        const auto &[time, energy_error, relative_energy_error, momentum_drift, angular_momentum_drift,
-                     center_of_mass_drift] = drift.front();
-        EXPECT_EQ(energy_error, joules(0));
-        EXPECT_FALSE(relative_energy_error);
+        const auto &error = drift.front();
+        EXPECT_EQ(error.energy_error, joules(0));
+        EXPECT_FALSE(error.relative_energy_error);
     }
 }
 

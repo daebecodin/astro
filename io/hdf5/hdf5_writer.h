@@ -112,11 +112,10 @@ template <math::floating_point real = double> class hdf5_writer
   public:
     explicit hdf5_writer(const std::filesystem::path &path, hdf5_options options = {})
     {
-        const auto &[compression, overwrite, flush_on_record] = options;
         constexpr unsigned max_compression = 9; /* The strongest gzip level. */
-        astro::throw_if(compression > max_compression, "Invalid HDF5 compression level");
-        detail::check_new_file(path, 0, overwrite);
-        auto mode = overwrite ? File::Overwrite : File::Excl;
+        astro::throw_if(options.compression > max_compression, "Invalid HDF5 compression level");
+        detail::check_new_file(path, 0, options.overwrite);
+        auto mode = options.overwrite ? File::Overwrite : File::Excl;
         output_ = std::make_unique<output_state>(std::filesystem::absolute(path), File(path.string(), mode), options);
     }
 

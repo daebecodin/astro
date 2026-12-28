@@ -171,12 +171,11 @@ TYPED_TEST(DirectGravityTest, EmptyAndSingleBodyClearOutput)
 
 TYPED_TEST(DirectGravityTest, PairBalancesForcesAndReusesStorage)
 {
-    const auto &[ax, ay, az] = this->acc;
-    const auto *storage = ax.data();
+    const auto *storage = this->acc.x.data();
     for (int step = 0; step < 2; ++step)
     {
         this->evaluate();
-        EXPECT_EQ(ax.data(), storage);
+        EXPECT_EQ(this->acc.x.data(), storage);
         this->expect_balanced_pair();
     }
 }

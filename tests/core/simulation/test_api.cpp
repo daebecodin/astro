@@ -17,9 +17,9 @@ TEST(Api, OrbitalHierarchy)
     const auto satellite = bodies.add(planet, moon, {.semi_major_axis = 0.5});
     EXPECT_EQ(bodies.primary(), sun);
     EXPECT_EQ(bodies.size(), 3u);
-    const auto &[name, mass, radius, position, velocity] = get_particle(bodies, satellite);
-    EXPECT_DOUBLE_EQ(position.x, 4.5);
-    EXPECT_DOUBLE_EQ(velocity.y, 6);
+    const auto &placed = get_particle(bodies, satellite);
+    EXPECT_DOUBLE_EQ(placed.position.x, 4.5);
+    EXPECT_DOUBLE_EQ(placed.velocity.y, 6);
     EXPECT_THROW(bodies.set_primary(satellite), std::invalid_argument);
     bodies.set_primary(planet);
     EXPECT_EQ(bodies.size(), 3u);

@@ -16,9 +16,8 @@ system_config<real> resolve_config(const particle::particle_batch<real> &particl
     throw_if(is_empty(particles), "Empty particle batch");
 
     const auto units = particles.resolved_units();
-    const auto &[softening, gravity, angle, _] = options;
     system_config<real> config{units.template G<math::grav::constant_type<real>>(),
-                               softening.template resolve<real>(units), gravity, angle};
+                               options.softening.template resolve<real>(units), options.gravity, options.opening_angle};
     throw_if(!valid_config(config), "Invalid system configuration");
     return config;
 }

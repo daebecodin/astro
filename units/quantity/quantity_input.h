@@ -106,7 +106,8 @@ template <vector V> constexpr auto spatial_coordinates(const V &v)
     }
     else
     {
-        return vec3{v.x, v.y, component_t<V>{}};
+        const auto &[x, y] = v;
+        return vec3{x, y, component_t<V>{}};
     }
 }
 

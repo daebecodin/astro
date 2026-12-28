@@ -43,20 +43,19 @@ class bench_series
     {
         const auto [accepted, sampled, wall] = result.energies();
         const auto labels = detail::labels(result.history());
-        const auto &[length, mass, unit] = labels;
         const bool grid = !sampled.times.empty();
         const auto &[times, energies] = grid ? sampled : accepted;
         const auto [position, velocity] = result.deviations();
         if (!position.empty())
         {
-            position_ = detail::numeric_column(label_, position, length);
+            position_ = detail::numeric_column(label_, position, labels.length);
             velocity_ = detail::numeric_column(label_, velocity, detail::velocity_unit(labels));
         }
         const auto &[endpoints, values] = accepted;
         const auto energy_unit = detail::energy_unit(labels);
-        epochs_ = detail::numeric_column("Simulated time", endpoints, unit);
+        epochs_ = detail::numeric_column("Simulated time", endpoints, labels.time);
         elapsed_ = detail::numeric_column("Elapsed runtime", wall, "s");
-        time_ = detail::numeric_column("Time", times, unit);
+        time_ = detail::numeric_column("Time", times, labels.time);
         accepted_energy_ = detail::numeric_column(label_, values, energy_unit);
         accepted_error_ = relative(label_, values);
         energy_ = grid ? detail::numeric_column(label_, energies, energy_unit) : accepted_energy_;

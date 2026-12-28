@@ -102,9 +102,11 @@ template <math::floating_point real> struct run_settings
     bool operator==(const run_settings &) const = default;
 
     /*
-     * Borrow related fields so callers can unpack only what they use:
+     * Borrow a group of related fields, for code that uses all of them:
      *
      *   const auto &[name, method, dt, adaptive] = settings.solver();
+     *
+     * Code that needs only one or two names the fields, as in settings.initial_dt.
      *
      * Each function returns a tuple of references and copies nothing. The explicit object
      * parameter (C++23) lets one definition serve both mutable and const settings: `self`
@@ -143,9 +145,10 @@ struct run_counts
     /** Add another segment's work to these totals. */
     constexpr run_counts &operator+=(const run_counts &other) noexcept
     {
-        accepted += other.accepted;
-        rejected += other.rejected;
-        evaluations += other.evaluations;
+        const auto &[more_accepted, more_rejected, more_evaluations] = other;
+        accepted += more_accepted;
+        rejected += more_rejected;
+        evaluations += more_evaluations;
         return *this;
     }
 
@@ -156,8 +159,9 @@ struct run_counts
      */
     [[nodiscard]] friend constexpr run_counts operator-(const run_counts &later, const run_counts &earlier) noexcept
     {
-        return {later.accepted - earlier.accepted, later.rejected - earlier.rejected,
-                later.evaluations - earlier.evaluations};
+        const auto &[accepted_now, rejected_now, evaluations_now] = later;
+        const auto &[accepted_before, rejected_before, evaluations_before] = earlier;
+        return {accepted_now - accepted_before, rejected_now - rejected_before, evaluations_now - evaluations_before};
     }
 };
 
@@ -182,11 +186,9 @@ namespace detail
  */
 constexpr void visit_columns(auto &history, const diagnostic_options &options, auto &&visit)
 {
-    auto &[times, timesteps, evaluations, rejections] = history;
-    const auto &[every, use_timesteps, use_evaluations, use_rejections] = options;
-    visit(use_timesteps, timesteps);
-    visit(use_evaluations, evaluations);
-    visit(use_rejections, rejections);
+    visit(options.timesteps, history.timesteps);
+    visit(options.evaluations, history.evaluations);
+    visit(options.rejections, history.rejections);
 }
 
 inline run_counts solver_counts(const auto &solver)
@@ -252,8 +254,8 @@ inline unit_labels recording_units(std::optional<astro::unit_system> units, cons
         return labels;
     }
 
-    const auto &[length, mass, time, mode] = *units;
-    unit_labels result{std::string(length.symbol), std::string(mass.symbol), std::string(time.symbol)};
+    unit_labels result{std::string(units->length.symbol), std::string(units->mass.symbol),
+                       std::string(units->time.symbol)};
     throw_if(labels != unit_labels{} && labels != result, "Recording labels conflict with particle units");
     return result;
 }
@@ -262,24 +264,23 @@ template <math::floating_point real>
 auto make_run_settings(const system<real> &system, const auto &solver, const auto &recorder)
 {
     const auto &options = recorder.options();
-    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options;
     const auto &bodies = system.particles();
     return run_settings<real>{.name = solver.get_name(),
                               .method = solver.get_method(),
                               .initial_dt = solver.get_dt(),
                               .adaptive = make_adaptive_settings<real>(solver),
                               .gravity = system.config(),
-                              .units = recording_units(bodies.units(), labels),
+                              .units = recording_units(bodies.units(), options.units),
                               .references = recording_scales(system.units()),
                               .system_size = bodies.size(),
                               .particles = recorded_particles(bodies, recorder.ids()),
-                              .save_every = step_interval(save),
+                              .save_every = step_interval(options.save),
                               .save_interval = recorder.save_interval(),
                               .save_times = recorder.save_times(),
-                              .velocities = velocities,
-                              .initial = include_start,
-                              .final = include_end,
-                              .diagnostics = diagnostics};
+                              .velocities = options.save_velocities,
+                              .initial = options.initial,
+                              .final = options.final,
+                              .diagnostics = options.diagnostics};
 }
 } // namespace detail
 } // namespace astro::nbody

@@ -46,10 +46,10 @@ TEST(Config, AxisSettingsAndReferences)
                          .fity(false);
     EXPECT_EQ(fig.lines().size(), 1u);
     ASSERT_EQ(fig.guides().size(), 2u);
-    const auto &[axis, value, label, ink, listed] = fig.guides().front();
-    EXPECT_EQ(axis, 1u);
-    EXPECT_TRUE(listed);
-    EXPECT_EQ(ink.pattern(), pattern::dashed);
+    const auto &horizontal = fig.guides().front();
+    EXPECT_EQ(horizontal.axis, 1u);
+    EXPECT_TRUE(horizontal.in_legend);
+    EXPECT_EQ(horizontal.appearance.pattern(), pattern::dashed);
     auto copy = fig;
     const auto &[fit, invert, bounds, zoom, ticks, numbers] = copy.options(1);
     ASSERT_TRUE(ticks && numbers && bounds && zoom);
@@ -75,18 +75,16 @@ TEST(Config, PointArraysAndScalarSize)
 {
     const auto item = scatter("Cloud", x, y).points({.colors = {red, green, blue}}).size_by(series("Mass", x), 2, 8);
     const auto fig = figure::xy().scatter(item);
-    const auto &[kind, ink, mapped] = fig.styles().front();
+    const auto &ink = fig.styles().front().appearance;
     ASSERT_NE(ink.points(), nullptr);
-    const auto &[colors, fills, edges, sizes, opacity] = *ink.points();
-    EXPECT_EQ(sizes, (std::vector<float>{2, 5, 8}));
-    EXPECT_EQ(colors.front(), red);
+    EXPECT_EQ(ink.points()->sizes, (std::vector<float>{2, 5, 8}));
+    EXPECT_EQ(ink.points()->colors.front(), red);
     const auto direct =
         figure::xy().scatter("A", x, y).points({.edges = {blue, white, black}}).size_by(series("Signal", y), 1, 7);
-    const auto &[type, appearance, field] = direct.styles().front();
+    const auto &appearance = direct.styles().front().appearance;
     ASSERT_NE(appearance.points(), nullptr);
-    const auto &[base, fill, outline, radii, alpha] = *appearance.points();
-    EXPECT_EQ(radii, (std::vector<float>{1, 4, 7}));
-    EXPECT_EQ(outline.back(), black);
+    EXPECT_EQ(appearance.points()->sizes, (std::vector<float>{1, 4, 7}));
+    EXPECT_EQ(appearance.points()->edges.back(), black);
     EXPECT_THROW(scatter("A", x, y).points({.sizes = {1, 2}}), std::invalid_argument);
     EXPECT_THROW(scatter("A", x, y).points({.opacity = {1, 2, 3}}), std::invalid_argument);
     EXPECT_THROW(scatter("A", x, y).size_by(series("Mass", x), 10, 3), std::invalid_argument);

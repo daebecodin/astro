@@ -125,22 +125,20 @@ TEST(Bench, CompileTimeSweep)
     EXPECT_TRUE(out.str().contains("Median (s)"));
     for (const auto &row : results)
     {
-        const auto &[name, dt, tol, times, wall, path, grid, failure, peak, final, rms, absolute, accepted_energy,
-                     sampled_energy, reference, position, velocity] = row;
-        ASSERT_TRUE(reference);
-        ASSERT_EQ(position.size(), 6u);
-        EXPECT_EQ(position.front(), 0);
-        EXPECT_EQ(velocity.front(), 0);
-        ASSERT_TRUE(row.complete()) << name << " " << failure;
-        EXPECT_EQ(times.size(), 2u);
+        ASSERT_TRUE(row.reference);
+        ASSERT_EQ(row.position_error.size(), 6u);
+        EXPECT_EQ(row.position_error.front(), 0);
+        EXPECT_EQ(row.velocity_error.front(), 0);
+        ASSERT_TRUE(row.complete()) << row.method << " " << row.failure;
+        EXPECT_EQ(row.trials.size(), 2u);
         EXPECT_GE(row.runtime(), 0);
         EXPECT_GE(row.iqr(), 0);
-        EXPECT_EQ(wall.front(), 0);
-        EXPECT_TRUE(std::ranges::is_sorted(wall));
-        EXPECT_EQ(path->frame_count(), wall.size());
-        EXPECT_NEAR(path->time(wall.size() - 1), .1, 1e-15);
-        EXPECT_EQ(grid->frame_count(), 6u);
-        EXPECT_TRUE(peak.has_value());
+        EXPECT_EQ(row.elapsed.front(), 0);
+        EXPECT_TRUE(std::ranges::is_sorted(row.elapsed));
+        EXPECT_EQ(row.trace->frame_count(), row.elapsed.size());
+        EXPECT_NEAR(row.trace->time(row.elapsed.size() - 1), .1, 1e-15);
+        EXPECT_EQ(row.sampled->frame_count(), 6u);
+        EXPECT_TRUE(row.peak.has_value());
     }
 }
 
@@ -245,10 +243,10 @@ TEST(Bench, AgainstStepsWithoutTolerances)
     ASSERT_EQ(rows.size(), 4u);
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
-        const auto &[method, step, error, failure] = rows[i].settings();
-        EXPECT_EQ(step, i % 2 == 0 ? .02 : .01) << i;
-        EXPECT_FALSE(error.has_value()) << i;
-        EXPECT_TRUE(rows[i].complete()) << failure;
+        const auto &row = rows[i];
+        EXPECT_EQ(row.step, i % 2 == 0 ? .02 : .01) << i;
+        EXPECT_FALSE(row.requested.has_value()) << i;
+        EXPECT_TRUE(rows[i].complete()) << row.failure;
     }
 }
 
@@ -308,10 +306,10 @@ double binary_error(const astro::bench_result<double> &row)
     double error{};
     for (const auto id : path.ids())
     {
-        const auto [radius, y0, z0] = path.position(0, id);
+        const auto start = path.position(0, id);
         const auto [x, y, z] = path.position(last, id);
         const auto [vx, vy, vz] = path.velocity(last, id);
-        const double exact_x = radius * std::cos(t), exact_y = radius * std::sin(t);
+        const double exact_x = start.x * std::cos(t), exact_y = start.x * std::sin(t);
         error = std::max({error, std::hypot(x - exact_x, y - exact_y, z), std::hypot(vx + exact_y, vy - exact_x, vz)});
     }
     return error;

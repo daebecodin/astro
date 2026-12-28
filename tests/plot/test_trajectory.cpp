@@ -22,11 +22,10 @@ void record_positions(auto &target)
 {
     astro::ode::state<float> state;
     state.resize(2);
-    auto &[position, velocity] = state;
     for (float t : {-1.f, 0.f, 4.f})
     {
-        position.set(0, {t, 10 + t, 20 + t});
-        position.set(1, {-t, 30 + t, 40 + t});
+        state.pos.set(0, {t, 10 + t, 20 + t});
+        state.pos.set(1, {-t, 30 + t, 40 + t});
         target.append(t, state);
     }
 }
@@ -51,11 +50,11 @@ void check(const plots::figure &fig, double first, double second, bool spatial =
     {
         EXPECT_TRUE(z.empty());
     }
-    const auto &[other, a, b, c] = *fig.lines().back();
-    EXPECT_EQ(other, "Body 2");
+    const auto &other = *fig.lines().back();
+    EXPECT_EQ(other.label, "Body 2");
     if (spatial)
     {
-        EXPECT_EQ(c.values().back(), 44);
+        EXPECT_EQ(other.z.values().back(), 44);
     }
 }
 
@@ -76,8 +75,7 @@ TEST(TrajectoryPlots, ProjectionOrderAndOwnedSamples)
     check(layout.at(0, 1), -1, 19);
     check(layout.at(1, 0), 9, 19);
     check(layout.at(1, 1), -1, 9, true);
-    const auto [elevation, azimuth] = layout.at(1, 1).initial_view();
-    EXPECT_EQ(azimuth, 15);
+    EXPECT_EQ(layout.at(1, 1).initial_view().azimuth, 15);
 }
 
 TEST(TrajectoryPlots, RecordedNames)
@@ -85,9 +83,9 @@ TEST(TrajectoryPlots, RecordedNames)
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01);
     const auto fig = plots::trajectory::xy(sim.run(.1));
     ASSERT_EQ(fig.lines().size(), 2u);
-    const auto &[name, x, y, z] = *fig.lines().front();
-    EXPECT_EQ(name, "A");
-    EXPECT_FALSE(x.empty());
+    const auto &line = *fig.lines().front();
+    EXPECT_EQ(line.label, "A");
+    EXPECT_FALSE(line.x.empty());
 }
 
 #ifdef ASTRO_TEST_HDF5
@@ -143,13 +141,13 @@ TEST(Stage19, LinkedMeasurements)
                                        {plots::figure::xy().line(time, data.linear_momentum())},
                                        {plots::figure::xy().line(time, data.angular_momentum())}})
                             .sharex();
-    const auto &[clock, steps, evaluations, rejections] = plots::diagnostics(history);
-    EXPECT_GT(clock.size(), time.size());
-    const auto &[t, a, e, i, node, peri, f, period] = plots::orbit(history, history.ids()[0], history.ids()[1]);
-    EXPECT_TRUE(std::isnan(peri.front()));
-    EXPECT_TRUE(std::isnan(node.front()));
-    EXPECT_NEAR(a.front(), 1, 1e-12);
-    EXPECT_NEAR(period.front(), 2 * std::numbers::pi, 1e-12);
+    const auto columns = plots::diagnostics(history);
+    EXPECT_GT(columns.time.size(), time.size());
+    const auto orbit = plots::orbit(history, history.ids()[0], history.ids()[1]);
+    EXPECT_TRUE(std::isnan(orbit.argument_of_periapsis.front()));
+    EXPECT_TRUE(std::isnan(orbit.longitude_of_ascending_node.front()));
+    EXPECT_NEAR(orbit.semi_major_axis.front(), 1, 1e-12);
+    EXPECT_NEAR(orbit.period.front(), 2 * std::numbers::pi, 1e-12);
     auto positions = sim.run(.1, {.save_velocities = false});
     EXPECT_THROW((void)plots::measurements(positions).total_energy(), std::invalid_argument);
 }
@@ -181,9 +179,8 @@ TEST_F(FileProjection, PhysicalReader)
     io::hdf5(file).write(sim.run(hours(2)));
     const io::hdf5_reader<> reader(file);
     const auto fig = plots::trajectory::xy<units::kilometer>(reader);
-    const auto &[name, x, y, z] = *fig.lines()[1];
-    EXPECT_NEAR(x.front(), 149597870.7, 1e-5);
-    EXPECT_EQ(x.unit(), "km");
+    EXPECT_NEAR(fig.lines()[1]->x.front(), 149597870.7, 1e-5);
+    EXPECT_EQ(fig.lines()[1]->x.unit(), "km");
 }
 
 TEST_F(FileProjection, FileConvenience)
@@ -238,9 +235,8 @@ TEST(Stage19, FramesAndUnits)
     const auto history = sim.run(hours(5));
     const auto relative = path::frame(history, history.ids()[0]);
     const auto fig = path::xy<units::kilometer>(relative);
-    const auto &[name, x, y, z] = *fig.lines()[1];
-    EXPECT_NEAR(x.front(), 299195741.4, 1e-5);
-    EXPECT_EQ(x.unit(), "km");
+    EXPECT_NEAR(fig.lines()[1]->x.front(), 299195741.4, 1e-5);
+    EXPECT_EQ(fig.lines()[1]->x.unit(), "km");
     const auto centered = path::frame(history, path::origin::barycentric);
     EXPECT_EQ(path::xyz(centered).lines().size(), 2u);
     EXPECT_EQ(relative.velocity(0, history.ids()[0]), (astro::vec3<double>{}));
@@ -259,8 +255,7 @@ TEST(Stage19, OrdinaryComparisonUsesIndependentClocks)
     const auto energy = compare.energy_error();
     EXPECT_EQ(paths.lines().size(), 6u);
     EXPECT_EQ(energy.lines().size(), 3u);
-    const auto &[label, time, values, z] = *energy.lines()[1];
-    EXPECT_EQ(time.size(), histories[1].frame_count());
+    EXPECT_EQ(energy.lines()[1]->x.size(), histories[1].frame_count());
     plots::comparison pair(histories[0], histories[1]);
     EXPECT_THROW((void)pair.reference(histories[0]).position_error(), std::invalid_argument);
     EXPECT_THROW(pair.xy().animate(), std::invalid_argument);

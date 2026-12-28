@@ -77,7 +77,8 @@ template <math::floating_point real> void trajectory<real>::append(real time, co
 
 template <math::floating_point real> void trajectory<real>::append(detail::chunk_type<real> &&chunk)
 {
-    const auto count = chunk.times.size();
+    const auto &[times, positions, velocities] = chunk;
+    const auto count = times.size();
     const bool aligned = frame_count_ % frames_per_chunk_ == 0;
     throw_if(!aligned || !count || count > frames_per_chunk_, "Invalid trajectory chunk boundary");
 
@@ -85,11 +86,11 @@ template <math::floating_point real> void trajectory<real>::append(detail::chunk
     const auto valid = [](const auto &field, std::size_t size) {
         return field.equal_dimensions() && field.size() == size;
     };
-    throw_if(!valid(chunk.positions, entries) || !valid(chunk.velocities, record_velocities_ ? entries : 0),
+    throw_if(!valid(positions, entries) || !valid(velocities, record_velocities_ ? entries : 0),
              "Invalid trajectory chunk dimensions");
 
     const auto *previous = frame_count_ ? &chunks_.back().times.back() : nullptr;
-    detail::check_times<real>(chunk.times, previous);
+    detail::check_times<real>(times, previous);
     chunks_.push_back(std::move(chunk));
     frame_count_ += count;
 }

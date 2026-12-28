@@ -25,8 +25,8 @@ TEST(Style, ReuseAndPartialOverrides)
                       .style(reference)
                       .style(style().opacity(0).marker(marker::square))
                       .color(red);
-    const auto &[kind, original, mapping] = first.styles().front();
-    const auto &[other_kind, modified, other_mapping] = second.styles().front();
+    const auto &original = first.styles().front().appearance;
+    const auto &modified = second.styles().front().appearance;
     first.marker(marker::up);
     EXPECT_EQ(original.marker_size(), 5);
     EXPECT_EQ(original.color(), rgb(70, 90, 140));
@@ -47,8 +47,8 @@ TEST(Style, GroupPreservesMemberColorsAndCopiesAppearance)
     auto common = style().width(3).marker(marker::plus);
     auto fig = figure::xy().line(series("Time", x), group("Position", {a, b})).style(common);
     common.width(1);
-    const auto &[ka, first, ma] = fig.styles().front();
-    const auto &[kb, second, mb] = fig.styles().back();
+    const auto &first = fig.styles().front().appearance;
+    const auto &second = fig.styles().back().appearance;
     EXPECT_EQ(first.color(), red);
     EXPECT_EQ(second.color(), blue);
     EXPECT_EQ(first.width(), 3);
@@ -60,10 +60,11 @@ TEST(Style, OnlyExplicitStrokeColorReplacesMapping)
 {
     auto fig = figure::xy().scatter("Samples", x, y).color_by(series("Time", x));
     fig.style(style().opacity(.5f).marker_color(orange));
-    const auto &[kind, appearance, mapped] = fig.styles().front();
-    EXPECT_TRUE(mapped);
+    const auto &item = fig.styles().front();
+    const auto &appearance = item.appearance;
+    EXPECT_TRUE(item.mapped);
     fig.style(style().color(gray));
-    EXPECT_FALSE(mapped);
+    EXPECT_FALSE(item.mapped);
     EXPECT_EQ(appearance.color(), gray);
     EXPECT_EQ(appearance.marker_color(), orange);
     EXPECT_EQ(appearance.opacity(), .5f);

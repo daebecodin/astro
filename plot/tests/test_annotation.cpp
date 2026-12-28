@@ -24,10 +24,11 @@ TEST(Annotation, ReusableStyleAndIndependentLabels)
     auto fig = figure::xyz().annotate(label).annotate(2, 3, 4, "Other", event);
     label.until(0);
     ASSERT_EQ(fig.annotations().size(), 2u);
-    const auto &[point, text, style, start, end] = fig.annotations().front();
-    EXPECT_EQ(point, (std::array<double, 3>{1, 2, 3}));
-    EXPECT_EQ(text, "100% complete");
-    EXPECT_FALSE(end);
+    const auto &note = fig.annotations().front();
+    const auto &style = note.appearance;
+    EXPECT_EQ(note.position, (std::array<double, 3>{1, 2, 3}));
+    EXPECT_EQ(note.text, "100% complete");
+    EXPECT_FALSE(note.end);
     EXPECT_EQ(style.color(), white);
     EXPECT_EQ(style.size(), 14);
     EXPECT_EQ(style.opacity(), .9f);

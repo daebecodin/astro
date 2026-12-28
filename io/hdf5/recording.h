@@ -75,14 +75,13 @@ auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solv
     const auto &[name, method, dt, adaptive] = settings->solver();
     const auto &[gravity, labels, refs, size, particles] = settings->source();
     const auto &[every, interval, schedule] = settings->cadence();
-    const auto &[velocities, initial, final] = settings->contents();
     const auto &solver = sim.solver();
     const bool same_integrator = method == solver.get_method() && name == solver.get_name();
     const bool same_steps = dt == solver.get_dt() && adaptive == nbody::detail::make_adaptive_settings<R>(solver);
     astro::throw_if(!same_integrator || !same_steps,
                     "HDF5 recording uses a different integrator or solver settings");
 
-    const bool finished = !interrupted && initial && final;
+    const bool finished = !interrupted && settings->initial && settings->final;
     const bool every_step = every == 1 && !interval && schedule.empty() && samples - 1 == counts.accepted;
     const bool every_particle = size == file.particle_count();
     astro::throw_if(!finished || !every_step || !every_particle,

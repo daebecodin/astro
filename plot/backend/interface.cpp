@@ -109,19 +109,17 @@ bool dataset_controls(item_style &item)
 /// Edit the session palette and theme colors.
 void appearance(theme &colors)
 {
-    auto &[window, frame, plot, border, grid, axis, ticks, title, text, legend, edge, tooltip, accent, selection,
-           button, cycle, pad, gap, thickness, rounding] = colors;
     if (ImGui::Button("Dark preset"))
     {
         colors = theme::dark;
     }
-    edit_color("Plot", plot);
-    edit_color("Frame", frame);
-    edit_color("Grid color", grid);
-    edit_color("Axes", axis);
-    edit_color("Text", text);
-    edit_color("Legend background", legend);
-    edit_color("Accent", accent);
+    edit_color("Plot", colors.plot);
+    edit_color("Frame", colors.frame);
+    edit_color("Grid color", colors.grid);
+    edit_color("Axes", colors.axis);
+    edit_color("Text", colors.text);
+    edit_color("Legend background", colors.legend);
+    edit_color("Accent", colors.accent);
 }
 } // namespace
 
@@ -132,10 +130,9 @@ class controls
     static void axis_panel(figure &fig, int i, bool linked, camera &state)
     {
         auto [axis, options] = fig.axis_settings(i);
-        auto &[label, range, mode] = axis.display;
-        auto &[fit, invert, bounds, zoom, ticks, numbers] = options;
+        auto &display = axis.display;
         ImGui::BeginDisabled(linked || fig.focus().has_value() || fig.equal_scale());
-        int selection = std::to_underlying(mode);
+        int selection = std::to_underlying(display.scaling);
         if (ImGui::Combo("Scale", &selection, "Linear\0Log10\0Symmetric log\0"))
         {
             const auto next = static_cast<scale>(selection);
@@ -146,12 +143,12 @@ class controls
             }
             else
             {
-                mode = next;
+                display.scaling = next;
                 state.manual_zoom = false;
             }
         }
-        auto [lo, hi] = range.value_or(mode == scale::logarithmic ? limits{.1, 10} : limits{-1, 1});
-        bool fixed = range.has_value();
+        auto [lo, hi] = display.range.value_or(display.scaling == scale::logarithmic ? limits{.1, 10} : limits{-1, 1});
+        bool fixed = display.range.has_value();
         if (ImGui::Checkbox("Fixed range", &fixed))
         {
             if (fixed)
@@ -160,37 +157,37 @@ class controls
             }
             else
             {
-                range.reset();
+                display.range.reset();
             }
         }
         if (fixed)
         {
             const bool lower = ImGui::InputDouble("Lower", &lo);
             const bool upper = ImGui::InputDouble("Upper", &hi);
-            if ((lower || upper) && valid_range(lo, hi, mode == scale::logarithmic))
+            if ((lower || upper) && valid_range(lo, hi, display.scaling == scale::logarithmic))
             {
                 axis.set_limits(lo, hi);
             }
         }
         else
         {
-            bool automatic = fit.value_or(fig.auto_fit()) && !state.manual_zoom;
+            bool automatic = options.fit.value_or(fig.auto_fit()) && !state.manual_zoom;
             if (ImGui::Checkbox("Auto fit", &automatic))
             {
-                fit = automatic;
+                options.fit = automatic;
                 state.manual_zoom = false;
             }
         }
         ImGui::EndDisabled();
-        ImGui::Checkbox("Invert", &invert);
-        auto [notation, precision] = numbers.value_or(tick_format{});
+        ImGui::Checkbox("Invert", &options.invert);
+        auto [notation, precision] = options.numbers.value_or(tick_format{});
         int type = std::to_underlying(notation);
         const bool changed = ImGui::Combo("Format", &type, "General\0Fixed\0Scientific\0");
         if (ImGui::SliderInt("Precision", &precision, 0, tick_format::max_precision, "%d",
                              ImGuiSliderFlags_AlwaysClamp) ||
             changed)
         {
-            numbers = tick_format{static_cast<format>(type), precision};
+            options.numbers = tick_format{static_cast<format>(type), precision};
         }
     }
 
@@ -220,22 +217,20 @@ class controls
         {
             return;
         }
-        auto &[scale, buffers, hidden, camera, labels, extent] = cache;
-        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
-        for (const auto &[i, dataset] : enumerate(datasets))
+        for (const auto &[i, dataset] : enumerate(fig.styles_))
         {
             ImGui::PushID(static_cast<int>(i));
-            bool shown = !hidden[i];
+            bool shown = !cache.hidden[i];
             if (ImGui::Checkbox("##visible", &shown))
             {
-                hidden[i] = !shown;
+                cache.hidden[i] = !shown;
             }
             ImGui::SameLine();
             if (ImGui::TreeNode("series", "%s", entry_name(fig, i).data()))
             {
                 if (dataset_controls(dataset))
                 {
-                    buffers.clear();
+                    cache.samples.clear();
                 }
                 ImGui::TreePop();
             }
@@ -250,12 +245,11 @@ class controls
         {
             return;
         }
-        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
-        int choice = std::to_underlying(map);
+        int choice = std::to_underlying(fig.palette_);
         const bool changed = ImGui::Combo("Palette", &choice, palette_names.data(), int(palette_names.size()));
-        if (ImGui::Checkbox("Reverse", &reverse) || changed)
+        if (ImGui::Checkbox("Reverse", &fig.reverse_) || changed)
         {
-            map = static_cast<palette>(choice);
+            fig.palette_ = static_cast<palette>(choice);
             cache.samples.clear();
         }
     }
@@ -267,38 +261,35 @@ class controls
         {
             return;
         }
-        auto [playback, overlay, grid, legend, mouse, pan, zoom, rotation, title, names, ticks, values, colors] =
-            options.panel_flags();
         bool play = options.controls(), tip = options.tooltip();
         if (ImGui::Checkbox("Playback controls", &play))
         {
-            playback = play;
+            options.playback = play;
         }
         if (ImGui::Checkbox("Point overlay", &tip))
         {
-            overlay = tip;
+            options.overlay = tip;
         }
-        ImGui::Checkbox("Coordinates", &mouse);
-        ImGui::Checkbox("Pan", &pan);
-        ImGui::Checkbox("Zoom", &zoom);
-        ImGui::Checkbox("Rotation", &rotation);
-        ImGui::Checkbox("Tick labels", &values);
-        ImGui::Checkbox("Tick marks", &ticks);
-        ImGui::Checkbox("Axis labels", &names);
-        ImGui::Checkbox("Title", &title);
+        ImGui::Checkbox("Coordinates", &options.mouse_coordinates);
+        ImGui::Checkbox("Pan", &options.pan);
+        ImGui::Checkbox("Zoom", &options.zoom);
+        ImGui::Checkbox("Rotation", &options.rotation);
+        ImGui::Checkbox("Tick labels", &options.tick_labels);
+        ImGui::Checkbox("Tick marks", &options.ticks);
+        ImGui::Checkbox("Axis labels", &options.labels);
+        ImGui::Checkbox("Title", &options.title);
     }
 
     /// Show or hide the grid and legend. A shared legend belongs to the window, others to their pane.
     static void visibility_controls(figure &fig, config &options, bool shared)
     {
-        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
-        bool show_grid = grid.value_or(options.grid);
+        bool show_grid = fig.grid_.value_or(options.grid);
         if (ImGui::Checkbox("Grid", &show_grid))
         {
-            grid = show_grid;
+            fig.grid_ = show_grid;
         }
         ImGui::SameLine();
-        bool show = shared ? options.legend : visible.value_or(options.legend);
+        bool show = shared ? options.legend : fig.show_legend_.value_or(options.legend);
         if (!ImGui::Checkbox("Legend", &show))
         {
             return;
@@ -309,7 +300,7 @@ class controls
         }
         else
         {
-            visible = show;
+            fig.show_legend_ = show;
         }
     }
 
@@ -317,18 +308,17 @@ class controls
     /// Apply the built-in controls to the currently selected pane.
     static void edit(figure &fig, figure_cache &cache, const matrix &layout, config &options, legend *shared)
     {
-        auto [grid, visible, legend, box, map, reverse, datasets] = fig.display_settings();
         visibility_controls(fig, options, shared);
         if (fig.spatial() && ImGui::CollapsingHeader("Camera"))
         {
-            camera_controls(cache.orientation, box);
+            camera_controls(cache.orientation, fig.box_);
         }
         axes_section(fig, layout, cache.orientation);
         datasets_section(fig, cache);
         colormap_section(fig, cache);
         if (ImGui::CollapsingHeader("Legend options"))
         {
-            legend_controls(shared ? *shared : legend);
+            legend_controls(shared ? *shared : fig.legend_);
         }
         if (ImGui::CollapsingHeader("Appearance"))
         {

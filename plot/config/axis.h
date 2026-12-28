@@ -111,9 +111,8 @@ struct axis_state
     /// Merge series metadata while preserving explicit axis labels.
     void inherit(const series &source, const std::string &group_name = {})
     {
-        auto &[label, range, scaling] = display;
         const auto [source_name, source_unit] = source.labels();
-        if (scaling == scale::logarithmic)
+        if (display.scaling == scale::logarithmic)
         {
             check_positive(source.values());
         }
@@ -126,7 +125,7 @@ struct axis_state
         merge_name(source_name, group_name);
         if (!manual)
         {
-            label = automatic_label();
+            display.label = automatic_label();
         }
     }
 
@@ -176,10 +175,9 @@ struct axis_state
     /// Validate and store ordered limits in the current scale domain.
     void set_limits(double lower, double upper)
     {
-        auto &[label, range, scaling] = display;
-        throw_if(!valid_range(lower, upper, scaling == scale::logarithmic),
+        throw_if(!valid_range(lower, upper, display.scaling == scale::logarithmic),
                  "Expected finite increasing limits, positive for log axes");
-        range = limits{lower, upper};
+        display.range = limits{lower, upper};
     }
 
     /// Reject nonpositive or nonfinite coordinates before enabling logarithmic scaling.

@@ -244,16 +244,16 @@ template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt
             continue;
         }
 
-        const auto x = radau::differentiate(coefficients_[i], wide(ax));
-        const auto y = radau::differentiate(coefficients_[n + i], wide(ay));
-        const auto z = radau::differentiate(coefficients_[2 * n + i], wide(az));
-        const wide a = math::vec::magnitude(x.acceleration, y.acceleration, z.acceleration);
+        const auto [end_x, jerk_x, snap_x] = radau::differentiate(coefficients_[i], wide(ax));
+        const auto [end_y, jerk_y, snap_y] = radau::differentiate(coefficients_[n + i], wide(ay));
+        const auto [end_z, jerk_z, snap_z] = radau::differentiate(coefficients_[2 * n + i], wide(az));
+        const wide a = math::vec::magnitude(end_x, end_y, end_z);
         if (a == 0)
         {
             continue;
         }
-        const wide rate = radau::dynamical_rate(a, math::vec::magnitude(x.jerk, y.jerk, z.jerk),
-                                                math::vec::magnitude(x.snap, y.snap, z.snap));
+        const wide rate = radau::dynamical_rate(a, math::vec::magnitude(jerk_x, jerk_y, jerk_z),
+                                                math::vec::magnitude(snap_x, snap_y, snap_z));
         if (rate == 0)
         {
             continue;

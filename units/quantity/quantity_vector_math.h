@@ -26,14 +26,18 @@ template <typename A, typename B>
     requires detail::physical_pair<A, B>
 [[nodiscard]] constexpr auto dot(const vec2<A> &a, const vec2<B> &b)
 {
-    return a.x * b.x + a.y * b.y;
+    const auto &[ax, ay] = a;
+    const auto &[bx, by] = b;
+    return ax * bx + ay * by;
 }
 
 template <typename A, typename B>
     requires detail::physical_pair<A, B>
 [[nodiscard]] constexpr auto dot(const vec3<A> &a, const vec3<B> &b)
 {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
+    const auto &[ax, ay, az] = a;
+    const auto &[bx, by, bz] = b;
+    return ax * bx + ay * by + az * bz;
 }
 
 /** Signed planar cross product aₓ bᵧ − aᵧ bₓ. */
@@ -41,7 +45,9 @@ template <typename A, typename B>
     requires detail::physical_pair<A, B>
 [[nodiscard]] constexpr auto cross(const vec2<A> &a, const vec2<B> &b)
 {
-    return a.x * b.y - a.y * b.x;
+    const auto &[ax, ay] = a;
+    const auto &[bx, by] = b;
+    return ax * by - ay * bx;
 }
 
 /** Right-handed product a × b, carrying the product of component units. */
@@ -65,11 +71,13 @@ template <physical_vector V> [[nodiscard]] constexpr auto magnitude(const V &v)
 {
     if constexpr (astro::detail::spatial<V>)
     {
-        return astro::hypot(v.x, v.y, v.z);
+        const auto &[x, y, z] = v;
+        return astro::hypot(x, y, z);
     }
     else
     {
-        return astro::hypot(v.x, v.y);
+        const auto &[x, y] = v;
+        return astro::hypot(x, y);
     }
 }
 

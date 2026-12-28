@@ -17,7 +17,8 @@ constexpr auto restore(const unit_system &scales, const astro::vec3<R> &v)
 {
     if constexpr (std::same_as<R, float>)
     {
-        return scales.restore<U>(astro::vec3<double>{v.x, v.y, v.z});
+        const auto &[x, y, z] = v;
+        return scales.restore<U>(astro::vec3<double>{x, y, z});
     }
     else
     {

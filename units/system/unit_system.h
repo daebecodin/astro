@@ -21,8 +21,7 @@ constexpr binary_scale compound_scale(long double length, long double mass, long
 template <math::floating_point R> constexpr R rescale(long double value, binary_scale from, binary_scale to)
 {
     astro::throw_if(!numeric::finite(value), "Conversion requires a finite magnitude");
-    const bool identical = from.exponent == to.exponent && from.mantissa == to.mantissa;
-    if (identical || numeric::zero(value))
+    if (from == to || numeric::zero(value))
     {
         return numeric::checked_cast<R>(value);
     }

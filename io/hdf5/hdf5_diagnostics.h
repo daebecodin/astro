@@ -42,8 +42,7 @@ diagnostic_datasets create_diagnostics(File &file, const nbody::diagnostic_optio
 
 inline nbody::diagnostic_options diagnostic_settings(const diagnostic_datasets &data)
 {
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    return {cadence, step_column.has_value(), evaluation_column.has_value(), rejection_column.has_value()};
+    return {data.save_every, data.timesteps.has_value(), data.evaluations.has_value(), data.rejections.has_value()};
 }
 
 /**
@@ -53,17 +52,15 @@ inline nbody::diagnostic_options diagnostic_settings(const diagnostic_datasets &
  */
 void visit_recorded_columns(auto &data, auto &samples, auto &&visit)
 {
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    auto &[times, timesteps, evaluations, rejections] = samples;
     const auto visit_recorded = [&visit](auto &column, auto &values) {
         if (column)
         {
             visit(*column, values);
         }
     };
-    visit_recorded(step_column, timesteps);
-    visit_recorded(evaluation_column, evaluations);
-    visit_recorded(rejection_column, rejections);
+    visit_recorded(data.timesteps, samples.timesteps);
+    visit_recorded(data.evaluations, samples.evaluations);
+    visit_recorded(data.rejections, samples.rejections);
 }
 
 template <typename T> void write_column(DataSet &column, std::size_t offset, const std::vector<T> &values)
@@ -123,11 +120,10 @@ inline std::optional<diagnostic_datasets> open_diagnostics(const File &file, con
     const auto group = file.getGroup(schema::diagnostics);
     const HighFive::AtomicType<std::uint64_t> counter;
     diagnostic_datasets data{diagnostic_interval(group), open_diagnostic_times(group, type)};
-    auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    const auto size = vector_length(time_column);
-    step_column = open_column(group, key::timestep, type, size);
-    evaluation_column = open_column(group, key::evaluations, counter, size);
-    rejection_column = open_column(group, key::rejections, counter, size);
+    const auto size = vector_length(data.times);
+    data.timesteps = open_column(group, key::timestep, type, size);
+    data.evaluations = open_column(group, key::evaluations, counter, size);
+    data.rejections = open_column(group, key::rejections, counter, size);
     nbody::detail::check_diagnostic_options(diagnostic_settings(data));
     return data;
 }
