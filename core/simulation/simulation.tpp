@@ -5,8 +5,8 @@
 
 #include "core/cleanup.h"
 #include "simulation.h"
+#include "math/throw_if.h"
 
-#include <stdexcept>
 #include <utility>
 
 namespace astro::nbody
@@ -96,10 +96,7 @@ simulation<real, Solver>::simulation(std::shared_ptr<const nbody::system<real>> 
     : forces_{std::move(system)}, solver_(std::move(solver)), initial_time_(t0), initial_dt_(solver_.get_dt())
 {
     const auto &[source, tree] = forces_;
-    if (!source)
-    {
-        throw std::invalid_argument("Simulation requires a system");
-    }
+    throw_if(!source, "Simulation requires a system");
     solver_.initialize(initial_time_, this->system().initial_state());
 }
 

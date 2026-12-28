@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/physics/mechanics/quantity_mechanics.h"
+#include "math/throw_if.h"
 #include "units/angle/angular_rate.h"
 
 namespace astro
@@ -80,10 +81,7 @@ template <position_vector P, velocity_vector V, gravity_source Source>
 {
     const auto e = math::orbit::eccentricity_vector(detail::si_vector(r), detail::si_vector(v),
                                                     detail::orbital_mu(source).value());
-    if (!numeric::finite(e))
-    {
-        throw std::overflow_error("Eccentricity exceeds representable precision");
-    }
+    throw_if<std::overflow_error>(!numeric::finite(e), "Eccentricity exceeds representable precision");
     return e;
 }
 

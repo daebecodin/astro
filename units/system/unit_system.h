@@ -1,5 +1,6 @@
 #pragma once
 
+#include "math/throw_if.h"
 #include "units/quantity/quantity_vector.h"
 
 #include <utility>
@@ -19,10 +20,7 @@ constexpr binary_scale compound_scale(long double length, long double mass, long
 /** Convert \f$x_A s_A/s_B\f$ without first rounding a reciprocal or overflowing a product. */
 template <math::floating_point R> constexpr R rescale(long double value, binary_scale from, binary_scale to)
 {
-    if (!numeric::finite(value))
-    {
-        throw std::invalid_argument("Conversion requires a finite magnitude");
-    }
+    astro::throw_if(!numeric::finite(value), "Conversion requires a finite magnitude");
     const bool identical = from.exponent == to.exponent && from.mantissa == to.mantissa;
     if (identical || numeric::zero(value))
     {
@@ -106,11 +104,9 @@ struct unit_system
   private:
     constexpr void require_physical() const
     {
-        if (!has_physical_scale() || !units::physical_unit(length) || !units::physical_unit(mass) ||
-            !units::physical_unit(time))
-        {
-            throw std::invalid_argument("Physical conversions require positive finite named scales");
-        }
+        throw_if(!has_physical_scale() || !units::physical_unit(length) || !units::physical_unit(mass) ||
+                 !units::physical_unit(time),
+                 "Physical conversions require positive finite named scales");
     }
 
     static constexpr long double convert_descriptor(long double value, long double from, long double to)
@@ -161,10 +157,7 @@ struct unit_system
     {
         if (!has_physical_scale() || !target.has_physical_scale())
         {
-            if (*this != target)
-            {
-                throw std::invalid_argument("Numerical subsystems require matching units");
-            }
+            throw_if(*this != target, "Numerical subsystems require matching units");
             (void)G<long double>();
             return {};
         }
@@ -186,10 +179,7 @@ struct unit_system
     /** Physical GM is in SI. A numerical GM already uses the current frame. */
     template <math::floating_point R> [[nodiscard]] constexpr R mass_from_gm(long double value, bool physical) const
     {
-        if (!numeric::nonnegative_finite(value))
-        {
-            throw std::invalid_argument("GM must be finite and nonnegative");
-        }
+        throw_if(!numeric::nonnegative_finite(value), "GM must be finite and nonnegative");
         if (physical)
         {
             require_physical();

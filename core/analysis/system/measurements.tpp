@@ -1,6 +1,7 @@
 #pragma once
 
 #include "measurements.h"
+#include "math/throw_if.h"
 
 namespace astro::analysis::detail
 {
@@ -15,10 +16,7 @@ template <math::floating_point real> struct sample_view
 
     constexpr const auto &velocity() const
     {
-        if (!velocities)
-        {
-            throw std::invalid_argument("This measurement requires recorded velocities");
-        }
+        throw_if(!velocities, "This measurement requires recorded velocities");
         return *velocities;
     }
 
@@ -98,19 +96,13 @@ template <math::floating_point real> class recorded_system
     explicit recorded_system(const nbody::trajectory<real> &history) : history_(history)
     {
         const auto &run = history.metadata();
-        if (!run || !run->settings)
-        {
-            throw std::invalid_argument("System measurements require run metadata");
-        }
+        throw_if(!run || !run->settings, "System measurements require run metadata");
 
         const auto &settings = *run->settings;
         const auto id = &nbody::recorded_particle<real>::id;
         const bool complete = settings.system_size == history.particle_count() &&
                               std::ranges::equal(settings.particles, history.ids(), {}, id);
-        if (!complete)
-        {
-            throw std::invalid_argument("System measurements require all particles");
-        }
+        throw_if(!complete, "System measurements require all particles");
 
         masses_.reserve(settings.system_size);
         for (const auto &particle : settings.particles)

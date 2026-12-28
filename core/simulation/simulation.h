@@ -5,6 +5,7 @@
 
 #include "core/simulation/views/access.h"
 #include "core/simulation/views/physical_simulation.h"
+#include "math/throw_if.h"
 
 #include "core/ode/base/ode_fixed.h"
 #include "core/simulation/recording/recorder.h"
@@ -229,10 +230,7 @@ class simulation
     /// Borrow the simulation with physical scales, rejecting systems without references.
     [[nodiscard]] physical_view physical() const &
     {
-        if (!has_physical_units())
-        {
-            throw std::invalid_argument("Physical access requires reference scales");
-        }
+        throw_if(!has_physical_units(), "Physical access requires reference scales");
         return physical_view{*this};
     }
     /// Prevent a borrowed view from outliving its temporary owner.
@@ -373,7 +371,7 @@ class simulation
     /// Reject a null system before accessing its time scale.
     static unit_system checked_units(const std::shared_ptr<const nbody::system<real>> &source)
     {
-        if (!source) throw std::invalid_argument("Simulation requires a system");
+        throw_if(!source, "Simulation requires a system");
         return source->units();
     }
 
@@ -400,7 +398,7 @@ template <math::floating_point R> struct initial_conditions
 template <math::floating_point R, class Solver>
 auto make_sim(std::shared_ptr<const system<R>> source, method<Solver> spec, time_input initial_time = 0)
 {
-    if (!source) throw std::invalid_argument("Simulation requires a system");
+    throw_if(!source, "Simulation requires a system");
     return simulation<R, Solver>(source, spec, source->time_value(initial_time));
 }
 
@@ -412,7 +410,7 @@ auto make_sim(particle::particle_batch<R> &&bodies, method<Solver> spec,
     const auto &[initial_time, settings] = options;
     const auto scales = bodies.resolved_units();
     const auto epoch = astro::resolve<R>(initial_time, scales);
-    if (!numeric::finite(epoch)) throw std::invalid_argument("Initial time must be finite");
+    throw_if(!numeric::finite(epoch), "Initial time must be finite");
     auto solver = spec.template bind<R>(scales);
     return simulation(make_system(bodies, settings), std::move(solver), epoch);
 }

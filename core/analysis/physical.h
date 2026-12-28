@@ -3,6 +3,7 @@
 #include "core/analysis/orbit/orbital.h"
 #include "core/analysis/system/conservation.h"
 #include "core/physics/orbit/quantity_kepler.h"
+#include "math/throw_if.h"
 #include "units/system/output.h"
 
 namespace astro::analysis::physical
@@ -11,10 +12,7 @@ namespace detail
 {
 unit_system references(const auto &source)
 {
-    if (!source.has_physical_units())
-    {
-        throw std::invalid_argument("Physical measurements require reference scales");
-    }
+    throw_if(!source.has_physical_units(), "Physical measurements require reference scales");
     return source.units();
 }
 

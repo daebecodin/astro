@@ -1,6 +1,7 @@
 #pragma once
 
 #include "unit_system.h"
+#include "math/throw_if.h"
 #include "units/quantity/mass_conversion.h"
 
 namespace units
@@ -22,10 +23,7 @@ template <quantity_of<dimensions::time> Time> constexpr long double reference_ti
 
 template <gravity_source Source> constexpr long double reference_gm(const Source &source)
 {
-    if (!numeric::positive_finite(source.value()))
-    {
-        throw std::invalid_argument("Reference mass or GM must be finite and positive");
-    }
+    astro::throw_if(!numeric::positive_finite(source.value()), "Reference mass or GM must be finite and positive");
     return checked_factor(gravitational_parameter(source).value());
 }
 

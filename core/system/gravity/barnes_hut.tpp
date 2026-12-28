@@ -2,10 +2,10 @@
 
 #include "barnes_hut.h"
 #include "direct_gravity.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <numeric>
-#include <stdexcept>
 
 namespace astro::nbody
 {
@@ -140,10 +140,7 @@ void barnes_hut<real>::operator()(const vec3_soa<real> &positions, std::span<con
     detail::check_storage(positions, masses, acceleration);
     const auto eps2 = detail::checked_softening_squared(G, softening);
     detail::check_sources(positions, masses);
-    if (!numeric::nonnegative_finite(opening_angle))
-    {
-        throw std::invalid_argument("Opening angle must be finite and nonnegative");
-    }
+    throw_if(!numeric::nonnegative_finite(opening_angle), "Opening angle must be finite and nonnegative");
 
     nodes_.clear();
     indices_.clear();

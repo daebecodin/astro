@@ -8,6 +8,7 @@
 #include "particle_id.h"
 #include "particle_input.h"
 #include "particle_validation.h"
+#include "math/throw_if.h"
 #include "units/system/unit_system.h"
 
 #include <cstddef>
@@ -139,11 +140,11 @@ template <math::floating_point real = double> class particle_batch
         for (const auto &[i, id] : astro::detail::enumerate(ids))
         {
             const auto [key] = id;
-            if (key >= result.slots_.max_size()) throw std::length_error("Particle ID exceeds slot capacity");
+            throw_if<std::length_error>(key >= result.slots_.max_size(), "Particle ID exceeds slot capacity");
             if (key >= result.slots_.size()) result.slots_.resize(key + 1, invalid_slot);
-            if (result.slots_[key] != invalid_slot) throw std::invalid_argument("Duplicate particle ID");
+            throw_if(result.slots_[key] != invalid_slot, "Duplicate particle ID");
             const auto body = body_at(i);
-            if (!valid_particle(body)) throw std::invalid_argument("Invalid saved particle");
+            throw_if(!valid_particle(body), "Invalid saved particle");
             result.append(id, body);
             result.slots_[key] = i;
         }
@@ -199,6 +200,12 @@ template <math::floating_point real = double> class particle_batch
         requires cartesian_pair<P, V>
     particle<real> resolve(const body_properties &body, const P &position, const V &velocity) const;
 
+    /** Return the primary that orbits are measured from. Orbits without one have no origin. */
+    [[nodiscard]] particle_id required_primary() const
+    {
+        throw_if(!primary_, "Orbital initialization requires a primary");
+        return *primary_;
+    }
     template <typename Orbit> auto orbital_state(particle_id primary, real mass, const Orbit &orbit) const;
 
     template <typename Orbit>

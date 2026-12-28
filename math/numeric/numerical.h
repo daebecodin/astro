@@ -2,6 +2,7 @@
 
 #include "angle_unit.h"
 #include "math/concepts.h"
+#include "math/throw_if.h"
 
 #include "math/vector/vec2.h"
 #include "math/vector/vec3.h"
@@ -97,15 +98,9 @@ template <math::floating_point Target, math::floating_point Source>
 [[nodiscard]] constexpr Target checked_cast(Source value)
 {
     constexpr auto limit = std::numeric_limits<Target>::max();
-    if (!finite(value) || value > limit || value < -limit)
-    {
-        throw std::invalid_argument("Value exceeds simulation precision");
-    }
+    throw_if(!finite(value) || value > limit || value < -limit, "Value exceeds simulation precision");
     const auto result = static_cast<Target>(value);
-    if (nonzero(value) && zero(result))
-    {
-        throw std::invalid_argument("Value below simulation precision");
-    }
+    throw_if(nonzero(value) && zero(result), "Value below simulation precision");
     return result;
 }
 
@@ -298,10 +293,7 @@ namespace detail
 {
 template <math::floating_point real> constexpr void check_root_value(real value)
 {
-    if (!finite(value))
-    {
-        throw std::domain_error("Root function must return finite values");
-    }
+    throw_if<std::domain_error>(!finite(value), "Root function must return finite values");
 }
 
 /** All polynomial coefficients must be finite. */
@@ -334,16 +326,10 @@ constexpr bool bisection_converged(real lower, real midpoint, real upper, real t
 
 template <math::floating_point real> constexpr real checked_sum(real sum, real value)
 {
-    if (!finite(value))
-    {
-        throw std::invalid_argument("Compensated summation requires finite values");
-    }
+    throw_if(!finite(value), "Compensated summation requires finite values");
 
     real next{sum + value};
-    if (!finite(next))
-    {
-        throw std::overflow_error("Compensated sum exceeds the floating-point range");
-    }
+    throw_if<std::overflow_error>(!finite(next), "Compensated sum exceeds the floating-point range");
     return next;
 }
 
@@ -354,10 +340,7 @@ template <math::floating_point real> constexpr std::vector<real> linear_roots(re
         return {-c / b};
     }
 
-    if (zero(c))
-    {
-        throw std::domain_error("The zero polynomial has infinitely many roots");
-    }
+    throw_if<std::domain_error>(zero(c), "The zero polynomial has infinitely many roots");
 
     return {};
 }
@@ -471,24 +454,16 @@ constexpr real bracketed_root(Function &function, real lower, real upper, real l
     {
         return upper;
     }
-    if (!opposite_signs(lower_value, upper_value))
-    {
-        throw std::invalid_argument("Bisection endpoints must bracket a root");
-    }
+    throw_if(!opposite_signs(lower_value, upper_value), "Bisection endpoints must bracket a root");
     return bisect(function, lower, upper, lower_value, tolerance, max_iterations);
 }
 
 template <math::floating_point real>
 constexpr void check_log_bracket(real lower, real upper, real tolerance, std::size_t max_iterations)
 {
-    if (!all_positive_finite(lower, upper))
-    {
-        throw std::invalid_argument("Logarithmic bisection requires finite, positive endpoints");
-    }
-    if (!valid_bisection_inputs(lower, upper, tolerance, max_iterations))
-    {
-        throw std::invalid_argument("Invalid logarithmic bisection bracket or settings");
-    }
+    throw_if(!all_positive_finite(lower, upper), "Logarithmic bisection requires finite, positive endpoints");
+    throw_if(!valid_bisection_inputs(lower, upper, tolerance, max_iterations),
+             "Invalid logarithmic bisection bracket or settings");
 }
 
 /** Neumaier correction retains low-order bits lost in addition. */
@@ -515,10 +490,7 @@ template <math::floating_point real> constexpr void compensated_add(real value, 
  */
 template <math::floating_point real> constexpr std::vector<real> solve_quadratic(real a, real b, real c)
 {
-    if (!detail::valid_quadratic_coefficients(a, b, c))
-    {
-        throw std::invalid_argument("Polynomial coefficients must be finite");
-    }
+    throw_if(!detail::valid_quadratic_coefficients(a, b, c), "Polynomial coefficients must be finite");
 
     if (zero(a))
     {
@@ -541,10 +513,8 @@ template <typename real, typename function_type>
 constexpr real bisection(function_type &&function, real lower, real upper, real tolerance,
                          std::size_t max_iterations = default_bisection_steps)
 {
-    if (!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations))
-    {
-        throw std::invalid_argument("Invalid bisection bracket or settings");
-    }
+    throw_if(!detail::valid_bisection_inputs(lower, upper, tolerance, max_iterations),
+             "Invalid bisection bracket or settings");
 
     real lower_value{static_cast<real>(std::invoke(function, lower))};
     real upper_value{static_cast<real>(std::invoke(function, upper))};

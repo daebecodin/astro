@@ -2,6 +2,7 @@
 
 #include "math/vector/vec_arithmetic.h"
 #include "orbital.h"
+#include "math/throw_if.h"
 
 #include <limits>
 
@@ -30,23 +31,15 @@ template <math::floating_point real> struct pair_view
 
     auto velocity() const
     {
-        if (!velocities)
-        {
-            throw std::invalid_argument("This measurement requires recorded velocities");
-        }
+        throw_if(!velocities, "This measurement requires recorded velocities");
         return relative(*velocities);
     }
 
     real mu() const
     {
-        if (!gravity)
-        {
-            throw std::invalid_argument("Orbital elements require matching particle metadata");
-        }
-        if (!numeric::positive_finite(*gravity))
-        {
-            throw std::domain_error("Orbital elements require positive finite gravity");
-        }
+        throw_if(!gravity, "Orbital elements require matching particle metadata");
+        throw_if<std::domain_error>(!numeric::positive_finite(*gravity),
+                                    "Orbital elements require positive finite gravity");
         return *gravity;
     }
 
@@ -141,10 +134,7 @@ template <math::floating_point real> class recorded_pair
     recorded_pair(const nbody::trajectory<real> &history, particle::particle_id reference, particle::particle_id target)
         : history_(history), first_(access::slot_for(history, reference)), second_(access::slot_for(history, target))
     {
-        if (first_ == second_)
-        {
-            throw std::invalid_argument("Orbital measurements require distinct particles");
-        }
+        throw_if(first_ == second_, "Orbital measurements require distinct particles");
         const auto &run = history.metadata();
         if (!run || !run->settings)
         {
@@ -181,10 +171,7 @@ auto orbital_function<Evaluate>::operator()(const nbody::simulation<real, Solver
     const auto &bodies = sim.system().particles();
     const auto first = bodies.slot_for(reference);
     const auto second = bodies.slot_for(target);
-    if (first == second)
-    {
-        throw std::invalid_argument("Orbital measurements require distinct particles");
-    }
+    throw_if(first == second, "Orbital measurements require distinct particles");
     const auto [time, masses, pos, vel, config] = sample(sim);
     const auto mu = math::grav::gravitational_parameter(masses[first], masses[second], config.G);
     return evaluate(pair_view<real>{time, pos, vel, first, second, mu});

@@ -2,6 +2,7 @@
 
 #include "core/settings.h"
 #include "orbit.h"
+#include "math/throw_if.h"
 #include "units/angle/angle.h"
 
 namespace astro
@@ -56,10 +57,8 @@ constexpr real resolve_axis(real axis, const std::optional<Period> &period, real
     }
 
     const auto tolerance = settings::rounding::orbit_size * epsilon * derived;
-    if (!numeric::less_than_or_equal(std::abs(axis - derived), tolerance))
-    {
-        throw std::invalid_argument("Semi-major axis and orbital period disagree");
-    }
+    throw_if(!numeric::less_than_or_equal(std::abs(axis - derived), tolerance),
+             "Semi-major axis and orbital period disagree");
     return axis;
 }
 

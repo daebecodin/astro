@@ -4,6 +4,7 @@
 #include "math/storage/vec3_soa.h"
 #include "math/vector/vec.h"
 #include "ode_gr_15.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <array>
@@ -191,10 +192,7 @@ template <math::floating_point real>
 void ode_gr15<real>::evaluate_acceleration(ode_function<real> auto &function, real t, const state<real> &state)
 {
     this->evaluate(function, t, state, slope_);
-    if (!slope_.valid_size() || slope_.size() != state.size())
-    {
-        throw std::invalid_argument("State and derivative dimensions must match");
-    }
+    throw_if(!slope_.valid_size() || slope_.size() != state.size(), "State and derivative dimensions must match");
     for (std::size_t i = 0; i < state.size(); ++i)
     {
         if (!numeric::finite(slope_.dvdt.at(i)))

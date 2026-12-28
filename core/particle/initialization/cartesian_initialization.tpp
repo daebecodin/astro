@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/particle/particle_batch.h"
+#include "math/throw_if.h"
 
 namespace astro::particle
 {
@@ -33,10 +34,8 @@ template <math::floating_point real> particle<real> particle_batch<real>::resolv
     const auto scales = resolved_units();
     const auto mass = detail::resolve_mass<real>(body, scales);
     const auto radius = body.radius.resolve<real>(scales);
-    if (!math::physical::valid_mass(mass) || !math::physical::valid_radius(radius))
-    {
-        throw std::invalid_argument("Mass and radius must be finite and nonnegative");
-    }
+    throw_if(!math::physical::valid_mass(mass) || !math::physical::valid_radius(radius),
+             "Mass and radius must be finite and nonnegative");
     return {body.name, mass, radius};
 }
 

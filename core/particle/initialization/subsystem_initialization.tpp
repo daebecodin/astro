@@ -2,6 +2,7 @@
 
 #include "core/particle/particle_batch.h"
 #include "core/physics/mechanics/mechanics.h"
+#include "math/throw_if.h"
 
 #include <numeric>
 
@@ -12,11 +13,7 @@ template <typename Axis>
 std::vector<particle_id> particle_batch<real>::add(const particle_batch &subsystem,
                                                    const math::orbit::orbital_elements<real, Axis> &orbit)
 {
-    if (!primary_)
-    {
-        throw std::invalid_argument("Orbital initialization requires a primary");
-    }
-    return add(*primary_, subsystem, orbit);
+    return add(required_primary(), subsystem, orbit);
 }
 
 /** Remove the source frame before placing each member in the destination frame. */
@@ -25,10 +22,7 @@ template <typename Axis>
 std::vector<particle_id> particle_batch<real>::add(particle_id primary, const particle_batch &subsystem,
                                                    const math::orbit::orbital_elements<real, Axis> &orbit)
 {
-    if (this == &subsystem)
-    {
-        throw std::invalid_argument("Cannot insert a batch into itself");
-    }
+    throw_if(this == &subsystem, "Cannot insert a batch into itself");
     const auto scales = subsystem.resolved_units().conversion_to(resolved_units());
 
     const auto masses = subsystem.masses();

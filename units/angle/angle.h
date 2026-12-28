@@ -1,6 +1,7 @@
 #pragma once
 
 #include "math/numeric/angle_unit.h"
+#include "math/throw_if.h"
 #include "units/quantity/quantity.h"
 
 #include <compare>
@@ -32,10 +33,7 @@ template <angle_unit Unit, math::floating_point Real = double> class angle
     {
         constexpr auto factor = detail::angle_factor<Unit, Target>;
         const auto scaled = value_ * factor;
-        if (numeric::nonzero(value_) && numeric::zero(scaled))
-        {
-            throw std::invalid_argument("Angle below representable precision");
-        }
+        throw_if(numeric::nonzero(value_) && numeric::zero(scaled), "Angle below representable precision");
         return angle<Target, R>{numeric::checked_cast<R>(scaled)};
     }
 
@@ -77,10 +75,7 @@ template <angle_unit Unit, math::floating_point Real = double> class angle
 
     template <math::arithmetic Scalar> [[nodiscard]] constexpr auto operator/(Scalar divisor) const
     {
-        if (numeric::zero(divisor))
-        {
-            throw std::domain_error("Cannot divide an angle by zero");
-        }
+        throw_if<std::domain_error>(numeric::zero(divisor), "Cannot divide an angle by zero");
         return angle<Unit, std::common_type_t<Real, Scalar>>{value_ / divisor};
     }
 

@@ -3,16 +3,14 @@
 
 #include "core/physics/physical_validation.h"
 #include "particle.h"
+#include "math/throw_if.h"
 
 namespace astro::particle
 {
 /** An explicitly supplied zero mass still conflicts with a second source. */
 constexpr void check_gravity_inputs(const body_properties &body)
 {
-    if (body.mass && body.mu)
-    {
-        throw std::invalid_argument("Supply either mass or GM for a body");
-    }
+    throw_if(body.mass && body.mu, "Supply either mass or GM for a body");
 }
 
 /** Require finite coordinates and finite, nonnegative mass and radius. */

@@ -5,9 +5,9 @@
 
 #include "recording/recorder.h"
 #include "core/ode/base/ode_fixed.h"
+#include "math/throw_if.h"
 #include <concepts>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 
 namespace astro::nbody
@@ -59,10 +59,7 @@ constexpr ode::endpoint_policy resolve_endpoint(std::optional<ode::endpoint_poli
     using enum ode::endpoint_policy;
     constexpr bool fixed = fixed_solver<real, Solver>;
     const auto endpoint = requested.value_or(fixed ? fixed_step_nearest : exact);
-    if (!fixed && endpoint != exact)
-    {
-        throw std::invalid_argument("Adaptive solvers require the exact endpoint policy");
-    }
+    throw_if(!fixed && endpoint != exact, "Adaptive solvers require the exact endpoint policy");
     return endpoint;
 }
 

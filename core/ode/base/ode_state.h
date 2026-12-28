@@ -4,6 +4,7 @@
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 #include "math/storage/vec3_soa.h"
+#include "math/throw_if.h"
 #include <cstddef>
 #include <stdexcept>
 #include <type_traits>
@@ -106,10 +107,7 @@ template <math::floating_point real> struct derivative
 /** Reject inconsistent lengths before scanning for non-finite coordinates. */
 template <math::floating_point real> void check_sol_integrity(const state<real> &state)
 {
-    if (!valid_size(state))
-    {
-        throw std::logic_error("Invalid solution");
-    }
+    throw_if<std::logic_error>(!valid_size(state), "Invalid solution");
 
     const auto &[positions, velocities] = state;
     for (std::size_t i = 0; i < state.size(); ++i)
@@ -144,10 +142,7 @@ template <math::floating_point real>
 constexpr void add_scaled(vec3_soa<real> &target, const vec3_soa<real> &source, std::type_identity_t<real> scale)
 {
     const bool compatible = matching_fields(target, source);
-    if (!compatible)
-    {
-        throw std::invalid_argument("Vector field dimensions must match");
-    }
+    throw_if(!compatible, "Vector field dimensions must match");
 
     detail::accumulate_field(target, source, scale);
 }
@@ -157,10 +152,7 @@ template <math::floating_point real>
 constexpr void add_scaled(state<real> &state, const derivative<real> &slope, std::type_identity_t<real> scale)
 {
     const bool compatible = valid_size(state) && valid_size(slope) && state.size() == slope.size();
-    if (!compatible)
-    {
-        throw std::invalid_argument("State and derivative dimensions must match");
-    }
+    throw_if(!compatible, "State and derivative dimensions must match");
 
     auto &[pos, vel] = state;
     const auto &[drdt, dvdt] = slope;

@@ -3,6 +3,7 @@
 
 #include "core/physics/gravity/grav.h"
 #include "core/physics/physical_validation.h"
+#include "math/throw_if.h"
 
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
@@ -30,10 +31,8 @@ template <floating_point real> class jacobi_transform
     explicit jacobi_transform(std::span<const real> masses, grav::constant_type<real> G)
     {
         const bool valid_primary = !masses.empty() && physical::valid_primary_mass(masses[0]);
-        if (!valid_primary || !physical::valid_gravitational_constant(G))
-        {
-            throw std::invalid_argument("Jacobi coordinates require a positive primary mass and G");
-        }
+        throw_if(!valid_primary || !physical::valid_gravitational_constant(G),
+                 "Jacobi coordinates require a positive primary mass and G");
 
         entries_.reserve(masses.size());
         real total{};
@@ -47,10 +46,7 @@ template <floating_point real> class jacobi_transform
     /** μᵢ = G times the cumulative mass through i. Slot zero has no relative orbit. */
     [[nodiscard]] real gravitational_parameter(std::size_t i) const
     {
-        if (i == 0)
-        {
-            throw std::out_of_range("The barycenter has no relative orbit");
-        }
+        throw_if<std::out_of_range>(i == 0, "The barycenter has no relative orbit");
         return entries_.at(i).mu;
     }
 
@@ -95,10 +91,7 @@ template <floating_point real> class jacobi_transform
     {
         const real mu = grav::gravitational_parameter(total, G);
         const bool valid = physical::valid_mass(mass) && numeric::positive_finite(mu);
-        if (!valid)
-        {
-            throw std::invalid_argument("Invalid mass or cumulative gravitational parameter");
-        }
+        throw_if(!valid, "Invalid mass or cumulative gravitational parameter");
         entries_.push_back({mass / total, mu});
     }
 
@@ -112,10 +105,7 @@ template <floating_point real> class jacobi_transform
     void validate(const vec3_soa<real> &values) const
     {
         const bool compatible = !entries_.empty() && equal_dimensions(values) && values.size() == entries_.size();
-        if (!compatible)
-        {
-            throw std::invalid_argument("Jacobi transform requires one vector per mass");
-        }
+        throw_if(!compatible, "Jacobi transform requires one vector per mass");
     }
 };
 } // namespace astro::math::orbit

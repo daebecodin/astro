@@ -3,6 +3,7 @@
 
 #include "core/physics/physical_validation.h"
 #include "core/settings.h"
+#include "math/throw_if.h"
 
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
@@ -109,10 +110,7 @@ template <floating_point real> constexpr std::pair<real, real> bracket_anomaly(r
     {
         lo = hi;
         hi *= 2;
-        if (!numeric::finite(hi))
-        {
-            throw std::range_error("Cannot bracket the Kepler anomaly");
-        }
+        throw_if<std::range_error>(!numeric::finite(hi), "Cannot bracket the Kepler anomaly");
     }
     return {lo, hi};
 }
@@ -179,10 +177,7 @@ constexpr real initial_radius(const vec3<real> &position, const vec3<real> &velo
 {
     const real r0 = vec::magnitude(position);
     const bool valid = physical::valid_orbital_parameters(r0, mu) && numeric::finite(velocity) && numeric::finite(dt);
-    if (!valid)
-    {
-        throw std::invalid_argument("Invalid Kepler drift inputs");
-    }
+    throw_if(!valid, "Invalid Kepler drift inputs");
     return r0;
 }
 
@@ -190,10 +185,7 @@ constexpr real initial_radius(const vec3<real> &position, const vec3<real> &velo
 template <floating_point real> constexpr real reduced_time(real tau, real alpha)
 {
     const bool representable = numeric::finite(alpha) && numeric::finite(tau) && tau != 0;
-    if (!representable)
-    {
-        throw std::range_error("Kepler drift scale out of range");
-    }
+    throw_if<std::range_error>(!representable, "Kepler drift scale out of range");
     if (alpha > 0)
     {
         const real period = 2 * std::numbers::pi_v<real> / (alpha * std::sqrt(alpha));
@@ -213,10 +205,7 @@ constexpr std::pair<vec3<real>, vec3<real>> restore_units(const vec3<real> &q, c
 {
     const auto pos = r0 * q;
     const auto vel = speed * w;
-    if (!numeric::finite(pos) || !numeric::finite(vel))
-    {
-        throw std::range_error("Non-finite Kepler drift result");
-    }
+    throw_if<std::range_error>(!numeric::finite(pos) || !numeric::finite(vel), "Non-finite Kepler drift result");
     return {pos, vel};
 }
 
@@ -229,10 +218,7 @@ constexpr std::pair<vec3<real>, vec3<real>> drift_orbit(const vec3<real> &r, con
     const auto [u1, u2, u3] = solve_kepler(std::abs(tau), alpha, sign * vec::dot(r, v));
     const auto q = math::vec::weighted_sum(1 - u2, r, tau - sign * u3, v);
     const real radius = vec::magnitude(q);
-    if (!numeric::positive_finite(radius))
-    {
-        throw std::range_error("Singular Kepler drift");
-    }
+    throw_if<std::range_error>(!numeric::positive_finite(radius), "Singular Kepler drift");
     const auto w = math::vec::weighted_sum(-sign * u1 / radius, r, 1 - u2 / radius, v);
     return restore_units(q, w, r0, speed);
 }

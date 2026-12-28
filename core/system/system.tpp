@@ -2,8 +2,8 @@
 
 #include "core/system/gravity/direct_gravity.h"
 #include "system.h"
+#include "math/throw_if.h"
 
-#include <stdexcept>
 #include <utility>
 
 namespace astro::nbody
@@ -13,19 +13,13 @@ namespace detail
 template <math::floating_point real>
 system_config<real> resolve_config(const particle::particle_batch<real> &particles, const system_options<real> &options)
 {
-    if (is_empty(particles))
-    {
-        throw std::invalid_argument("Empty particle batch");
-    }
+    throw_if(is_empty(particles), "Empty particle batch");
 
     const auto units = particles.resolved_units();
     const auto &[softening, gravity, angle, _] = options;
     system_config<real> config{units.template G<math::grav::constant_type<real>>(),
                                softening.template resolve<real>(units), gravity, angle};
-    if (!valid_config(config))
-    {
-        throw std::invalid_argument("Invalid system configuration");
-    }
+    throw_if(!valid_config(config), "Invalid system configuration");
     return config;
 }
 
@@ -66,10 +60,7 @@ void system<real>::operator()(real, const ode::state<real> &state, ode::derivati
 {
     const bool compatible =
         valid_size(state) && valid_size(out) && state.size() == particles_.size() && out.size() == state.size();
-    if (!compatible)
-    {
-        throw std::invalid_argument("Incompatible system dimensions");
-    }
+    throw_if(!compatible, "Incompatible system dimensions");
 
     const auto &[pos, vel] = state;
     auto &[drdt, dvdt] = out;

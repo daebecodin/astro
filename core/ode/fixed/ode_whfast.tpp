@@ -2,6 +2,7 @@
 
 #include "core/ode/util/whfast.h"
 #include "ode_whfast.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <utility>
@@ -26,10 +27,7 @@ void ode_whfast<real>::refresh_transform(std::span<const real> masses, constant_
 template <math::floating_point real>
 void ode_whfast<real>::prepare_workspace(std::span<const real> masses, constant_type G)
 {
-    if (masses.size() != this->get_size())
-    {
-        throw std::invalid_argument("WHFast requires one mass per particle");
-    }
+    throw_if(masses.size() != this->get_size(), "WHFast requires one mass per particle");
     slope_.resize(masses.size());
     if (transform_ && gravity_ == G && std::ranges::equal(masses_, masses))
     {

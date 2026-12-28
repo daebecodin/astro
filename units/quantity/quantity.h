@@ -1,6 +1,7 @@
 #pragma once
 
 #include "math/numeric/numerical.h"
+#include "math/throw_if.h"
 #include "units/units.h"
 
 #include <compare>
@@ -88,19 +89,13 @@ template <units::unit_type Unit, math::floating_point Real = double> class quant
 
     template <math::arithmetic Scalar> static constexpr void check_divisor(Scalar divisor)
     {
-        if (numeric::zero(divisor))
-        {
-            throw std::domain_error("Cannot divide by a zero magnitude");
-        }
+        throw_if<std::domain_error>(numeric::zero(divisor), "Cannot divide by a zero magnitude");
     }
 
     /** Preserve the original value when a compound assignment fails. */
     template <math::floating_point Result> constexpr quantity &assign(Result result, bool expect_nonzero = false)
     {
-        if (expect_nonzero && numeric::zero(result))
-        {
-            throw std::invalid_argument("Quantity below representable precision");
-        }
+        throw_if(expect_nonzero && numeric::zero(result), "Quantity below representable precision");
         value_ = numeric::checked_cast<Real>(result);
         return *this;
     }
@@ -111,10 +106,7 @@ template <units::unit_type Unit, math::floating_point Real = double> class quant
         using common = std::common_type_t<Real, TargetReal, Scale>;
         const auto result =
             numeric::checked_cast<TargetReal>(static_cast<common>(value_) * static_cast<common>(factor));
-        if (numeric::nonzero(value_) && numeric::zero(result))
-        {
-            throw std::invalid_argument("Quantity below representable precision");
-        }
+        throw_if(numeric::nonzero(value_) && numeric::zero(result), "Quantity below representable precision");
         return result;
     }
 
@@ -391,10 +383,7 @@ template <units::unit_type A, math::floating_point X, units::unit_type B, math::
 [[nodiscard]] constexpr bool approximately_equal(const quantity<A, X> &a, const quantity<B, Y> &b,
                                                  const quantity<T, Z> &tolerance)
 {
-    if (!numeric::nonnegative_finite(tolerance.value()))
-    {
-        throw std::invalid_argument("Absolute tolerance must be finite and nonnegative");
-    }
+    throw_if(!numeric::nonnegative_finite(tolerance.value()), "Absolute tolerance must be finite and nonnegative");
     using common = quantity<std::conditional_t<(A::scale <= B::scale), A, B>, long double>;
     const auto delta = common{a} - common{b};
     return delta >= -tolerance && delta <= tolerance;

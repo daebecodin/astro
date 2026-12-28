@@ -2,6 +2,7 @@
 #pragma once
 
 #include "math/concepts.h"
+#include "math/throw_if.h"
 #include "math/vector/vec3.h"
 
 #include <algorithm>
@@ -42,10 +43,7 @@ template <typename Function, typename... Fields> constexpr void for_each_axis(Fu
 [[nodiscard]] constexpr std::size_t next_capacity(std::size_t current, std::size_t maximum)
 {
     const bool at_limit = current >= maximum;
-    if (at_limit)
-    {
-        throw std::length_error("Vec3SoA at maximum capacity");
-    }
+    throw_if<std::length_error>(at_limit, "Vec3SoA at maximum capacity");
 
     if (current == 0)
     {
@@ -64,10 +62,7 @@ template <math::arithmetic real> struct vec3_soa_view
     [[nodiscard]] constexpr vec3<real> at(std::size_t index) const
     {
         const bool valid = index < x.size() && index < y.size() && index < z.size();
-        if (!valid)
-        {
-            throw std::out_of_range("Vec3SoA view index out of range");
-        }
+        throw_if<std::out_of_range>(!valid, "Vec3SoA view index out of range");
         return {x[index], y[index], z[index]};
     }
 };
@@ -115,10 +110,7 @@ template <math::arithmetic real> struct vec3_soa
     [[nodiscard]] constexpr vec3_soa_view<real> view(std::size_t offset, std::size_t count) const &
     {
         const bool fits = offset <= size() && count <= size() - offset;
-        if (!equal_dimensions() || !fits)
-        {
-            throw std::out_of_range("Invalid Vec3SoA view");
-        }
+        throw_if<std::out_of_range>(!equal_dimensions() || !fits, "Invalid Vec3SoA view");
         return {std::span(x).subspan(offset, count), std::span(y).subspan(offset, count),
                 std::span(z).subspan(offset, count)};
     }
@@ -156,10 +148,7 @@ template <math::arithmetic real> struct vec3_soa
     {
         const auto &[px, py, pz] = val;
 
-        if (!astro::valid_index(*this, idx))
-        {
-            throw std::out_of_range("Vec3SoA index out of range");
-        }
+        throw_if<std::out_of_range>(!astro::valid_index(*this, idx), "Vec3SoA index out of range");
 
         x[idx] = px;
         y[idx] = py;
@@ -175,10 +164,7 @@ template <math::arithmetic real> struct vec3_soa
     /** Reserve all three coordinates before appending to avoid a partial vector. */
     constexpr void push_back(const vec3<real> &val)
     {
-        if (!astro::equal_dimensions(*this))
-        {
-            throw std::logic_error("Vec3SoA component sizes must match");
-        }
+        throw_if<std::logic_error>(!astro::equal_dimensions(*this), "Vec3SoA component sizes must match");
 
         if (size() == capacity())
         {
@@ -195,14 +181,8 @@ template <math::arithmetic real> struct vec3_soa
     constexpr void prepare_append(const vec3_soa &other)
     {
         const bool compatible = equal_dimensions() && other.equal_dimensions();
-        if (!compatible)
-        {
-            throw std::invalid_argument("Vec3SoA component sizes must match");
-        }
-        if (other.size() > x.max_size() - size())
-        {
-            throw std::length_error("Vec3SoA at maximum capacity");
-        }
+        throw_if(!compatible, "Vec3SoA component sizes must match");
+        throw_if<std::length_error>(other.size() > x.max_size() - size(), "Vec3SoA at maximum capacity");
         const auto required = size() + other.size();
         if (required > capacity())
         {

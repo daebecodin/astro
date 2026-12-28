@@ -2,6 +2,7 @@
 
 #include "core/simulation/recording/record_validation.h"
 #include "trajectory.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <numeric>
@@ -21,10 +22,7 @@ inline std::vector<std::size_t> build_slot_index(std::span<const particle::parti
     const auto id = [ids](std::size_t slot) { return ids[slot]; };
     std::ranges::sort(slots, {}, id);
     const bool duplicate = std::ranges::adjacent_find(slots, {}, id) != slots.end();
-    if (duplicate)
-    {
-        throw std::invalid_argument("Duplicate trajectory particle ID");
-    }
+    throw_if(duplicate, "Duplicate trajectory particle ID");
     return slots;
 }
 
@@ -33,10 +31,7 @@ inline std::size_t particle_slot(std::span<const particle::particle_id> ids, std
 {
     const auto it = std::ranges::lower_bound(slots, id, {}, [ids](std::size_t slot) { return ids[slot]; });
     const bool found = it != slots.end() && ids[*it] == id;
-    if (!found)
-    {
-        throw std::out_of_range("Particle not recorded in trajectory");
-    }
+    throw_if<std::out_of_range>(!found, "Particle not recorded in trajectory");
     return *it;
 }
 } // namespace detail
@@ -45,10 +40,7 @@ template <math::floating_point real>
 trajectory<real>::trajectory(std::span<const particle::particle_id> ids, bool record_velocities)
     : ids_(ids.begin(), ids.end()), slots_by_id_(detail::build_slot_index(ids)), record_velocities_(record_velocities)
 {
-    if (ids_.empty())
-    {
-        throw std::invalid_argument("Empty trajectory selection");
-    }
+    throw_if(ids_.empty(), "Empty trajectory selection");
     frames_per_chunk_ = chunk_type::capacity(particle_count(), record_velocities_);
 }
 
@@ -72,10 +64,7 @@ template <math::floating_point real> auto trajectory<real>::writable_chunk() -> 
 template <math::floating_point real> void trajectory<real>::check_sample(real time, const ode::state<real> &state) const
 {
     const bool compatible = state.valid_size() && state.size() == particle_count();
-    if (!compatible)
-    {
-        throw std::invalid_argument("Trajectory state dimensions do not match the selection");
-    }
+    throw_if(!compatible, "Trajectory state dimensions do not match the selection");
 
     const auto *previous = frame_count_ ? &chunks_.back().times.back() : nullptr;
     detail::check_times<real>({&time, 1}, previous);
@@ -92,19 +81,14 @@ template <math::floating_point real> void trajectory<real>::append(detail::chunk
 {
     const auto count = chunk.times.size();
     const bool aligned = frame_count_ % frames_per_chunk_ == 0;
-    if (!aligned || !count || count > frames_per_chunk_)
-    {
-        throw std::invalid_argument("Invalid trajectory chunk boundary");
-    }
+    throw_if(!aligned || !count || count > frames_per_chunk_, "Invalid trajectory chunk boundary");
 
     const auto entries = count * particle_count();
     const auto valid = [](const auto &field, std::size_t size) {
         return field.equal_dimensions() && field.size() == size;
     };
-    if (!valid(chunk.positions, entries) || !valid(chunk.velocities, record_velocities_ ? entries : 0))
-    {
-        throw std::invalid_argument("Invalid trajectory chunk dimensions");
-    }
+    throw_if(!valid(chunk.positions, entries) || !valid(chunk.velocities, record_velocities_ ? entries : 0),
+             "Invalid trajectory chunk dimensions");
 
     const auto *previous = frame_count_ ? &chunks_.back().times.back() : nullptr;
     detail::check_times<real>(chunk.times, previous);
@@ -114,10 +98,7 @@ template <math::floating_point real> void trajectory<real>::append(detail::chunk
 
 template <math::floating_point real> auto trajectory<real>::frame(std::size_t index) const -> frame_type
 {
-    if (index >= frame_count_)
-    {
-        throw std::out_of_range("Unknown trajectory frame");
-    }
+    detail::check_frame(index, frame_count_);
 
     const auto &chunk = chunks_[index / frames_per_chunk_];
     const auto &[times, pos, vel] = chunk;
@@ -145,10 +126,7 @@ vec3<real> trajectory<real>::position(std::size_t index, particle::particle_id i
 template <math::floating_point real>
 vec3<real> trajectory<real>::velocity(std::size_t index, particle::particle_id id) const
 {
-    if (!record_velocities_)
-    {
-        throw std::logic_error("Trajectory velocities were not recorded");
-    }
+    detail::check_velocities(record_velocities_);
     const auto slot = slot_for(id);
     return coordinate(index, slot, true);
 }

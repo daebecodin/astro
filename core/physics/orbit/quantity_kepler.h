@@ -4,6 +4,7 @@
 #include "kepler.h"
 #include "physical_elements.h"
 #include "quantity_orbit.h"
+#include "math/throw_if.h"
 
 namespace astro
 {
@@ -48,10 +49,7 @@ constexpr conic_data orbital_invariants(const P &position, const V &velocity, co
     const auto e_vector = math::orbit::eccentricity_vector(r, v, mu);
     const auto e = math::orbit::detail::checked_eccentricity(e_vector);
     const auto energy = math::orbit::specific_orbital_energy(r, v, mu);
-    if (!numeric::finite(energy))
-    {
-        throw std::overflow_error("Nonfinite orbital energy");
-    }
+    throw_if<std::overflow_error>(!numeric::finite(energy), "Nonfinite orbital energy");
     return {classify_conic(e, energy, mu / magnitude(r), tolerance), r, h, e_vector, e, energy, mu};
 }
 
@@ -59,10 +57,7 @@ constexpr conic_data orbital_invariants(const P &position, const V &velocity, co
 constexpr auto physical_state(const std::pair<vec3<long double>, vec3<long double>> &state)
 {
     const auto &[r, v] = state;
-    if (!numeric::finite(r) || !numeric::finite(v))
-    {
-        throw std::overflow_error("Nonfinite Cartesian state");
-    }
+    throw_if<std::overflow_error>(!numeric::finite(r) || !numeric::finite(v), "Nonfinite Cartesian state");
     return std::pair{meters(r), meters_per_second(v)};
 }
 } // namespace detail

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "quantity_vector.h"
+#include "math/throw_if.h"
 
 namespace astro
 {
@@ -70,10 +71,7 @@ constexpr long double ratio_value(scalar_ratio auto x)
 
 constexpr long double positive_or_throw(long double value)
 {
-    if (!numeric::positive_finite(value))
-    {
-        throw std::domain_error("Expected a positive finite physical magnitude");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(value), "Expected a positive finite physical magnitude");
     return value;
 }
 } // namespace detail

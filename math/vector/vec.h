@@ -2,6 +2,7 @@
 #pragma once
 
 #include "math/concepts.h"
+#include "math/throw_if.h"
 
 #include "math/numeric/numerical.h"
 #include "vec2.h"
@@ -17,10 +18,7 @@ namespace detail
 {
 template <floating_point real> constexpr void check_normalization_length(real length)
 {
-    if (numeric::zero(length))
-    {
-        throw std::domain_error("Cannot normalize a zero vector");
-    }
+    throw_if<std::domain_error>(numeric::zero(length), "Cannot normalize a zero vector");
 }
 } // namespace detail
 

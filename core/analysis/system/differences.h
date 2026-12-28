@@ -7,6 +7,7 @@
 #include "core/settings.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "math/numeric/error.h"
+#include "math/throw_if.h"
 
 namespace astro::analysis
 {
@@ -49,14 +50,8 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
 {
     const auto frames = a.frame_count();
     const auto ids = a.ids();
-    if (frames != b.frame_count() || ids.size() != b.particle_count())
-    {
-        throw std::invalid_argument("Reference dimensions differ");
-    }
-    if (!same_units(a, b))
-    {
-        throw std::invalid_argument("Reference units differ");
-    }
+    throw_if(frames != b.frame_count() || ids.size() != b.particle_count(), "Reference dimensions differ");
+    throw_if(!same_units(a, b), "Reference units differ");
     std::vector<std::size_t> slots;
     slots.reserve(ids.size());
     for (const auto id : ids)
@@ -75,10 +70,7 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
     {
         const auto &[ta, pa, va] = a.frame(i);
         const auto &[tb, pb, vb] = b.frame(i);
-        if (!same_epoch(ta, tb))
-        {
-            throw std::invalid_argument("Reference sample times differ");
-        }
+        throw_if(!same_epoch(ta, tb), "Reference sample times differ");
         for (const auto &[j, slot] : astro::detail::enumerate(slots))
         {
             positions[i] = std::max(positions[i], math::error::absolute_error(pa.at(j), pb.at(slot)));

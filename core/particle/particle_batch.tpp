@@ -2,6 +2,7 @@
 #pragma once
 
 #include "particle_batch.h"
+#include "math/throw_if.h"
 #include <stdexcept>
 
 namespace astro::particle
@@ -9,10 +10,7 @@ namespace astro::particle
 /** Check the remaining capacity before adding extra to avoid unsigned overflow. */
 template <math::floating_point real> void particle_batch<real>::reserve_ids(std::size_t extra)
 {
-    if (extra > slots_.max_size() - slots_.size())
-    {
-        throw std::length_error("Particle ID capacity exceeded");
-    }
+    throw_if<std::length_error>(extra > slots_.max_size() - slots_.size(), "Particle ID capacity exceeded");
 
     slots_.reserve(slots_.size() + extra);
 }
@@ -93,10 +91,7 @@ template <math::floating_point real> void particle_batch<real>::invalidate(parti
 /** Use the number of IDs ever issued so an erased ID can never refer to a new particle. */
 template <math::floating_point real> particle_id particle_batch<real>::add(const particle<real> &body)
 {
-    if (!valid_particle(body))
-    {
-        throw std::invalid_argument("Invalid particle properties");
-    }
+    throw_if(!valid_particle(body), "Invalid particle properties");
 
     const particle_id id{slots_.size()};
     insert_at(id, body, size());
@@ -125,10 +120,7 @@ std::optional<std::size_t> particle_batch<real>::find_slot(particle_id id) const
 template <math::floating_point real> std::size_t particle_batch<real>::slot_for(particle_id id) const
 {
     const auto slot = find_slot(id);
-    if (!slot)
-    {
-        throw std::out_of_range("Unknown particle ID");
-    }
+    throw_if<std::out_of_range>(!slot, "Unknown particle ID");
 
     return *slot;
 }

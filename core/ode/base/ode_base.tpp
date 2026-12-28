@@ -3,6 +3,7 @@
 
 #include "math/numeric/numerical.h"
 #include "ode_base.h"
+#include "math/throw_if.h"
 #include <stdexcept>
 #include <utility>
 
@@ -21,17 +22,11 @@ namespace detail
 template <math::floating_point real> void check_initial_conditions(real t, const state<real> &initial_state)
 {
     const bool t_finite = numeric::finite(t);
-    if (!t_finite)
-    {
-        throw std::invalid_argument("t must be finite");
-    }
+    throw_if(!t_finite, "t must be finite");
 
     /* Check array lengths here. The pre-solve check scans the particle values. */
     const bool initial_valid = valid_size(initial_state);
-    if (!initial_valid)
-    {
-        throw std::invalid_argument("Invalid initial conditions");
-    }
+    throw_if(!initial_valid, "Invalid initial conditions");
 }
 } // namespace detail
 
@@ -78,10 +73,7 @@ template <typename Integrator, math::floating_point real>
 template <typename Integrator, math::floating_point real> void check_pre_solve(const ode_base<Integrator, real> &solver)
 {
     check_initialized(solver.is_initialized());
-    if (!valid_timestep(solver.get_dt()))
-    {
-        throw std::logic_error("Invalid value for dt");
-    }
+    throw_if<std::logic_error>(!valid_timestep(solver.get_dt()), "Invalid value for dt");
 
     /* Always check the starting state, even when periodic checks are disabled. */
     check_sol_integrity(solver.get_sol());

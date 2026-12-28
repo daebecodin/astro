@@ -2,6 +2,7 @@
 #pragma once
 
 #include "math/concepts.h"
+#include "math/throw_if.h"
 
 #include "math/vector/vec.h"
 #include "numerical.h"
@@ -17,10 +18,7 @@ namespace detail
 {
 template <floating_point real> constexpr void check_reference_magnitude(real magnitude)
 {
-    if (numeric::zero(magnitude))
-    {
-        throw std::domain_error("Relative error requires a nonzero reference vector");
-    }
+    throw_if<std::domain_error>(numeric::zero(magnitude), "Relative error requires a nonzero reference vector");
 }
 } // namespace detail
 
@@ -33,10 +31,7 @@ template <math::floating_point real> constexpr real absolute_error(real value, r
 /** Relative error, |value − reference| / |reference|. The reference must be nonzero. */
 template <math::floating_point real> constexpr real relative_error(real value, real reference)
 {
-    if (numeric::zero(reference))
-    {
-        throw std::domain_error("Relative error requires a nonzero reference value");
-    }
+    throw_if<std::domain_error>(numeric::zero(reference), "Relative error requires a nonzero reference value");
 
     return absolute_error(value, reference) / numeric::absolute_value(reference);
 }
@@ -81,10 +76,7 @@ template <math::floating_point real> constexpr bool valid_tolerances(real atol, 
 /** Reject invalid settings before an error estimate or configuration update. */
 template <math::floating_point real> constexpr void check_tolerances(real atol, real rtol)
 {
-    if (!valid_tolerances(atol, rtol))
-    {
-        throw std::invalid_argument("Error tolerances must be finite, nonnegative and not both zero");
-    }
+    throw_if(!valid_tolerances(atol, rtol), "Error tolerances must be finite, nonnegative and not both zero");
 }
 
 namespace detail
@@ -105,10 +97,7 @@ template <math::floating_point real> constexpr real checked_error_scale(real ini
 {
     real magnitude{std::max(numeric::absolute_value(initial), numeric::absolute_value(high))};
     real scale{atol + rtol * magnitude};
-    if (!numeric::positive_finite(scale))
-    {
-        throw std::domain_error("Error scale must be finite and positive");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(scale), "Error scale must be finite and positive");
     return scale;
 }
 
@@ -119,10 +108,7 @@ constexpr real scaled_component_error(real initial, real high, real low, real at
     const real scale = checked_error_scale(initial, high, atol, rtol);
 
     real error{absolute_error(high, low) / scale};
-    if (!numeric::finite(error))
-    {
-        throw std::domain_error("Embedded error must be finite");
-    }
+    throw_if<std::domain_error>(!numeric::finite(error), "Embedded error must be finite");
 
     return error;
 }
@@ -158,10 +144,8 @@ template <typename real, typename state_type>
 constexpr real scaled_state_error(std::span<const state_type> initial, std::span<const state_type> high,
                                   std::span<const state_type> low, real atol, real rtol)
 {
-    if (!matching_state_sizes(initial.size(), high.size(), low.size()))
-    {
-        throw std::invalid_argument("Embedded solution states must have matching sizes");
-    }
+    throw_if(!matching_state_sizes(initial.size(), high.size(), low.size()),
+             "Embedded solution states must have matching sizes");
 
     check_tolerances(atol, rtol);
 

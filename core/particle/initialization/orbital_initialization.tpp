@@ -3,6 +3,7 @@
 #include "core/particle/particle_batch.h"
 #include "core/physics/gravity/grav.h"
 #include "core/physics/mechanics/mechanics.h"
+#include "math/throw_if.h"
 #include "math/vector/vec_arithmetic.h"
 #include "units/quantity/quantity_input.h"
 
@@ -16,10 +17,7 @@ namespace detail
 {
 template <math::floating_point real> void check_primary(real mass)
 {
-    if (!math::physical::valid_primary_mass(mass))
-    {
-        throw std::invalid_argument("Primary requires a positive finite mass");
-    }
+    throw_if(!math::physical::valid_primary_mass(mass), "Primary requires a positive finite mass");
 }
 
 /** Preserve recovered geometry, including parabolas, in the destination units. */
@@ -70,11 +68,7 @@ template <typename Axis>
 particle_id particle_batch<real>::add(const body_properties &body,
                                       const math::orbit::orbital_elements<real, Axis> &orbit)
 {
-    if (!primary_)
-    {
-        throw std::invalid_argument("Orbital initialization requires a primary");
-    }
-    return add(*primary_, body, orbit);
+    return add(required_primary(), body, orbit);
 }
 
 /** Convert the relative orbit using μ = G(M + m), then restore the primary's motion. */
@@ -105,11 +99,7 @@ template <math::floating_point real>
 template <math::floating_point R>
 particle_id particle_batch<real>::add(const body_properties &body, const physical_orbital_elements<R> &orbit)
 {
-    if (!primary_)
-    {
-        throw std::invalid_argument("Orbital initialization requires a primary");
-    }
-    return add_orbit(*primary_, body, orbit);
+    return add_orbit(required_primary(), body, orbit);
 }
 
 template <math::floating_point real>

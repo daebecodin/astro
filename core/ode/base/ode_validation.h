@@ -4,6 +4,7 @@
 #include "core/settings.h"
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,10 +22,7 @@ template <math::floating_point real> [[nodiscard]] constexpr bool valid_timestep
 /** Reject nonpositive or non-finite timesteps with std::invalid_argument. */
 template <math::floating_point real> constexpr void check_timestep(real dt)
 {
-    if (!valid_timestep(dt))
-    {
-        throw std::invalid_argument("Timestep must be positive and finite");
-    }
+    throw_if(!valid_timestep(dt), "Timestep must be positive and finite");
 }
 
 /** Equal bounds restrict the controller to one timestep. */
@@ -36,10 +34,7 @@ template <math::floating_point real>
 
 template <math::floating_point real> constexpr void check_timestep_bounds(real minimum, real maximum)
 {
-    if (!valid_timestep_bounds(minimum, maximum))
-    {
-        throw std::invalid_argument("Timestep bounds must be positive, finite and ordered");
-    }
+    throw_if(!valid_timestep_bounds(minimum, maximum), "Timestep bounds must be positive, finite and ordered");
 }
 
 /** Apply the solver's bounds even when set_dt is called through OdeBase. */
@@ -52,20 +47,15 @@ constexpr void check_timestep(const Integrator &solver, real dt)
                       solver.get_dt_max();
                   })
     {
-        if (!numeric::in_closed_range(dt, solver.get_dt_min(), solver.get_dt_max()))
-        {
-            throw std::invalid_argument("Timestep outside configured bounds");
-        }
+        throw_if(!numeric::in_closed_range(dt, solver.get_dt_min(), solver.get_dt_max()),
+                 "Timestep outside configured bounds");
     }
 }
 
 /** A non-finite controller result indicates a failed calculation. */
 template <math::floating_point real> constexpr void check_proposed_timestep(real dt)
 {
-    if (!numeric::finite(dt))
-    {
-        throw std::range_error("Proposed timestep must be finite");
-    }
+    throw_if<std::range_error>(!numeric::finite(dt), "Proposed timestep must be finite");
 }
 
 /** Reject overflow and steps lost to floating-point rounding. */
@@ -82,10 +72,7 @@ template <math::floating_point real> real next_time(real t, real dt)
 
     /* A positive timestep can round away at large simulation times. */
     const real next_t = t + dt;
-    if (!time_advances(t, next_t))
-    {
-        throw std::range_error("Timestep must advance time to a finite value");
-    }
+    throw_if<std::range_error>(!time_advances(t, next_t), "Timestep must advance time to a finite value");
     return next_t;
 }
 
@@ -98,16 +85,10 @@ template <math::floating_point real> [[nodiscard]] constexpr real remaining_step
 /** Reject durations lost to rounding before entering the integration loop. */
 template <math::floating_point real> real target_time(real t, real duration)
 {
-    if (!numeric::positive_finite(duration))
-    {
-        throw std::invalid_argument("Invalid value for duration");
-    }
+    throw_if(!numeric::positive_finite(duration), "Invalid value for duration");
 
     const real target = t + duration;
-    if (!time_advances(t, target))
-    {
-        throw std::range_error("Integration target must advance time to a finite value");
-    }
+    throw_if<std::range_error>(!time_advances(t, target), "Integration target must advance time to a finite value");
     return target;
 }
 
@@ -139,10 +120,7 @@ template <math::floating_point real> [[nodiscard]] constexpr bool valid_error(re
 
 template <math::floating_point real> constexpr void check_error(real error)
 {
-    if (!valid_error(error))
-    {
-        throw std::domain_error("Normalized error must be finite and nonnegative");
-    }
+    throw_if<std::domain_error>(!valid_error(error), "Normalized error must be finite and nonnegative");
 }
 
 /** A validated error of one lies exactly on the tolerance boundary. */
@@ -155,22 +133,13 @@ template <math::floating_point real> [[nodiscard]] constexpr bool accept_step(re
 template <math::floating_point real>
 constexpr void check_retry(real dt, real proposed, std::size_t retries, std::size_t limit)
 {
-    if (proposed >= dt)
-    {
-        throw std::runtime_error("Rejected step requires a smaller timestep");
-    }
-    if (retries >= limit)
-    {
-        throw std::runtime_error("Adaptive step retry limit reached");
-    }
+    throw_if<std::runtime_error>(proposed >= dt, "Rejected step requires a smaller timestep");
+    throw_if<std::runtime_error>(retries >= limit, "Adaptive step retry limit reached");
 }
 
 /** Throw std::logic_error until initial conditions have been loaded. */
 constexpr void check_initialized(bool initialized)
 {
-    if (!initialized)
-    {
-        throw std::logic_error("Uninitialized state");
-    }
+    throw_if<std::logic_error>(!initialized, "Uninitialized state");
 }
 } // namespace astro::ode

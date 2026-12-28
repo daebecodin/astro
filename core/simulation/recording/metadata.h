@@ -1,10 +1,10 @@
 #pragma once
 
 #include "core/system/system.h"
+#include "math/throw_if.h"
 
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -58,10 +58,8 @@ struct physical_scales
     /** Labels are display metadata. Only stored reference values define the conversion. */
     [[nodiscard]] constexpr unit_system system() const
     {
-        if (mode != unit_system_mode::physical && mode != unit_system_mode::normalized_physical)
-        {
-            throw std::invalid_argument("Invalid physical unit mode");
-        }
+        throw_if(mode != unit_system_mode::physical && mode != unit_system_mode::normalized_physical,
+                 "Invalid physical unit mode");
         const unit_system result{{meters, "L0"}, {gm, "M0"}, {seconds, "T0"}, mode};
         (void)result.G<long double>();
         return result;
@@ -236,10 +234,7 @@ inline unit_labels recording_units(std::optional<astro::unit_system> units, cons
 
     const auto &[length, mass, time, mode] = *units;
     unit_labels result{std::string(length.symbol), std::string(mass.symbol), std::string(time.symbol)};
-    if (labels != unit_labels{} && labels != result)
-    {
-        throw std::invalid_argument("Recording labels conflict with particle units");
-    }
+    throw_if(labels != unit_labels{} && labels != result, "Recording labels conflict with particle units");
     return result;
 }
 

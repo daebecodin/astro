@@ -1,6 +1,7 @@
 #pragma once
 
 #include "quantity_concepts.h"
+#include "math/throw_if.h"
 #include "units/constants.h"
 
 namespace astro
@@ -10,19 +11,14 @@ namespace detail
 /** A tracer contributes zero. Negative or nonfinite contributions are invalid. */
 template <gravity_source Source> constexpr void check_gravity_source(const Source &source)
 {
-    if (!numeric::nonnegative_finite(source.value()))
-    {
-        throw std::domain_error("Mass and GM must be finite and nonnegative");
-    }
+    throw_if<std::domain_error>(!numeric::nonnegative_finite(source.value()),
+                                "Mass and GM must be finite and nonnegative");
 }
 
 /** Reject overflow and loss of a nonzero source through underflow. */
 constexpr long double checked_gravity_result(long double source, long double result)
 {
-    if (numeric::nonzero(source) && numeric::zero(result))
-    {
-        throw std::invalid_argument("Gravity conversion below representable precision");
-    }
+    throw_if(numeric::nonzero(source) && numeric::zero(result), "Gravity conversion below representable precision");
     return numeric::checked_cast<long double>(result);
 }
 

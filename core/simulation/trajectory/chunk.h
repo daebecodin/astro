@@ -2,6 +2,7 @@
 
 #include "core/settings.h"
 #include "math/storage/vec3_soa.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -12,6 +13,18 @@
 
 namespace astro::nbody::detail
 {
+/** Frames are numbered from zero to count - 1. */
+inline void check_frame(std::size_t index, std::size_t count)
+{
+    throw_if<std::out_of_range>(index >= count, "Unknown trajectory frame");
+}
+
+/** Velocities are optional in a recording, so reading them needs this check first. */
+inline void check_velocities(bool recorded)
+{
+    throw_if<std::logic_error>(!recorded, "Trajectory velocities were not recorded");
+}
+
 /** Consecutive frames share coordinate buffers in the trajectory's particle order. */
 template <math::floating_point real> struct chunk_type
 {
@@ -27,19 +40,13 @@ template <math::floating_point real> struct chunk_type
 
         [[nodiscard]] vec3<real> at(std::size_t frame, std::size_t slot) const
         {
-            if (frame >= x.extent(0) || slot >= x.extent(1))
-            {
-                throw std::out_of_range("Unknown trajectory coordinate");
-            }
+            throw_if<std::out_of_range>(frame >= x.extent(0) || slot >= x.extent(1), "Unknown trajectory coordinate");
             return {x[frame, slot], y[frame, slot], z[frame, slot]};
         }
 
         [[nodiscard]] vec3_soa_view<real> row(std::size_t frame) const
         {
-            if (frame >= x.extent(0))
-            {
-                throw std::out_of_range("Unknown trajectory frame");
-            }
+            check_frame(frame, x.extent(0));
             const auto slice = [frame](axis a) -> std::span<const real> {
                 return {a.data_handle() + frame * a.stride(0), a.extent(1)};
             };

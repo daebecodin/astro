@@ -2,6 +2,7 @@
 
 #include "core/simulation/views/access.h"
 #include "core/simulation/views/physical_trajectory.h"
+#include "math/throw_if.h"
 
 #include "chunk.h"
 #include "core/ode/base/ode_state.h"
@@ -30,10 +31,7 @@ template <math::floating_point real = double> class trajectory
 
     [[nodiscard]] physical_view physical() const &
     {
-        if (!has_physical_units())
-        {
-            throw std::invalid_argument("Physical access requires reference scales");
-        }
+        throw_if(!has_physical_units(), "Physical access requires reference scales");
         return physical_view{*this};
     }
     physical_view physical() const && = delete;
@@ -62,10 +60,7 @@ template <math::floating_point real = double> class trajectory
     /** Restore numerical reference scales. Original display labels live in metadata. */
     [[nodiscard]] unit_system units() const
     {
-        if (!has_physical_units())
-        {
-            throw std::invalid_argument("Missing trajectory reference scales");
-        }
+        throw_if(!has_physical_units(), "Missing trajectory reference scales");
         return metadata_->settings->references->system();
     }
 
@@ -139,10 +134,7 @@ template <math::floating_point real = double> class trajectory
     void append_diagnostic(real time, real dt, run_counts counts, const diagnostic_options &options)
     {
         const bool first = diagnostics_.times.empty() && !metadata_;
-        if (!first && diagnostic_settings() != options)
-        {
-            throw std::invalid_argument("Diagnostic settings changed");
-        }
+        throw_if(!first && diagnostic_settings() != options, "Diagnostic settings changed");
         diagnostics_.append(time, dt, counts, options);
         if (first)
         {
@@ -165,10 +157,7 @@ template <math::floating_point real = double> class trajectory
 
     [[nodiscard]] real time(std::size_t index) const
     {
-        if (index >= frame_count_)
-        {
-            throw std::out_of_range("Unknown trajectory frame");
-        }
+        detail::check_frame(index, frame_count_);
         return chunks_[index / frames_per_chunk_].times[index % frames_per_chunk_];
     }
 
@@ -201,15 +190,9 @@ template <math::floating_point real = double> class trajectory
     const recorded_particle<real> &body(particle::particle_id id) const
     {
         const auto slot = slot_for(id);
-        if (!metadata_ || !metadata_->settings)
-        {
-            throw std::invalid_argument("Missing recorded particle properties");
-        }
+        throw_if(!metadata_ || !metadata_->settings, "Missing recorded particle properties");
         const auto &bodies = metadata_->settings->particles;
-        if (slot >= bodies.size() || bodies[slot].id != id)
-        {
-            throw std::invalid_argument("Recorded particle order mismatch");
-        }
+        throw_if(slot >= bodies.size() || bodies[slot].id != id, "Recorded particle order mismatch");
         return bodies[slot];
     }
     using chunk_type = detail::chunk_type<real>;
@@ -228,10 +211,7 @@ template <math::floating_point real = double> class trajectory
 
     [[nodiscard]] vec3<real> coordinate(std::size_t index, std::size_t slot, bool velocity) const
     {
-        if (index >= frame_count_)
-        {
-            throw std::out_of_range("Unknown trajectory frame");
-        }
+        detail::check_frame(index, frame_count_);
         const auto &chunk = chunks_[index / frames_per_chunk_];
         const auto &field = velocity ? chunk.velocities : chunk.positions;
         return chunk.grid(field, particle_count()).at(index % frames_per_chunk_, slot);

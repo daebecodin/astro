@@ -1,6 +1,7 @@
 #pragma once
 
 #include "physical.h"
+#include "math/throw_if.h"
 
 namespace astro::analysis
 {
@@ -12,10 +13,7 @@ template <typename Source> class analysis_view
   public:
     explicit analysis_view(const Source &source) : source_(source)
     {
-        if (!source.has_physical_units())
-        {
-            throw std::invalid_argument("Physical analysis requires reference scales");
-        }
+        throw_if(!source.has_physical_units(), "Physical analysis requires reference scales");
     }
     analysis_view(const Source &&) = delete;
 

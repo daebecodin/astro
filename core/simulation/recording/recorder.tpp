@@ -3,6 +3,7 @@
 #include "math/numeric/numerical.h"
 #include "record_validation.h"
 #include "recorder.h"
+#include "math/throw_if.h"
 #include "units/quantity/quantity_input.h"
 
 #include <algorithm>
@@ -22,10 +23,7 @@ inline void check_record_options(const record_options &options)
     const std::optional<double> interval = spacing.transform([](const auto &time) { return time.value; });
     check_cadence(every, interval, !schedule.empty());
 
-    if (cadence && diagnostics.save_every)
-    {
-        throw std::invalid_argument("Select one diagnostic interval");
-    }
+    throw_if(cadence && diagnostics.save_every, "Select one diagnostic interval");
     if (options.diagnostic_interval())
     {
         check_diagnostic_options(options.resolved_diagnostics());
@@ -34,10 +32,7 @@ inline void check_record_options(const record_options &options)
     auto sorted = selected;
     std::ranges::sort(sorted);
     const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
-    if (duplicate)
-    {
-        throw std::invalid_argument("Duplicate recording particle ID");
-    }
+    throw_if(duplicate, "Duplicate recording particle ID");
 }
 
 template <typename Storage, typename real>
@@ -52,24 +47,15 @@ void check_destination(const auto &storage, std::span<const particle::particle_i
                       { storage.is_open() } -> std::convertible_to<bool>;
                   })
     {
-        if (!storage.is_open())
-        {
-            throw std::logic_error("Recording storage is unavailable");
-        }
+        throw_if<std::logic_error>(!storage.is_open(), "Recording storage is unavailable");
     }
     if constexpr (requires { storage.ids(); })
     {
-        if (!std::ranges::equal(storage.ids(), ids))
-        {
-            throw std::invalid_argument("Recording particle order differs from storage");
-        }
+        throw_if(!std::ranges::equal(storage.ids(), ids), "Recording particle order differs from storage");
     }
     if constexpr (requires { storage.has_velocities(); })
     {
-        if (storage.has_velocities() != velocities)
-        {
-            throw std::invalid_argument("Recording velocity setting differs from storage");
-        }
+        throw_if(storage.has_velocities() != velocities, "Recording velocity setting differs from storage");
     }
 }
 } // namespace detail
@@ -92,10 +78,7 @@ recorder<real>::recorder(record_options options, std::vector<real> save_times) :
 {
     const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, cadence,
                  diagnostics] = options_;
-    if (every != 1 || spacing || !schedule.empty())
-    {
-        throw std::invalid_argument("Select one recording cadence");
-    }
+    throw_if(every != 1 || spacing || !schedule.empty(), "Select one recording cadence");
     sampler_.emplace(std::move(save_times));
 }
 
@@ -130,15 +113,9 @@ template <math::floating_point real>
 void recorder<real>::begin_run(const std::shared_ptr<const system<real>> &system, const auto &solver,
                                std::uint64_t run_id)
 {
-    if (metadata_ && run_id_ != run_id)
-    {
-        throw std::invalid_argument("Reset recorder before changing simulation runs");
-    }
+    throw_if(metadata_ && run_id_ != run_id, "Reset recorder before changing simulation runs");
     const bool changed = metadata_ && (source_.lock() != system || metadata_->settings->method != solver.get_method());
-    if (!system || changed)
-    {
-        throw std::invalid_argument("Reset recorder before changing system or solver");
-    }
+    throw_if(!system || changed, "Reset recorder before changing system or solver");
     baseline_ = detail::solver_counts(solver);
     if (!metadata_)
     {
@@ -235,35 +212,20 @@ void recorder<real>::check_source(const particle::particle_batch<real> &particle
 {
     const auto source = particles.ids();
     const auto selected = ids();
-    if (source.size() != source_size_)
-    {
-        throw std::invalid_argument("Reset recorder after changing systems");
-    }
+    throw_if(source.size() != source_size_, "Reset recorder after changing systems");
     for (std::size_t i = 0; i < selected.size(); ++i)
     {
-        if (source[slots_.empty() ? i : slots_[i]] != selected[i])
-        {
-            throw std::invalid_argument("Recorded particle order changed");
-        }
+        throw_if(source[slots_.empty() ? i : slots_[i]] != selected[i], "Recorded particle order changed");
     }
 }
 
 template <math::floating_point real> void recorder<real>::check_state(real time, const ode::state<real> &state) const
 {
-    if (numeric::zero(source_size_))
-    {
-        throw std::logic_error("Initialize recorder before sampling");
-    }
+    throw_if<std::logic_error>(numeric::zero(source_size_), "Initialize recorder before sampling");
     const bool compatible = state.valid_size() && state.size() == source_size_;
-    if (!compatible)
-    {
-        throw std::invalid_argument("Recording state does not match system");
-    }
+    throw_if(!compatible, "Recording state does not match system");
     const bool rewind = observed_time_ && time < *observed_time_;
-    if (!numeric::finite(time) || rewind)
-    {
-        throw std::invalid_argument("Invalid recording time or missing recorder reset");
-    }
+    throw_if(!numeric::finite(time) || rewind, "Invalid recording time or missing recorder reset");
 }
 
 template <math::floating_point real> const ode::state<real> &recorder<real>::selection(const ode::state<real> &state)
@@ -306,10 +268,7 @@ void recorder<real>::initial(real time, const ode::state<real> &state, recording
     check_state(time, state);
     if constexpr (!detail::diagnostic_storage<decltype(storage), real>)
     {
-        if (options_.diagnostic_interval())
-        {
-            throw std::invalid_argument("This destination cannot store solver diagnostics");
-        }
+        throw_if(options_.diagnostic_interval(), "This destination cannot store solver diagnostics");
     }
 
     /* Set up storage before the first sample, even when the initial frame is disabled. */

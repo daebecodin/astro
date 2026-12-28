@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/physics/physical_validation.h"
+#include "math/throw_if.h"
 #include "math/vector/coordinates.h"
 #include "units/constant_values.h"
 
@@ -46,10 +47,7 @@ template <math::floating_point real> [[nodiscard]] constexpr real accel_mag(real
 /** Square the softening length after checking it is finite and nonnegative. */
 template <math::floating_point real> constexpr real checked_softening_squared(real softening)
 {
-    if (!math::physical::valid_softening(softening))
-    {
-        throw std::invalid_argument("Softening must be finite and nonnegative");
-    }
+    throw_if(!math::physical::valid_softening(softening), "Softening must be finite and nonnegative");
 
     return softening * softening;
 }
@@ -233,10 +231,8 @@ template <floating_point real>
 constexpr real potential(std::span<const real> masses, const auto &positions, real softening, constant_type<real> g)
 {
     math::detail::check_size(masses.size(), positions.size());
-    if (!physical::valid_gravitational_constant(g) || !physical::valid_softening(softening))
-    {
-        throw std::invalid_argument("Invalid gravity settings");
-    }
+    throw_if(!physical::valid_gravitational_constant(g) || !physical::valid_softening(softening),
+             "Invalid gravity settings");
     for (std::size_t i = 0; i < masses.size(); ++i)
     {
         if (!physical::valid_mass(masses[i]) || !numeric::finite(positions[i]))

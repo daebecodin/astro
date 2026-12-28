@@ -3,6 +3,7 @@
 
 #include "dimension.h"
 #include "math/numeric/numerical.h"
+#include "math/throw_if.h"
 
 #include <cmath>
 #include <concepts>
@@ -10,7 +11,6 @@
 #include <limits>
 #include <numeric>
 #include <ratio>
-#include <stdexcept>
 #include <string_view>
 #include <type_traits>
 
@@ -82,10 +82,7 @@ concept named_unit = requires {
 
 template <math::floating_point Real> [[nodiscard]] constexpr Real checked_factor(Real factor)
 {
-    if (!numeric::positive_finite(factor))
-    {
-        throw std::invalid_argument("Unit conversion factor is out of range");
-    }
+    astro::throw_if(!numeric::positive_finite(factor), "Unit conversion factor is out of range");
     return factor;
 }
 
@@ -133,10 +130,7 @@ constexpr binary_scale split_scale(long double value)
 template <math::floating_point Real> constexpr Real compose_scale(binary_scale scale)
 {
     auto [mantissa, exponent] = scale;
-    if (!valid_exponent<Real>(exponent))
-    {
-        throw std::invalid_argument("Unit power is out of range");
-    }
+    astro::throw_if(!valid_exponent<Real>(exponent), "Unit power is out of range");
 
     if !consteval
     {
@@ -323,10 +317,8 @@ template <unit_descriptor From, unit_descriptor To>
     requires dimensions::same_dimension<From, To>
 [[nodiscard]] constexpr auto conversion_factor(const From &from, const To &to)
 {
-    if (!physical_unit(from) || !physical_unit(to))
-    {
-        throw std::invalid_argument("Conversion requires named, positive finite unit scales");
-    }
+    astro::throw_if(!physical_unit(from) || !physical_unit(to),
+                    "Conversion requires named, positive finite unit scales");
     return detail::checked_factor(from.si_scale() / to.si_scale());
 }
 

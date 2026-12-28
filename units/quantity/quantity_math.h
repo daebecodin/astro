@@ -1,6 +1,7 @@
 #pragma once
 
 #include "quantity.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,18 +30,9 @@ template <typename Ratio, math::floating_point Real> constexpr void check_power_
 {
     constexpr bool even_root = Ratio::den % 2 == 0;
     constexpr bool negative_power = Ratio::num < 0;
-    if (!numeric::finite(x))
-    {
-        throw std::domain_error("Quantity power requires a finite magnitude");
-    }
-    if (even_root && numeric::less_than(x, Real{0}))
-    {
-        throw std::domain_error("Even root of a negative quantity");
-    }
-    if (negative_power && numeric::zero(x))
-    {
-        throw std::domain_error("Negative power of a zero quantity");
-    }
+    throw_if<std::domain_error>(!numeric::finite(x), "Quantity power requires a finite magnitude");
+    throw_if<std::domain_error>(even_root && numeric::less_than(x, Real{0}), "Even root of a negative quantity");
+    throw_if<std::domain_error>(negative_power && numeric::zero(x), "Negative power of a zero quantity");
 }
 
 /** Evaluate \f$x^{p/q}\f$ for finite, strictly positive x. */
@@ -88,10 +80,7 @@ template <typename Ratio, math::floating_point Real> constexpr Real power_value(
     }
 
     const auto magnitude = positive_power<Ratio>(numeric::absolute_value(x));
-    if (!numeric::positive_finite(magnitude))
-    {
-        throw std::invalid_argument("Quantity power is out of range");
-    }
+    throw_if(!numeric::positive_finite(magnitude), "Quantity power is out of range");
     constexpr bool odd_power = Ratio::num % 2 != 0;
     return odd_power && numeric::less_than(x, Real{0}) ? -magnitude : magnitude;
 }
@@ -208,10 +197,7 @@ template <units::unit_type A, math::floating_point X, units::unit_type B, math::
 {
     using result = quantity<A, std::common_type_t<X, Y, Z>>;
     const bool ordered = lower <= upper;
-    if (!ordered)
-    {
-        throw std::invalid_argument("Quantity bounds require lower <= upper");
-    }
+    throw_if(!ordered, "Quantity bounds require lower <= upper");
     const bool below_lower = x < lower;
     if (below_lower)
     {

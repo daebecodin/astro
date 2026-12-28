@@ -1,9 +1,9 @@
 #pragma once
 
 #include "core/particle/particle_id.h"
+#include "core/simulation/trajectory/chunk.h"
 #include "units/system/output.h"
 
-#include <stdexcept>
 #include <vector>
 
 namespace astro::nbody
@@ -31,10 +31,7 @@ template <typename History> class physical_frame
     physical_frame(const History &history, unit_system scales, std::size_t index)
         : history_(history), scales_(scales), index_(index)
     {
-        if (index >= history.frame_count())
-        {
-            throw std::out_of_range("Unknown trajectory frame");
-        }
+        detail::check_frame(index, history.frame_count());
     }
 
   public:
@@ -61,10 +58,7 @@ template <typename History> class physical_frame
     [[nodiscard]] auto velocities() const
     {
         const auto [time, positions, velocities] = history_.frame(index_);
-        if (!velocities)
-        {
-            throw std::logic_error("Trajectory velocities were not recorded");
-        }
+        detail::check_velocities(velocities.has_value());
         return materialize<units::meter_per_second>(*velocities);
     }
 };

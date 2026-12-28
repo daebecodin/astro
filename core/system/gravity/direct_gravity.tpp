@@ -2,6 +2,7 @@
 
 #include "direct_gravity.h"
 #include "math/numeric/numerical.h"
+#include "math/throw_if.h"
 #include "math/vector/vec.h"
 
 #include <algorithm>
@@ -22,10 +23,7 @@ void check_aliases(const vec3_soa<real> &positions, std::span<const real> masses
     const bool aliases_input =
         &positions == &acceleration ||
         (n != 0 && (masses.data() == ax.data() || masses.data() == ay.data() || masses.data() == az.data()));
-    if (aliases_input)
-    {
-        throw std::invalid_argument("Acceleration storage must be separate from gravity inputs");
-    }
+    throw_if(aliases_input, "Acceleration storage must be separate from gravity inputs");
 }
 
 /** Each particle index must address one mass and three components in both fields. */
@@ -35,10 +33,7 @@ void check_storage(const vec3_soa<real> &positions, std::span<const real> masses
     const auto n = positions.size();
     const bool compatible =
         equal_dimensions(positions) && equal_dimensions(acceleration) && masses.size() == n && acceleration.size() == n;
-    if (!compatible)
-    {
-        throw std::invalid_argument("Gravity requires matching positions, masses and accelerations");
-    }
+    throw_if(!compatible, "Gravity requires matching positions, masses and accelerations");
     check_aliases(positions, masses, acceleration);
 }
 
@@ -60,10 +55,7 @@ template <math::floating_point real> void check_sources(const vec3_soa<real> &po
 template <math::floating_point real>
 math::grav::constant_type<real> checked_softening_squared(math::grav::constant_type<real> G, real softening)
 {
-    if (!numeric::positive_finite(G))
-    {
-        throw std::invalid_argument("G must be positive and finite");
-    }
+    throw_if(!numeric::positive_finite(G), "G must be positive and finite");
     return math::grav::checked_softening_squared(static_cast<math::grav::constant_type<real>>(softening));
 }
 

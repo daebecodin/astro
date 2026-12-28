@@ -4,6 +4,7 @@
 
 #include "core/physics/physical_validation.h"
 #include "core/settings.h"
+#include "math/throw_if.h"
 #include "units/angle/angle.h"
 #include "units/quantity/quantity_input.h"
 
@@ -59,10 +60,7 @@ struct orbit_error
 
 template <floating_point real> constexpr void check_orbital_parameters(real radius, real mu)
 {
-    if (!math::physical::valid_orbital_parameters(radius, mu))
-    {
-        throw std::domain_error(orbit_error::radius);
-    }
+    throw_if<std::domain_error>(!math::physical::valid_orbital_parameters(radius, mu), orbit_error::radius);
 }
 
 /** Require finite relative coordinates and positive, finite μ. */
@@ -128,10 +126,7 @@ template <math::floating_point real>
 constexpr real radial_velocity(real rx, real ry, real rz, real vx, real vy, real vz)
 {
     real radius{math::vec::magnitude(rx, ry, rz)};
-    if (!numeric::positive_finite(radius))
-    {
-        throw std::domain_error("Orbital radius must be finite and positive");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(radius), "Orbital radius must be finite and positive");
 
     real dot_prod{math::vec::dot(rx, ry, rz, vx, vy, vz)};
     return dot_prod / radius;
@@ -170,10 +165,7 @@ constexpr real specific_orbital_energy(real rx, real ry, real rz, real vx, real 
 /** Signed semimajor axis, a = −μ / (2ε). Parabolic energy is excluded. */
 template <math::floating_point real> constexpr real semi_major_axis(real mu, real energy)
 {
-    if (!detail::valid_semi_major_axis_inputs(mu, energy))
-    {
-        throw std::domain_error(detail::orbit_error::energy);
-    }
+    throw_if<std::domain_error>(!detail::valid_semi_major_axis_inputs(mu, energy), detail::orbit_error::energy);
 
     return -(mu / real{2}) / energy;
 }
@@ -181,42 +173,30 @@ template <math::floating_point real> constexpr real semi_major_axis(real mu, rea
 /** Closest distance q = a(1 − e). Hyperbolic orbits use negative a. */
 template <math::floating_point real> [[nodiscard]] constexpr real periapsis_distance(real a, real e)
 {
-    if (!detail::valid_conic_inputs(a, e))
-    {
-        throw std::domain_error("Invalid semi-major axis or eccentricity");
-    }
+    throw_if<std::domain_error>(!detail::valid_conic_inputs(a, e), "Invalid semi-major axis or eccentricity");
 
     const real q = a * (real{1} - e);
-    if (!numeric::positive_finite(q))
-    {
-        throw std::domain_error("Periapsis requires a consistent elliptical or hyperbolic orbit");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(q),
+                                "Periapsis requires a consistent elliptical or hyperbolic orbit");
     return q;
 }
 
 /** Farthest distance Q = a(1 + e) exists only for a bound ellipse. */
 template <math::floating_point real> [[nodiscard]] constexpr real apoapsis_distance(real a, real e)
 {
-    if (!numeric::positive_finite(a) || !numeric::in_half_open_range(e, real{0}, real{1}))
-    {
-        throw std::domain_error("Apoapsis requires a bound elliptical orbit");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(a) || !numeric::in_half_open_range(e, real{0}, real{1}),
+                                "Apoapsis requires a bound elliptical orbit");
 
     const real Q = a * (real{1} + e);
-    if (!numeric::finite(Q))
-    {
-        throw std::overflow_error("Apoapsis exceeds simulation precision");
-    }
+    throw_if<std::overflow_error>(!numeric::finite(Q), "Apoapsis exceeds simulation precision");
     return Q;
 }
 
 /** Approximate Hill radius a ∛(m / 3M) for a nearly circular orbit with m ≪ M. */
 template <math::floating_point real> [[nodiscard]] constexpr real hill_radius(real a, real mass, real primary_mass)
 {
-    if (!numeric::all_positive_finite(a, primary_mass) || !physical::valid_mass(mass))
-    {
-        throw std::domain_error("Invalid orbital size or masses for Hill radius");
-    }
+    throw_if<std::domain_error>(!numeric::all_positive_finite(a, primary_mass) || !physical::valid_mass(mass),
+                                "Invalid orbital size or masses for Hill radius");
 
     const real ratio = std::cbrt(mass) / std::cbrt(primary_mass);
     return a * (ratio / std::cbrt(real{3}));
@@ -225,10 +205,7 @@ template <math::floating_point real> [[nodiscard]] constexpr real hill_radius(re
 /** Bound orbit period, T = 2π√(a³ / μ) for positive a and μ. */
 template <math::floating_point real> constexpr real orbital_period(real a, real mu)
 {
-    if (!numeric::all_positive_finite(a, mu))
-    {
-        throw std::domain_error(detail::orbit_error::period);
-    }
+    throw_if<std::domain_error>(!numeric::all_positive_finite(a, mu), detail::orbit_error::period);
 
     return real{2} * std::numbers::pi_v<real> * a * std::sqrt(a / mu);
 }
@@ -236,27 +213,21 @@ template <math::floating_point real> constexpr real orbital_period(real a, real 
 /** a = ∛(μ(T / 2π)²). Take cube roots first to avoid overflowing μT². */
 template <math::floating_point real> [[nodiscard]] constexpr real semi_major_axis_from_period(real period, real mu)
 {
-    if (!numeric::all_positive_finite(period, mu))
-    {
-        throw std::domain_error("Period and gravitational parameter must be finite and positive");
-    }
+    throw_if<std::domain_error>(!numeric::all_positive_finite(period, mu),
+                                "Period and gravitational parameter must be finite and positive");
 
     const real scale = std::cbrt(period) / std::cbrt(real{2} * std::numbers::pi_v<real>);
     const real axis = std::cbrt(mu) * scale * scale;
-    if (!numeric::positive_finite(axis))
-    {
-        throw std::overflow_error("Derived semi-major axis exceeds simulation precision");
-    }
+    throw_if<std::overflow_error>(!numeric::positive_finite(axis),
+                                  "Derived semi-major axis exceeds simulation precision");
     return axis;
 }
 
 /** Elliptic mean anomaly, M = E − e sin E for 0 ≤ e < 1. */
 template <math::floating_point real> constexpr real kepler_equation(real eccentric_anomaly, real e)
 {
-    if (!detail::valid_elliptic_anomaly(eccentric_anomaly, e))
-    {
-        throw std::domain_error("Kepler's equation requires an elliptical orbit and a finite anomaly");
-    }
+    throw_if<std::domain_error>(!detail::valid_elliptic_anomaly(eccentric_anomaly, e),
+                                "Kepler's equation requires an elliptical orbit and a finite anomaly");
 
     return eccentric_anomaly - e * std::sin(eccentric_anomaly);
 }
@@ -264,10 +235,8 @@ template <math::floating_point real> constexpr real kepler_equation(real eccentr
 /** Elliptic E from true anomaly ν using tan(E/2) = √((1−e)/(1+e)) tan(ν/2). */
 template <math::floating_point real> [[nodiscard]] constexpr real eccentric_anomaly(real true_anomaly, real e)
 {
-    if (!detail::valid_elliptic_anomaly(true_anomaly, e))
-    {
-        throw std::domain_error("Eccentric anomaly requires an ellipse and finite true anomaly");
-    }
+    throw_if<std::domain_error>(!detail::valid_elliptic_anomaly(true_anomaly, e),
+                                "Eccentric anomaly requires an ellipse and finite true anomaly");
 
     const real half = true_anomaly / real{2};
     const real y = std::sqrt(real{1} - e) * std::sin(half);
@@ -284,16 +253,11 @@ template <math::floating_point real> [[nodiscard]] constexpr real mean_anomaly(r
 /** Semi-latus rectum, p = a(1 − e²) for an ellipse or hyperbola. */
 template <math::floating_point real> constexpr real semi_latus_rectum(real a, real e)
 {
-    if (!detail::valid_conic_inputs(a, e))
-    {
-        throw std::domain_error("Invalid semi-major axis or eccentricity");
-    }
+    throw_if<std::domain_error>(!detail::valid_conic_inputs(a, e), "Invalid semi-major axis or eccentricity");
 
     real p{a * (real{1} - e) * (real{1} + e)};
-    if (!numeric::positive_finite(p))
-    {
-        throw std::domain_error("Elements must describe an elliptical or hyperbolic orbit");
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(p),
+                                "Elements must describe an elliptical or hyperbolic orbit");
 
     return p;
 }
@@ -301,16 +265,12 @@ template <math::floating_point real> constexpr real semi_latus_rectum(real a, re
 /** Radius at true anomaly ν, r = p / (1 + e cos ν). The denominator must be positive. */
 template <math::floating_point real> constexpr real orbital_radius(real p, real e, real true_anomaly)
 {
-    if (!detail::valid_orbital_radius_inputs(p, e, true_anomaly))
-    {
-        throw std::domain_error("Invalid orbital geometry or anomaly");
-    }
+    throw_if<std::domain_error>(!detail::valid_orbital_radius_inputs(p, e, true_anomaly),
+                                "Invalid orbital geometry or anomaly");
 
     real denominator{real{1} + e * std::cos(true_anomaly)};
-    if (!numeric::positive(denominator))
-    {
-        throw std::domain_error("True anomaly must correspond to a physical orbital radius");
-    }
+    throw_if<std::domain_error>(!numeric::positive(denominator),
+                                "True anomaly must correspond to a physical orbital radius");
 
     return p / denominator;
 }
@@ -321,10 +281,8 @@ template <math::floating_point real> constexpr real orbital_radius(real p, real 
 template <math::floating_point real>
 constexpr std::pair<vec2<real>, vec2<real>> perifocal_state(real p, real radius, real e, real true_anomaly, real mu)
 {
-    if (!detail::valid_perifocal_state_inputs(p, radius, e, true_anomaly, mu))
-    {
-        throw std::domain_error("Invalid perifocal state parameters");
-    }
+    throw_if<std::domain_error>(!detail::valid_perifocal_state_inputs(p, radius, e, true_anomaly, mu),
+                                "Invalid perifocal state parameters");
 
     real cos_anomaly{std::cos(true_anomaly)};
     real sin_anomaly{std::sin(true_anomaly)};
@@ -355,10 +313,8 @@ template <math::floating_point real> constexpr std::pair<real, real> cosine_sine
 template <math::floating_point real>
 constexpr std::pair<vec3<real>, vec3<real>> perifocal_basis(real inclination, real ascending_node, real periapsis)
 {
-    if (!detail::valid_perifocal_basis_inputs(inclination, ascending_node, periapsis))
-    {
-        throw std::domain_error("Invalid orbital orientation angles");
-    }
+    throw_if<std::domain_error>(!detail::valid_perifocal_basis_inputs(inclination, ascending_node, periapsis),
+                                "Invalid orbital orientation angles");
 
     const auto [cn, sn] = detail::cosine_sine(ascending_node);
     const auto [ci, si] = detail::cosine_sine(inclination);
@@ -496,10 +452,7 @@ constexpr vec3<real> orbital_normal(const vec3<real> &position, const vec3<real>
 {
     const auto h = math::vec::cross(position, velocity);
     real h_magnitude{math::vec::magnitude(h)};
-    if (!numeric::positive_finite(h_magnitude))
-    {
-        throw std::domain_error(orbit_error::momentum);
-    }
+    throw_if<std::domain_error>(!numeric::positive_finite(h_magnitude), orbit_error::momentum);
     return math::vec::normalize(h);
 }
 
@@ -510,10 +463,7 @@ inline constexpr real angle_tolerance = numeric::roundoff<real>(settings::roundi
 template <math::floating_point real> constexpr real checked_eccentricity(const vec3<real> &vector)
 {
     const real e = eccentricity(vector);
-    if (!numeric::finite(e))
-    {
-        throw std::domain_error(orbit_error::eccentricity);
-    }
+    throw_if<std::domain_error>(!numeric::finite(e), orbit_error::eccentricity);
     return numeric::greater_than(e, angle_tolerance<real>) ? e : real{0};
 }
 

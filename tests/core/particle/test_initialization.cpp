@@ -6,6 +6,8 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace
@@ -221,6 +223,37 @@ TEST(Initialization, InvalidPeriodsPreserveBatch)
     EXPECT_THROW(bodies.add(group), std::invalid_argument);
     EXPECT_EQ(bodies.size(), 1u);
     EXPECT_EQ(bodies.add(probe, {.orbital_period = 2}).value, 1u);
+}
+
+/** Every overload without an explicit primary needs one to have been set, and adds nothing if it was not. */
+TEST(Initialization, RelativeOrbitsNeedAPrimary)
+{
+    particle_batch bodies(units::normalized());
+    bodies.add({"Star", 1});
+    const body_properties probe{"Probe", 0};
+    const particle_batch subsystem = presets::binary();
+    const std::array group{orbital_body{probe, {.semi_major_axis = 1}}};
+    const auto message = [&](auto insert) -> std::string {
+        try
+        {
+            insert();
+        }
+        catch (const std::invalid_argument &error)
+        {
+            return error.what();
+        }
+        return "nothing thrown";
+    };
+    constexpr auto expected = "Orbital initialization requires a primary";
+    EXPECT_EQ(message([&] { bodies.add(probe, {.semi_major_axis = 1}); }), expected);
+    EXPECT_EQ(message([&] { bodies.add(probe, physical_orbital_elements<double>{}); }), expected);
+    EXPECT_EQ(message([&] { bodies.add(group); }), expected);
+    EXPECT_EQ(message([&] { bodies.add(subsystem, {.semi_major_axis = 1}); }), expected);
+    EXPECT_EQ(bodies.size(), 1u);
+
+    bodies.set_primary(bodies.ids().front());
+    EXPECT_EQ(message([&] { bodies.add(group); }), "nothing thrown");
+    EXPECT_EQ(bodies.size(), 2u);
 }
 
 TEST(Initialization, PlanarBarycentricPair)

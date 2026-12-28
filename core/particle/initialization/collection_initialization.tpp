@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/particle/particle_batch.h"
+#include "math/throw_if.h"
 
 namespace astro::particle
 {
@@ -19,10 +20,7 @@ template <math::floating_point real> auto particle_batch<real>::insert_group(aut
 template <math::floating_point real>
 std::vector<particle_id> particle_batch<real>::add_many(std::size_t count, auto insert)
 {
-    if (count > ids_.max_size() - size())
-    {
-        throw std::length_error("Particle batch capacity exceeded");
-    }
+    throw_if<std::length_error>(count > ids_.max_size() - size(), "Particle batch capacity exceeded");
     reserve(size() + count);
     return insert_group([&] {
         std::vector<particle_id> ids;
@@ -44,11 +42,7 @@ std::vector<particle_id> particle_batch<real>::add(std::span<const particle<real
 template <math::floating_point real>
 std::vector<particle_id> particle_batch<real>::add(std::span<const orbital_body<real>> bodies)
 {
-    if (!primary_)
-    {
-        throw std::invalid_argument("Orbital initialization requires a primary");
-    }
-    return add(*primary_, bodies);
+    return add(required_primary(), bodies);
 }
 
 template <math::floating_point real>
@@ -64,10 +58,7 @@ template <math::floating_point real>
 std::vector<particle_id> particle_batch<real>::add(particle_id primary, std::span<const body_properties> bodies,
                                                    std::span<const math::orbit::orbital_input<real>> orbits)
 {
-    if (bodies.size() != orbits.size())
-    {
-        throw std::invalid_argument("Each body requires one orbit");
-    }
+    throw_if(bodies.size() != orbits.size(), "Each body requires one orbit");
     return add_many(bodies.size(), [&](auto i) { return add(primary, bodies[i], orbits[i]); });
 }
 } // namespace astro::particle

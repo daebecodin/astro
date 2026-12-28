@@ -5,6 +5,7 @@
 #include "core/settings.h"
 #include "math/storage/vec3_soa.h"
 #include "record_validation.h"
+#include "math/throw_if.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,10 +64,7 @@ template <math::floating_point real> class time_sampler
     /** Explicit targets use absolute simulation time in the solver's precision. */
     explicit time_sampler(std::vector<real> times) : times_(std::move(times))
     {
-        if (times_.empty())
-        {
-            throw std::invalid_argument("Empty recording schedule");
-        }
+        throw_if(times_.empty(), "Empty recording schedule");
         check_times<real>(times_);
     }
 
@@ -100,10 +98,8 @@ template <math::floating_point real> class time_sampler
 
     void sample(real time, const ode::state<real> &state, auto &&emit)
     {
-        if (!ode::time_advances(start_, time) || !previous_.size())
-        {
-            throw std::invalid_argument("Time sampling needs increasing accepted states");
-        }
+        throw_if(!ode::time_advances(start_, time) || !previous_.size(),
+                 "Time sampling needs increasing accepted states");
         while (next_ <= time || at_endpoint(time))
         {
             emit_sample(time, state, emit);
@@ -181,10 +177,7 @@ template <math::floating_point real> class time_sampler
     {
         ++tick_;
         const real target = target_time();
-        if (target <= next_)
-        {
-            throw std::range_error("Recording interval no longer advances time");
-        }
+        throw_if<std::range_error>(target <= next_, "Recording interval no longer advances time");
         next_ = target;
     }
 };

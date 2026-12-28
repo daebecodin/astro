@@ -2,10 +2,10 @@
 
 #include "constant_values.h"
 #include "math/numeric/numerical.h"
+#include "math/throw_if.h"
 #include "units/dimension/unit.h"
 #include "units/time/astro_time.h"
 
-#include <stdexcept>
 #include <string_view>
 
 namespace units
@@ -51,10 +51,8 @@ struct time
 /** Preserve nominal mass ratios directly, \f$M_A/M_B = \mu_A/\mu_B\f$. */
 [[nodiscard]] constexpr long double conversion_factor(mass from, mass to)
 {
-    if (!physical_unit(from) || !physical_unit(to))
-    {
-        throw std::invalid_argument("Conversion requires named, positive finite mass scales");
-    }
+    astro::throw_if(!physical_unit(from) || !physical_unit(to),
+                    "Conversion requires named, positive finite mass scales");
     return detail::checked_factor(from.gm / to.gm);
 }
 

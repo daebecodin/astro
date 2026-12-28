@@ -3,10 +3,10 @@
 #include "math/numeric/numerical.h"
 #include "math/storage/vec2_soa.h"
 #include "math/storage/vec3_soa.h"
+#include "math/throw_if.h"
 
 #include <concepts>
 #include <ranges>
-#include <stdexcept>
 
 namespace astro::math
 {
@@ -23,10 +23,7 @@ namespace detail
 /** Check every component once before accessing it by particle index. */
 constexpr void check_size(std::size_t count, std::size_t size)
 {
-    if (!numeric::matching_sizes(count, size))
-    {
-        throw std::invalid_argument("Mass and coordinate counts must match");
-    }
+    throw_if(!numeric::matching_sizes(count, size), "Mass and coordinate counts must match");
 }
 
 /** Assemble one vector on demand. The returned range borrows the component arrays. */

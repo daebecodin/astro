@@ -3,6 +3,7 @@
 #pragma once
 
 #include "math/concepts.h"
+#include "math/throw_if.h"
 
 #include "math/numeric/numerical.h"
 #include "math/vector/vec2.h"
@@ -18,7 +19,6 @@
 #include <random>
 #include <ranges>
 #include <span>
-#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -28,10 +28,7 @@ namespace detail
 {
 template <floating_point real> constexpr void check_height(real z)
 {
-    if (!numeric::finite(z))
-    {
-        throw std::invalid_argument("Cartesian height must be finite");
-    }
+    throw_if(!numeric::finite(z), "Cartesian height must be finite");
 }
 
 /** Finite bounds with 0 ≤ r_min ≤ r_max. */
@@ -80,50 +77,33 @@ constexpr bool even_count(std::size_t count)
 
 template <math::floating_point real> constexpr void check_annulus_bounds(real r_min, real r_max)
 {
-    if (!valid_annulus_bounds(r_min, r_max))
-    {
-        throw std::invalid_argument("Annulus radii must be finite, nonnegative and ordered");
-    }
+    throw_if(!valid_annulus_bounds(r_min, r_max), "Annulus radii must be finite, nonnegative and ordered");
 }
 
 template <math::floating_point real> constexpr void check_power_law_bounds(real r_min, real r_max)
 {
-    if (!valid_power_law_bounds(r_min, r_max))
-    {
-        throw std::invalid_argument("Power-law radii must be finite, positive and ordered");
-    }
+    throw_if(!valid_power_law_bounds(r_min, r_max), "Power-law radii must be finite, positive and ordered");
 }
 
 template <math::floating_point real> constexpr void check_gaussian_parameters(real mean, real sigma)
 {
-    if (!valid_gaussian_parameters(mean, sigma))
-    {
-        throw std::invalid_argument("Gaussian mean must be finite and sigma must be finite and positive");
-    }
+    throw_if(!valid_gaussian_parameters(mean, sigma),
+             "Gaussian mean must be finite and sigma must be finite and positive");
 }
 
 template <math::floating_point real> constexpr void check_rank(real p)
 {
-    if (!valid_unit_sample(p))
-    {
-        throw std::invalid_argument("Quantile rank must be in [0, 1]");
-    }
+    throw_if(!valid_unit_sample(p), "Quantile rank must be in [0, 1]");
 }
 
 template <math::floating_point real> constexpr void check_unit_sample(real u)
 {
-    if (!valid_unit_sample(u))
-    {
-        throw std::invalid_argument("Uniform sample must be in [0, 1]");
-    }
+    throw_if(!valid_unit_sample(u), "Uniform sample must be in [0, 1]");
 }
 
 template <math::floating_point real> constexpr void check_observations(std::span<const real> values)
 {
-    if (!valid_observations(values))
-    {
-        throw std::invalid_argument("Statistics require a nonempty collection of finite values");
-    }
+    throw_if(!valid_observations(values), "Statistics require a nonempty collection of finite values");
 }
 } // namespace detail
 
@@ -149,10 +129,7 @@ template <math::floating_point real> constexpr real azimuth(real u)
 /** Polar to Cartesian in radians, (x, y) = (r cos θ, r sin θ). */
 template <math::floating_point real> constexpr vec2<real> polar_to_cartesian(real radius, real angle)
 {
-    if (!detail::valid_polar_coordinates(radius, angle))
-    {
-        throw std::invalid_argument("Invalid polar coordinates");
-    }
+    throw_if(!detail::valid_polar_coordinates(radius, angle), "Invalid polar coordinates");
 
     return {radius * std::cos(angle), radius * std::sin(angle)};
 }
@@ -182,10 +159,7 @@ template <math::floating_point real> constexpr real power_law_radius(real r_min,
 template <math::floating_point real> constexpr real gaussian(real mean, real sigma, real standard_sample)
 {
     detail::check_gaussian_parameters(mean, sigma);
-    if (!numeric::finite(standard_sample))
-    {
-        throw std::invalid_argument("Standard normal sample must be finite");
-    }
+    throw_if(!numeric::finite(standard_sample), "Standard normal sample must be finite");
 
     return mean + sigma * standard_sample;
 }

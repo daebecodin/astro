@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/physics/physical_validation.h"
+#include "math/throw_if.h"
 #include "math/vector/coordinates.h"
 
 #include "math/concepts.h"
@@ -25,10 +26,7 @@ using math::detail::check_size;
 
 template <math::floating_point real> constexpr void check_mass(real mass)
 {
-    if (!math::physical::valid_mass(mass))
-    {
-        throw std::invalid_argument("Mass must be finite and nonnegative");
-    }
+    throw_if(!math::physical::valid_mass(mass), "Mass must be finite and nonnegative");
 }
 
 template <math::floating_point real> constexpr real checked_total_mass(std::span<const real> masses)
@@ -39,10 +37,8 @@ template <math::floating_point real> constexpr real checked_total_mass(std::span
         check_mass(mass);
         total_mass += mass;
     }
-    if (!math::physical::valid_total_mass(total_mass))
-    {
-        throw std::domain_error("Center of mass requires finite, positive total mass");
-    }
+    throw_if<std::domain_error>(!math::physical::valid_total_mass(total_mass),
+                                "Center of mass requires finite, positive total mass");
 
     return total_mass;
 }
@@ -139,10 +135,8 @@ template <template <typename> class Vector, math::floating_point real>
     detail::check_mass(m1);
     detail::check_mass(m2);
     const auto total = m1 + m2;
-    if (!physical::valid_total_mass(total))
-    {
-        throw std::domain_error("A barycentric pair requires positive finite total mass");
-    }
+    throw_if<std::domain_error>(!physical::valid_total_mass(total),
+                                "A barycentric pair requires positive finite total mass");
 
     Vector<real> first{}, second{};
     detail::add_weighted(first, relative, -m2 / total);

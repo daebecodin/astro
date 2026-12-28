@@ -1,6 +1,7 @@
 #pragma once
 
 #include "angle.h"
+#include "math/throw_if.h"
 #include "units/quantity/quantity_concepts.h"
 
 namespace astro
@@ -30,10 +31,7 @@ template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R = d
     {
         constexpr auto factor = detail::angle_factor<A, B> * units::conversion_factor<U, T>();
         const auto scaled = value_ * factor;
-        if (numeric::nonzero(value_) && numeric::zero(scaled))
-        {
-            throw std::invalid_argument("Angular rate below representable precision");
-        }
+        throw_if(numeric::nonzero(value_) && numeric::zero(scaled), "Angular rate below representable precision");
         return angular_rate<B, U, Real>{numeric::checked_cast<Real>(scaled)};
     }
 
@@ -72,10 +70,7 @@ template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R = d
 
     template <math::arithmetic S> [[nodiscard]] constexpr auto operator/(S divisor) const
     {
-        if (numeric::zero(divisor))
-        {
-            throw std::domain_error("Cannot divide an angular rate by zero");
-        }
+        throw_if<std::domain_error>(numeric::zero(divisor), "Cannot divide an angular rate by zero");
         return angular_rate<A, T, std::common_type_t<R, S>>{value_ / divisor};
     }
 

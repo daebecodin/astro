@@ -75,10 +75,7 @@ template <typename History> class physical_trajectory
     }
     [[nodiscard]] auto velocities(particle::particle_id id) const
     {
-        if (!has_velocities())
-        {
-            throw std::logic_error("Trajectory velocities were not recorded");
-        }
+        detail::check_velocities(has_velocities());
         return samples<units::meter_per_second>(
             [slot = history_.slot_for(id)](const auto &h, auto i) { return h.coordinate(i, slot, true); });
     }
