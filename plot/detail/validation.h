@@ -70,13 +70,14 @@ inline bool same_clock(std::span<const double> first, std::span<const double> se
         return false;
     }
     constexpr double roundoff = 8 * std::numeric_limits<float>::epsilon();
+    constexpr int interval_divisor = 10; /* Two samples may differ by a tenth of their interval. */
     for (std::size_t i = 0; i < first.size(); ++i)
     {
         double tolerance = roundoff * std::max(std::abs(first[i]), std::abs(second[i]));
         if (first.size() > 1)
         {
             const auto next = std::max(i, 1uz);
-            tolerance = std::min(tolerance, std::abs(first[next] - first[next - 1]) / 10);
+            tolerance = std::min(tolerance, std::abs(first[next] - first[next - 1]) / interval_divisor);
         }
         if (!(std::abs(first[i] - second[i]) <= tolerance))
         {

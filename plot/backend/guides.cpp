@@ -275,13 +275,27 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
 
 namespace plots::detail
 {
+/** Layout of a logarithmic colorbar. Lengths are multiples of the font size. */
+struct log_bar_layout
+{
+    static constexpr float ramp_top = 2;     /**< Space above the ramp, which holds the label. */
+    static constexpr float margins = 3;      /**< Total height kept free above and below the ramp. */
+    static constexpr float text_left = 1.3f; /**< Numbers start just right of the ramp. */
+    static constexpr float text_top = 1.5f;  /**< Half a line above ramp_top, so each number is centered. */
+    static constexpr float text_gap = 2;     /**< Smallest distance between two numbers. */
+    static constexpr int max_steps = 5;      /**< Most intervals between the numbers. */
+    static constexpr int bands = 128;        /**< Enough strips for the ramp to look continuous. */
+    static constexpr int max_text = 48;      /**< Longest number, in characters. */
+};
+
 /** Label the original values on an evenly spaced log-domain ramp. */
 void log_bar(const std::string &label, double lo, double hi, ImVec2 size, int map, const char *fmt)
 {
     const viewport rect{ImGui::GetCursorScreenPos(), size};
     const auto &[x, y] = rect.origin;
     const auto font = ImGui::GetFontSize();
-    const float height = size.y - 3 * font;
+    using layout = log_bar_layout;
+    const float height = size.y - layout::margins * font;
     auto &list = *ImGui::GetWindowDrawList();
     list.PushClipRect(rect.origin, rect.end(), true);
     const auto ink = ImGui::GetColorU32(ImGuiCol_Text);
@@ -289,22 +303,20 @@ void log_bar(const std::string &label, double lo, double hi, ImVec2 size, int ma
     if (height > 0)
     {
         const auto paint = [&](float t) { return ImGui::ColorConvertFloat4ToU32(ImPlot::SampleColormap(t, map)); };
-        constexpr int bands = 128; /* Enough strips for the color ramp to look continuous. */
-        const auto ramp = [&](float t) { return y + 2 * font + t * height; };
-        for (int i = 0; i < bands; ++i)
+        const auto ramp = [&](float t) { return y + layout::ramp_top * font + t * height; };
+        for (int i = 0; i < layout::bands; ++i)
         {
-            const float t = float(i) / bands, u = float(i + 1) / bands;
+            const float t = float(i) / layout::bands, u = float(i + 1) / layout::bands;
             const auto a = paint(1 - t), b = paint(1 - u);
-            list.AddRectFilledMultiColor({x, ramp(t)}, {x + font, ramp(u)}, a, a, b,
-                                         b);
+            list.AddRectFilledMultiColor({x, ramp(t)}, {x + font, ramp(u)}, a, a, b, b);
         }
-        const int steps = std::clamp(int(height / (2 * font)), 1, 5);
+        const int steps = std::clamp(int(height / (layout::text_gap * font)), 1, layout::max_steps);
         for (int i = 0; i <= steps; ++i)
         {
             const float t = float(i) / steps;
-            char value[48];
+            char value[layout::max_text];
             std::snprintf(value, sizeof(value), fmt, interpolate(hi, lo, t, scale::logarithmic));
-            list.AddText({x + 1.3f * font, y + 1.5f * font + t * height}, ink, value);
+            list.AddText({x + layout::text_left * font, y + layout::text_top * font + t * height}, ink, value);
         }
     }
     list.PopClipRect();

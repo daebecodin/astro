@@ -305,7 +305,8 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
     prepare_colors(fig, cache, map);
     const auto [width, height] = size;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float bar_width = 8 * ImGui::GetFontSize();
+    constexpr float bar_size = 8; /* Width of a colorbar and its numbers, in font sizes. */
+    const float bar_width = bar_size * ImGui::GetFontSize();
     const bool bar = fig.has_colorbar() && cache.scale.range && width > 2 * bar_width + spacing;
     const float plot_width = bar ? width - bar_width - spacing : width;
     detail::viewport rect{};

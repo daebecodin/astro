@@ -29,7 +29,7 @@ constexpr std::optional<outline> polygon(marker shape)
     switch (shape)
     {
     case marker::square:
-        return outline{4, quarter / 2, 1.414f}; /* √2 makes the half side equal the radius. */
+        return outline{4, quarter / 2, std::numbers::sqrt2_v<float>}; /* The half side then equals the radius. */
     case marker::diamond:
         return outline{4};
     case marker::up:
@@ -68,8 +68,8 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill());
     const float width = appearance.marker_width().value_or(line_width(appearance));
     const auto bar = [&](float dx, float dy) { list.AddLine({x - dx, y - dy}, {x + dx, y + dy}, edge, width); };
-    constexpr float diagonal = .707f;  /* 1/√2, so a cross reaches the same radius as a plus. */
-    constexpr float star_inner = .42f; /* Inner corners of a star relative to its points. */
+    constexpr float diagonal = 1 / std::numbers::sqrt2_v<float>; /* A cross then reaches the same radius as a plus. */
+    constexpr float star_inner = .42f;                           /* Inner corners of a star relative to its points. */
     if (const auto corners = polygon(shape))
     {
         const auto &[count, angle, scale] = *corners;

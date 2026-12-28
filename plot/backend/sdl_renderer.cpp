@@ -14,7 +14,8 @@ sdl_renderer::sdl_renderer()
     check_sdl(SDL_InitSubSystem(SDL_INIT_VIDEO), "SDL video initialization");
     const auto open = [&] {
         constexpr auto flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-        window_ = SDL_CreateWindow("Plots", 1100, 720, flags);
+        constexpr int width = 1100, height = 720; /* The first size. The window can be resized. */
+        window_ = SDL_CreateWindow("Plots", width, height, flags);
         check_sdl(window_ != nullptr, "Plot window creation");
         renderer_ = SDL_CreateRenderer(window_, nullptr);
         check_sdl(renderer_ != nullptr, "SDL renderer creation");
@@ -73,7 +74,8 @@ bool sdl_renderer::begin_frame()
         {
             break;
         }
-        SDL_Delay(20);
+        constexpr Uint32 minimized_wait = 20; /* Milliseconds. A hidden window needs no frames. */
+        SDL_Delay(minimized_wait);
     }
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();

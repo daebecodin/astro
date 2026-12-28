@@ -83,7 +83,8 @@ inline limits expand_constant(double value, bool logarithmic = false)
         const auto lo = value / 2, hi = value * 2;
         return {lo > 0 ? lo : value, std::isfinite(hi) ? hi : value};
     }
-    const auto margin = std::max(1., std::abs(value)) * .01;
+    constexpr double margin_fraction = .01; /* Small enough that the value still reads as constant. */
+    const auto margin = std::max(1., std::abs(value)) * margin_fraction;
     const auto lo = value - margin, hi = value + margin;
     return {std::isfinite(lo) ? lo : value, std::isfinite(hi) ? hi : value};
 }

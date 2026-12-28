@@ -102,7 +102,8 @@ ode_gr15<real>::ode_gr15(real dt, controller controller)
     : base_type("GR15", "Gauss-Radau 15", dt), controller_(controller)
 {
     /* Float force samples limit the resolution of the seventh difference. */
-    this->set_tolerances(0, std::is_same_v<real, float> ? real{1e-3} : real{1e-9});
+    constexpr real default_rtol = std::is_same_v<real, float> ? real{1e-3} : real{1e-9};
+    this->set_tolerances(0, default_rtol);
 }
 
 /** Translate a(1 + q s) with q = trial dt / accepted dt. The callback supplies a(1).

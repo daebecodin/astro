@@ -155,8 +155,10 @@ template <math::floating_point real> class time_sampler
         {
             return numeric::equal_to(time, next_);
         }
+        /* At most a quarter of the interval, so one time never matches two grid points. */
+        constexpr int tolerance_divisor = 4;
         const real tolerance = numeric::relative_roundoff(time, next_, settings::rounding::sample_time);
-        return std::abs(next_ - time) <= std::min(tolerance, interval_ / 4);
+        return std::abs(next_ - time) <= std::min(tolerance, interval_ / tolerance_divisor);
     }
 
     void emit_sample(real time, const ode::state<real> &state, auto &emit)

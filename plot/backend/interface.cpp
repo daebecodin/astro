@@ -11,6 +11,26 @@ namespace plots::detail
 {
 namespace
 {
+/** Smallest and largest value a slider offers. */
+struct slider_range
+{
+    float min, max;
+};
+
+/** Ranges of the style and legend sliders, in pixels. They limit this panel only, not the plotting API. */
+constexpr slider_range gap_range{0, 20}, text_range{8, 32}, width_range{.25f, 10}, radius_range{1, 24};
+constexpr slider_range opacity_range{0, 1};
+
+/** Limits a fixed axis starts from when it has none. A logarithmic axis needs positive ones. */
+constexpr limits linear_start{-1, 1}, log_start{.1, 10};
+
+/// Show a slider that keeps typed values inside its range. Report whether the value changed.
+bool slide(const char *label, float &value, slider_range range, const char *format)
+{
+    const auto &[min, max] = range;
+    return ImGui::SliderFloat(label, &value, min, max, format, ImGuiSliderFlags_AlwaysClamp);
+}
+
 /// Edit a normalized color and store the selected byte channels.
 bool edit_color(const char *label, rgb &color)
 {
@@ -59,15 +79,15 @@ void legend_controls(legend &options)
         options.highlight(hover);
     }
     float pad = options.padding(), gap = options.spacing(), size = options.size().value_or(ImGui::GetFontSize());
-    if (ImGui::SliderFloat("Padding", &pad, 0, 20, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+    if (slide("Padding", pad, gap_range, "%.0f"))
     {
         options.padding(pad);
     }
-    if (ImGui::SliderFloat("Spacing", &gap, 0, 20, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+    if (slide("Spacing", gap, gap_range, "%.0f"))
     {
         options.spacing(gap);
     }
-    if (ImGui::SliderFloat("Text size", &size, 8, 32, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+    if (slide("Text size", size, text_range, "%.0f"))
     {
         options.size(size);
     }
@@ -79,7 +99,7 @@ bool dataset_controls(item_style &item)
     auto &[kind, ink, mapping] = item;
     float width = line_width(ink), size = marker_radius(ink), opacity = line_alpha(ink);
     int shape = std::to_underlying(ink.marker().value_or(kind == primitive::scatter ? marker::circle : marker::none));
-    if (ImGui::SliderFloat("Width", &width, .25f, 10, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+    if (slide("Width", width, width_range, "%.2f"))
     {
         ink.width(width);
     }
@@ -89,7 +109,7 @@ bool dataset_controls(item_style &item)
     {
         ink.marker(static_cast<marker>(shape));
     }
-    if (ImGui::SliderFloat("Radius", &size, 1, 24, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+    if (slide("Radius", size, radius_range, "%.1f"))
     {
         ink.marker_size(size);
     }
@@ -98,7 +118,7 @@ bool dataset_controls(item_style &item)
     {
         ink.color(color);
     }
-    if (!ImGui::SliderFloat("Opacity", &opacity, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+    if (!slide("Opacity", opacity, opacity_range, "%.2f"))
     {
         return false;
     }
@@ -147,7 +167,7 @@ class controls
                 state.manual_zoom = false;
             }
         }
-        auto [lo, hi] = display.range.value_or(display.scaling == scale::logarithmic ? limits{.1, 10} : limits{-1, 1});
+        auto [lo, hi] = display.range.value_or(display.scaling == scale::logarithmic ? log_start : linear_start);
         bool fixed = display.range.has_value();
         if (ImGui::Checkbox("Fixed range", &fixed))
         {

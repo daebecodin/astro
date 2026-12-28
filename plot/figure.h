@@ -1543,11 +1543,13 @@ class matrix : public detail::displayable<matrix>
     {
         if (featured())
         {
+            /* The first pane is twice as wide as the other two, which are stacked beside it. */
+            constexpr float wide = 2.f / 3, narrow = 1.f / 3, half = .5f;
             if (!index)
             {
-                return {0, 0, 2.f / 3, 1};
+                return {0, 0, wide, 1};
             }
-            return {2.f / 3, index == 1 ? 0.f : .5f, 1.f / 3, .5f};
+            return {wide, index == 1 ? 0.f : half, narrow, half};
         }
         auto row = index / columns_, column = index % columns_, count = columns_;
         if (!offsets_.empty())
