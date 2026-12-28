@@ -6,6 +6,7 @@
 #include "../detail/throw_if.h"
 #include "core/analysis/system/measurements.h"
 #include "core/particle/particle_id.h"
+#include "namespaces.h"
 #include "plot/figure.h"
 #include "recording.h"
 
@@ -27,10 +28,10 @@ enum class origin
 
 template <class R> class frame
 {
-    using history = astro::nbody::trajectory<R>;
+    using history = nbody::trajectory<R>;
     const history &source_;
     origin mode_{};
-    std::optional<astro::particle::particle_id> primary_;
+    std::optional<particle::particle_id> primary_;
     std::vector<astro::vec3<R>> centers_, velocities_;
 
   public:
@@ -42,7 +43,7 @@ template <class R> class frame
             return;
         }
         plots::detail::throw_if(!source.frame_count(), "Expected recorded frames");
-        const astro::analysis::detail::recorded_system system(source);
+        const analysis::detail::recorded_system system(source);
         const auto n = mode == origin::barycentric ? 1 : source.frame_count();
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -57,7 +58,7 @@ template <class R> class frame
                                 "Barycentric motion requires recorded velocities");
     }
     /// Borrow a trajectory and establish a moving or particle-relative coordinate origin.
-    frame(const history &source, astro::particle::particle_id primary) : source_(source), primary_(primary)
+    frame(const history &source, particle::particle_id primary) : source_(source), primary_(primary)
     {
         plots::detail::throw_if(!std::ranges::contains(source.ids(), primary), "Unknown reference body");
     }
@@ -108,7 +109,7 @@ template <class R> class frame
         return "inertial frame";
     }
     /// Return the position of the specified particle in the active frame.
-    auto position(std::size_t i, astro::particle::particle_id id) const
+    auto position(std::size_t i, particle::particle_id id) const
     {
         const auto p = source_.position(i, id);
         if (primary_)
@@ -126,7 +127,7 @@ template <class R> class frame
         return p;
     }
     /// Return the velocity of the specified particle in the active frame.
-    auto velocity(std::size_t i, astro::particle::particle_id id) const
+    auto velocity(std::size_t i, particle::particle_id id) const
     {
         const auto v = source_.velocity(i, id);
         if (primary_)
@@ -144,9 +145,9 @@ template <class R> class frame
         return v;
     }
     /// Prevent a borrowed adapter from outliving a temporary trajectory.
-    auto path(astro::particle::particle_id) const && = delete;
+    auto path(particle::particle_id) const && = delete;
     /// Lazily project one particle through the selected frame at its recorded epochs.
-    auto path(astro::particle::particle_id id) const &
+    auto path(particle::particle_id id) const &
     {
         return std::views::iota(0uz, frame_count()) |
                std::views::transform([this, id](auto i) { return position(i, id); });
@@ -155,7 +156,7 @@ template <class R> class frame
 
 namespace detail
 {
-using id = astro::particle::particle_id;
+using id = particle::particle_id;
 
 template <class T>
 concept recording = requires(const T &source, id body) {

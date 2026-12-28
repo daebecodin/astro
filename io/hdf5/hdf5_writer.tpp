@@ -2,18 +2,18 @@
 
 #include "core/settings.h"
 #include "hdf5_writer.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 
 namespace io
 {
-template <astro::math::floating_point real> void hdf5_writer<real>::initialize(std::span<const id_type> ids,
-                                                                               bool velocities)
+template <math::floating_point real> void hdf5_writer<real>::initialize(std::span<const id_type> ids, bool velocities)
 {
     auto &out = active();
     auto [chunk, capacity, last, dirty] = out.frame_buffer();
     astro::throw_if<std::logic_error>(particle_count(), "Writer already initialized");
     astro::throw_if(ids.empty(), "Empty particle selection");
-    astro::nbody::detail::build_slot_index(ids);
+    nbody::detail::build_slot_index(ids);
     ids_.assign(ids.begin(), ids.end());
     velocities_ = velocities;
     capacity = chunk_type::capacity(ids.size(), velocities);
@@ -21,7 +21,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::initialize(s
     dirty = true;
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::create_datasets(output_state &out)
+template <math::floating_point real> void hdf5_writer<real>::create_datasets(output_state &out)
 {
     auto [file, policy, datasets, capacity] = out.storage();
     auto &[times, positions, velocities] = datasets;
@@ -43,14 +43,13 @@ template <astro::math::floating_point real> void hdf5_writer<real>::create_datas
     }
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::append(real time,
-                                                                           const astro::ode::state<real> &state)
+template <math::floating_point real> void hdf5_writer<real>::append(real time, const ode::state<real> &state)
 {
     auto &out = active();
     auto [chunk, capacity, last, dirty] = out.frame_buffer();
     astro::throw_if<std::logic_error>(!particle_count(), "Initialize the writer before appending");
     astro::throw_if(!state.valid_size() || state.size() != particle_count(), "State dimensions differ from selection");
-    astro::nbody::detail::check_times<real>({&time, 1}, frame_count() ? &last : nullptr);
+    nbody::detail::check_times<real>({&time, 1}, frame_count() ? &last : nullptr);
     if (!chunk.times.capacity())
     {
         chunk.reserve(capacity, particle_count(), has_velocities());
@@ -65,7 +64,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::append(real 
     }
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::drain(output_state &out)
+template <math::floating_point real> void hdf5_writer<real>::drain(output_state &out)
 {
     if (!out.chunk.times.empty())
     {
@@ -74,8 +73,8 @@ template <astro::math::floating_point real> void hdf5_writer<real>::drain(output
     }
 }
 
-template <astro::math::floating_point real>
-void hdf5_writer<real>::prepare_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options)
+template <math::floating_point real>
+void hdf5_writer<real>::prepare_diagnostics(output_state &out, const nbody::diagnostic_options &options)
 {
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
     if (columns)
@@ -84,20 +83,20 @@ void hdf5_writer<real>::prepare_diagnostics(output_state &out, const astro::nbod
         return;
     }
     astro::throw_if(recording.has_value(), "Diagnostics disabled for this recording");
-    astro::nbody::detail::check_diagnostic_options(options);
+    nbody::detail::check_diagnostic_options(options);
     create_diagnostics(out, options);
 }
 
-template <astro::math::floating_point real>
-void hdf5_writer<real>::create_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options)
+template <math::floating_point real>
+void hdf5_writer<real>::create_diagnostics(output_state &out, const nbody::diagnostic_options &options)
 {
     auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
     commit([&] { columns = detail::create_diagnostics<real>(file, options, policy.compression); });
 }
 
-template <astro::math::floating_point real>
-void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_counts counts,
-                                          const astro::nbody::diagnostic_options &options)
+template <math::floating_point real>
+void hdf5_writer<real>::append_diagnostic(real time, real dt, nbody::run_counts counts,
+                                          const nbody::diagnostic_options &options)
 {
     auto &out = active();
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
@@ -108,8 +107,8 @@ void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_
     }
     if (pending.times.empty() && last_diagnostic)
     {
-        astro::nbody::detail::check_times<real>({&time, 1}, &*last_diagnostic);
-        astro::nbody::detail::check_diagnostic_counts(counts, last_counts, options);
+        nbody::detail::check_times<real>({&time, 1}, &*last_diagnostic);
+        nbody::detail::check_diagnostic_counts(counts, last_counts, options);
     }
     if (!pending.times.capacity())
     {
@@ -127,8 +126,8 @@ void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_
     }
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::write_batch(
-    const astro::nbody::diagnostic_history<real> &samples)
+template <math::floating_point real> void hdf5_writer<real>::write_batch(
+    const nbody::diagnostic_history<real> &samples)
 {
     auto &out = active();
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
@@ -138,7 +137,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::write_batch(
     last_counts = samples.last_counts();
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::drain_diagnostics(output_state &out)
+template <math::floating_point real> void hdf5_writer<real>::drain_diagnostics(output_state &out)
 {
     if (out.pending.times.empty())
     {
@@ -149,7 +148,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::drain_diagno
 }
 
 /** Write coordinates first. Never retry partial HDF5 writes. */
-template <astro::math::floating_point real> void hdf5_writer<real>::write_batch(const chunk_type &chunk)
+template <math::floating_point real> void hdf5_writer<real>::write_batch(const chunk_type &chunk)
 {
     auto &out = active();
     auto &[time_column, position_columns, velocity_columns] = out.datasets;
@@ -176,17 +175,17 @@ template <astro::math::floating_point real> void hdf5_writer<real>::write_batch(
     });
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::write(const astro::nbody::trajectory<real> &history)
+template <math::floating_point real> void hdf5_writer<real>::write(const nbody::trajectory<real> &history)
 {
     const auto &samples = history.diagnostics();
     const auto options = history.diagnostic_settings();
-    astro::nbody::detail::check_diagnostic_columns(samples, options);
-    astro::nbody::detail::check_diagnostic_history<real>(samples);
+    nbody::detail::check_diagnostic_columns(samples, options);
+    nbody::detail::check_diagnostic_history<real>(samples);
     const auto &metadata = history.metadata();
     if (metadata)
     {
-        astro::nbody::detail::check_run(*metadata, history.frame_count(), history.has_velocities());
-        astro::nbody::detail::check_diagnostic_count(*metadata, samples.times.size());
+        nbody::detail::check_run(*metadata, history.frame_count(), history.has_velocities());
+        nbody::detail::check_diagnostic_count(*metadata, samples.times.size());
     }
     initialize(history.ids(), history.has_velocities());
     auto [policy, last] = output_->write_settings();
@@ -198,7 +197,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::write(const 
     {
         write_batch(samples);
     }
-    for (const auto &chunk : astro::nbody::detail::trajectory_access::chunks(history))
+    for (const auto &chunk : nbody::detail::trajectory_access::chunks(history))
     {
         frames_ += chunk.times.size();
         last = chunk.times.back();
@@ -214,18 +213,18 @@ template <astro::math::floating_point real> void hdf5_writer<real>::write(const 
     }
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::set_metadata(const run_type &run)
+template <math::floating_point real> void hdf5_writer<real>::set_metadata(const run_type &run)
 {
     auto &out = active();
     auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
-    astro::nbody::detail::check_run(run, frame_count(), has_velocities());
-    astro::nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
+    nbody::detail::check_run(run, frame_count(), has_velocities());
+    nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
     const auto &settings = *run.settings;
     astro::throw_if(recording && recording->settings != run.settings, "Recording settings changed");
     if (!recording)
     {
-        astro::nbody::detail::check_settings(settings);
-        const auto id = &astro::nbody::recorded_particle<real>::id;
+        nbody::detail::check_settings(settings);
+        const auto id = &nbody::recorded_particle<real>::id;
         astro::throw_if(ids().empty() || !std::ranges::equal(settings.particles, ids(), {}, id),
                         "Mismatched particle order");
     }
@@ -245,7 +244,7 @@ template <astro::math::floating_point real> void hdf5_writer<real>::set_metadata
     }
 }
 
-template <astro::math::floating_point real> void hdf5_writer<real>::flush()
+template <math::floating_point real> void hdf5_writer<real>::flush()
 {
     auto &out = active();
     auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
@@ -255,8 +254,8 @@ template <astro::math::floating_point real> void hdf5_writer<real>::flush()
     }
     if (recording)
     {
-        astro::nbody::detail::check_run(*recording, frames_, velocities_);
-        astro::nbody::detail::check_diagnostic_count(*recording, out.diagnostic_count());
+        nbody::detail::check_run(*recording, frames_, velocities_);
+        nbody::detail::check_diagnostic_count(*recording, out.diagnostic_count());
     }
 
     drain(out);

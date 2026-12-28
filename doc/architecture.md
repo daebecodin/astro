@@ -65,6 +65,12 @@ These decisions can evolve. Ask the project owner for approval before changing t
   namespace with a short header, such as [math/throw_if.h](../math/throw_if.h)
   or [plot/detail/cleanup.h](../plot/detail/cleanup.h). Other files include that
   short header.
+- Shorten a namespace that a file repeats about five times or more with an alias.
+  The aliases for Astro's namespaces are in
+  [io/namespaces.h](../io/namespaces.h) and
+  [plot/adapters/namespaces.h](../plot/adapters/namespaces.h). Do not add one
+  directly to `astro`. Programs often write `using namespace astro`, so a new
+  name there can clash with theirs or with `plots`.
 - Build a third-party flag mask from a list of settings with
   [combine_flags](../plot/detail/flags.h).
 - Use named predicates for validation and `constexpr` where appropriate. Check

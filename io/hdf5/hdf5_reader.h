@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hdf5_reader.tpp"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <filesystem>
 #include <optional>
@@ -8,19 +9,19 @@
 namespace io
 {
 /** Read on one I/O thread. Frames and paths own their storage. */
-template <astro::math::floating_point real = double> class hdf5_reader
+template <math::floating_point real = double> class hdf5_reader
 {
-    using id_type = astro::particle::particle_id;
-    using history_type = astro::nbody::trajectory<real>;
+    using id_type = particle::particle_id;
+    using history_type = nbody::trajectory<real>;
     using axis_datasets = detail::axis_datasets;
     HighFive::File file_;
     std::vector<id_type> ids_ = detail::read_ids(file_);
-    std::vector<std::size_t> slots_ = astro::nbody::detail::build_slot_index(ids_);
+    std::vector<std::size_t> slots_ = nbody::detail::build_slot_index(ids_);
     detail::datasets_type datasets_;
     std::size_t frames_{};
     std::optional<detail::diagnostic_datasets> diagnostics_;
     std::size_t diagnostic_count_{};
-    std::optional<astro::nbody::run_metadata<real>> metadata_;
+    std::optional<nbody::run_metadata<real>> metadata_;
 
     static void check_range(std::size_t offset, std::size_t count, std::size_t size)
     {
@@ -29,7 +30,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
 
     auto slot(id_type id) const
     {
-        return astro::nbody::detail::particle_slot(ids_, slots_, id);
+        return nbody::detail::particle_slot(ids_, slots_, id);
     }
 
     astro::vec3<real> point(const axis_datasets &axes, std::size_t index, id_type id) const
@@ -50,7 +51,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
     auto batch(std::size_t offset, std::size_t rows) const
     {
         const auto &[time_column, position_columns, velocity_columns] = datasets_;
-        astro::nbody::detail::chunk_type<real> chunk;
+        nbody::detail::chunk_type<real> chunk;
         auto &[times, positions, velocities] = chunk;
         times = time_column.select({offset}, {rows}).template read<std::vector<real>>();
         positions = detail::coordinates<real>(position_columns, offset, rows, particle_count());
@@ -102,7 +103,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
         metadata_ = detail::read_metadata<real>(file_, ids_, frames_, has_velocities(), diagnostic_settings());
         if (metadata_)
         {
-            astro::nbody::detail::check_diagnostic_count(*metadata_, diagnostic_count_);
+            nbody::detail::check_diagnostic_count(*metadata_, diagnostic_count_);
         }
     }
 
@@ -135,7 +136,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
     {
         return diagnostic_count_;
     }
-    [[nodiscard]] astro::nbody::diagnostic_options diagnostic_settings() const noexcept
+    [[nodiscard]] nbody::diagnostic_options diagnostic_settings() const noexcept
     {
         if (diagnostics_)
         {
@@ -144,13 +145,13 @@ template <astro::math::floating_point real = double> class hdf5_reader
         return {};
     }
 
-    [[nodiscard]] astro::nbody::diagnostic_history<real> diagnostics() const
+    [[nodiscard]] nbody::diagnostic_history<real> diagnostics() const
     {
         return diagnostics(0, diagnostic_count_);
     }
 
     /* Diagnostic indices count accepted-step samples independently of frames. */
-    [[nodiscard]] astro::nbody::diagnostic_history<real> diagnostics(std::size_t offset, std::size_t count) const
+    [[nodiscard]] nbody::diagnostic_history<real> diagnostics(std::size_t offset, std::size_t count) const
     {
         check_range(offset, count, diagnostic_count_);
         if (!count)
@@ -170,7 +171,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
         }
         if (diagnostics_)
         {
-            astro::nbody::detail::trajectory_access::set_diagnostics(history, diagnostics(), diagnostic_settings());
+            nbody::detail::trajectory_access::set_diagnostics(history, diagnostics(), diagnostic_settings());
         }
         return history;
     }
@@ -179,11 +180,11 @@ template <astro::math::floating_point real = double> class hdf5_reader
     {
         check_range(offset, count, frames_);
         history_type history(ids_, has_velocities());
-        auto capacity = astro::nbody::detail::chunk_type<real>::capacity(ids_.size(), has_velocities());
+        auto capacity = nbody::detail::chunk_type<real>::capacity(ids_.size(), has_velocities());
         while (count)
         {
             const auto rows = std::min(count, capacity);
-            astro::nbody::detail::trajectory_access::append(history, batch(offset, rows));
+            nbody::detail::trajectory_access::append(history, batch(offset, rows));
             offset += rows;
             count -= rows;
         }
@@ -197,7 +198,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
         frame_type result{};
         auto &[time, positions, velocities] = result;
         time_column.select({index}, {1}).read_raw(&time);
-        astro::nbody::detail::check_times<real>({&time, 1});
+        nbody::detail::check_times<real>({&time, 1});
         positions = detail::coordinates<real>(position_columns, index, 1, ids_.size());
         /* Position-only files have no velocity datasets, so the frame has no velocities either. */
         velocities = velocity_columns.transform(
@@ -211,7 +212,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
     }
     [[nodiscard]] astro::vec3<real> velocity(std::size_t index, id_type id) const
     {
-        astro::nbody::detail::check_velocities(has_velocities());
+        nbody::detail::check_velocities(has_velocities());
         return point(*datasets_.velocities, index, id);
     }
 
@@ -229,7 +230,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
             return {};
         }
         auto times = time_column.select({offset}, {count}).template read<std::vector<real>>();
-        astro::nbody::detail::check_times<real>(times);
+        nbody::detail::check_times<real>(times);
         return {std::move(times), detail::coordinates<real>(position_columns, offset, count, 1, column)};
     }
 };

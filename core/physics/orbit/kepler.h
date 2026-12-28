@@ -216,10 +216,10 @@ constexpr std::pair<vec3<real>, vec3<real>> drift_orbit(const vec3<real> &r, con
     /* Solve for positive elapsed time and restore the direction in the drift coefficients. */
     const real sign = std::copysign(real{1}, tau);
     const auto [u1, u2, u3] = solve_kepler(std::abs(tau), alpha, sign * vec::dot(r, v));
-    const auto q = math::vec::weighted_sum(1 - u2, r, tau - sign * u3, v);
+    const auto q = vec::weighted_sum(1 - u2, r, tau - sign * u3, v);
     const real radius = vec::magnitude(q);
     throw_if<std::range_error>(!numeric::positive_finite(radius), "Singular Kepler drift");
-    const auto w = math::vec::weighted_sum(-sign * u1 / radius, r, 1 - u2 / radius, v);
+    const auto w = vec::weighted_sum(-sign * u1 / radius, r, 1 - u2 / radius, v);
     return restore_units(q, w, r0, speed);
 }
 

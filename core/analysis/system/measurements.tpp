@@ -5,6 +5,8 @@
 
 namespace astro::analysis::detail
 {
+namespace mech = math::mech;
+
 /** A single borrowed frame. Only velocity-dependent measurements request velocities. */
 template <math::floating_point real> struct sample_view
 {
@@ -22,7 +24,7 @@ template <math::floating_point real> struct sample_view
 
     constexpr real kinetic_energy() const
     {
-        return math::mech::kinetic_energy(masses, velocity());
+        return mech::kinetic_energy(masses, velocity());
     }
 
     constexpr real potential_energy() const
@@ -33,27 +35,27 @@ template <math::floating_point real> struct sample_view
     constexpr real total_energy() const
     {
         const real kinetic = kinetic_energy();
-        return math::mech::total_energy(kinetic, potential_energy());
+        return mech::total_energy(kinetic, potential_energy());
     }
 
     constexpr vec3<real> linear_momentum() const
     {
-        return math::mech::linear_momentum(masses, velocity());
+        return mech::linear_momentum(masses, velocity());
     }
 
     constexpr vec3<real> angular_momentum() const
     {
-        return math::mech::angular_momentum(masses, positions, velocity());
+        return mech::angular_momentum(masses, positions, velocity());
     }
 
     constexpr vec3<real> center_of_mass() const
     {
-        return math::mech::center_of_mass(masses, positions);
+        return mech::center_of_mass(masses, positions);
     }
 
     constexpr vec3<real> center_of_mass_velocity() const
     {
-        return math::mech::center_of_mass_velocity(masses, velocity());
+        return mech::center_of_mass_velocity(masses, velocity());
     }
 
     constexpr measurements<real> measure() const

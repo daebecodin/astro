@@ -3,6 +3,7 @@
 #include "core/cleanup.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
 #include <concepts>
@@ -28,11 +29,11 @@ struct hdf5_options
 };
 
 /** One recording per file. Keep HighFive operations on one I/O thread. */
-template <astro::math::floating_point real = double> class hdf5_writer
+template <math::floating_point real = double> class hdf5_writer
 {
-    using chunk_type = astro::nbody::detail::chunk_type<real>;
-    using id_type = astro::particle::particle_id;
-    using run_type = astro::nbody::run_metadata<real>;
+    using chunk_type = nbody::detail::chunk_type<real>;
+    using id_type = particle::particle_id;
+    using run_type = nbody::run_metadata<real>;
     using File = HighFive::File;
 
     /** Closing releases all handles and buffers but preserves the recording summary. */
@@ -43,10 +44,10 @@ template <astro::math::floating_point real = double> class hdf5_writer
         detail::datasets_type datasets;
         chunk_type chunk;
         std::optional<detail::diagnostic_datasets> diagnostics;
-        astro::nbody::diagnostic_history<real> pending;
+        nbody::diagnostic_history<real> pending;
         std::size_t diagnostics_written{};
         std::optional<real> last_diagnostic;
-        astro::nbody::run_counts last_counts{};
+        nbody::run_counts last_counts{};
         std::optional<run_type> run;
         std::size_t capacity{};
         real last{};
@@ -110,9 +111,9 @@ template <astro::math::floating_point real = double> class hdf5_writer
     void create_datasets(output_state &out);
     void write_batch(const chunk_type &chunk);
     void drain(output_state &out);
-    void create_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options);
-    void prepare_diagnostics(output_state &out, const astro::nbody::diagnostic_options &options);
-    void write_batch(const astro::nbody::diagnostic_history<real> &samples);
+    void create_diagnostics(output_state &out, const nbody::diagnostic_options &options);
+    void prepare_diagnostics(output_state &out, const nbody::diagnostic_options &options);
+    void write_batch(const nbody::diagnostic_history<real> &samples);
     void drain_diagnostics(output_state &out);
 
   public:
@@ -152,10 +153,9 @@ template <astro::math::floating_point real = double> class hdf5_writer
     }
 
     void initialize(std::span<const id_type> ids, bool velocities);
-    void append(real time, const astro::ode::state<real> &state);
-    void append_diagnostic(real time, real dt, astro::nbody::run_counts counts,
-                           const astro::nbody::diagnostic_options &options);
-    void write(const astro::nbody::trajectory<real> &history);
+    void append(real time, const ode::state<real> &state);
+    void append_diagnostic(real time, real dt, nbody::run_counts counts, const nbody::diagnostic_options &options);
+    void write(const nbody::trajectory<real> &history);
     void set_metadata(const run_type &run);
     void flush();
     void close()

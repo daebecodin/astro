@@ -4,6 +4,7 @@
 #pragma once
 
 #include "measurements.h"
+#include "namespaces.h"
 #include "plot/render.h"
 
 #include <utility>
@@ -27,13 +28,13 @@ inline void system(const trajectory::detail::recording auto &history)
 }
 
 /// Advance the simulation once and display its planar trajectory.
-template <class R, class Solver> void system(astro::nbody::simulation<R, Solver> &sim, astro::time_input duration)
+template <class R, class Solver> void system(nbody::simulation<R, Solver> &sim, astro::time_input duration)
 {
     plots::system(sim.record(duration));
 }
 
 /// Display kinetic, potential and total energy from the same recorded trajectory.
-template <class R> void energy(const astro::nbody::trajectory<R> &history)
+template <class R> void energy(const nbody::trajectory<R> &history)
 {
     const measurements data(history);
     detail::show_components(
@@ -41,7 +42,7 @@ template <class R> void energy(const astro::nbody::trajectory<R> &history)
 }
 
 /// Display the three components of recorded linear momentum.
-template <class R> void momentum(const astro::nbody::trajectory<R> &history)
+template <class R> void momentum(const nbody::trajectory<R> &history)
 {
     const measurements data(history);
     detail::show_components({data.time(), data.linear_momentum()});

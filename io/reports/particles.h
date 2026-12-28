@@ -5,13 +5,14 @@
 
 #include "../format.h"
 #include "core/simulation/simulation.h"
+#include "io/namespaces.h"
 
 namespace io
 {
 namespace detail
 {
 /// Emit one Cartesian row, omitting unavailable velocity components.
-inline void row(const format &fmt, astro::particle::particle_id id, std::string_view name, std::string_view mass,
+inline void row(const format &fmt, particle::particle_id id, std::string_view name, std::string_view mass,
                 const auto &position, const auto &velocity)
 {
     const auto [key] = id;
@@ -36,7 +37,7 @@ inline void columns(std::ostream &out, bool velocities)
 } // namespace detail
 
 /// Print the initial particle state in batch units.
-template <class R> void print(const astro::particle::particle_batch<R> &bodies, format fmt = {})
+template <class R> void print(const particle::particle_batch<R> &bodies, format fmt = {})
 {
     auto &out = fmt.stream();
     detail::heading(out, "Initial conditions");
@@ -56,7 +57,7 @@ template <class R> void print(const astro::particle::particle_batch<R> &bodies, 
 }
 
 /// Include the restart epoch alongside the saved particles.
-template <class R> void print(const astro::nbody::initial_conditions<R> &state, format fmt = {})
+template <class R> void print(const nbody::initial_conditions<R> &state, format fmt = {})
 {
     const auto &[particles, epoch, gravity] = state;
     std::println(fmt.stream(), "Epoch               {}",

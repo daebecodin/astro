@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "progress.h"
 #include "reports/simulation.h"
@@ -28,7 +29,7 @@ struct console
      * estimate. The argument is optional so existing direct calls still compile. Without it
      * the estimate assumes the nearest full step.
      */
-    void begin(const auto &run, auto target, std::optional<astro::ode::endpoint_policy> endpoint = {})
+    void begin(const auto &run, auto target, std::optional<ode::endpoint_policy> endpoint = {})
     {
         const format fmt{.precision = precision, .output = output};
         fmt.stream();

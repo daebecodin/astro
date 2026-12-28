@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/range_views.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "particles.h"
 #include "simulation.h"
@@ -11,7 +12,7 @@
 namespace io
 {
 /// Print actual counters when available, otherwise describe the stored dimensions.
-template <class R> void print(const astro::nbody::trajectory<R> &history, format fmt = {})
+template <class R> void print(const nbody::trajectory<R> &history, format fmt = {})
 {
     if (const auto &metadata = history.metadata())
     {
@@ -65,7 +66,7 @@ inline void print_frame(const auto &history, std::size_t index, const format &fm
 } // namespace detail
 
 /// Print a zero-based recorded frame, including positions-only recordings.
-template <class R> void print(const astro::nbody::trajectory<R> &history, std::size_t index, format fmt = {})
+template <class R> void print(const nbody::trajectory<R> &history, std::size_t index, format fmt = {})
 {
     detail::print_frame(history, index, fmt);
 }

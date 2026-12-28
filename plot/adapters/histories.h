@@ -6,6 +6,7 @@
 #include "../detail/throw_if.h"
 #include "measurements.h"
 #include "core/analysis/system/differences.h"
+#include "namespaces.h"
 #include <format>
 #include <ranges>
 
@@ -14,7 +15,7 @@ namespace plots
 /** Keep recorded trajectories alive and unchanged until all desired figures have been built. */
 template <class R = double> class comparison
 {
-    using history = astro::nbody::trajectory<R>;
+    using history = nbody::trajectory<R>;
     struct entry
     {
         std::string label;
@@ -33,7 +34,7 @@ template <class R = double> class comparison
         }
         const auto &[name, first, data] = runs_.front();
         detail::throw_if(detail::labels(*first) != detail::labels(source) ||
-                         !astro::analysis::same_units(*first, source),
+                         !analysis::same_units(*first, source),
                          "Compare recordings with the same unit system");
     }
 
@@ -59,7 +60,7 @@ template <class R = double> class comparison
             shared_clock = shared_clock && source->frame_count() == first->frame_count();
             for (std::size_t i = 0; shared_clock && i < first->frame_count(); ++i)
             {
-                shared_clock = astro::analysis::same_epoch(first->time(i), source->time(i));
+                shared_clock = analysis::same_epoch(first->time(i), source->time(i));
             }
         }
         if (!shared_clock)
@@ -203,29 +204,29 @@ template <class R = double> class comparison
     }
 
     /// Compare orbital elements of the same pair of stable IDs in each run.
-    [[nodiscard]] auto semi_major_axis(astro::particle::particle_id primary, astro::particle::particle_id target) const
+    [[nodiscard]] auto semi_major_axis(particle::particle_id primary, particle::particle_id target) const
     {
         return elements(primary, target, &orbit::semi_major_axis);
     }
     /// Compare eccentricity on independently sampled clocks.
-    [[nodiscard]] auto eccentricity(astro::particle::particle_id primary, astro::particle::particle_id target) const
+    [[nodiscard]] auto eccentricity(particle::particle_id primary, particle::particle_id target) const
     {
         return elements(primary, target, &orbit::eccentricity);
     }
     /// Compare inclination in radians.
-    [[nodiscard]] auto inclination(astro::particle::particle_id primary, astro::particle::particle_id target) const
+    [[nodiscard]] auto inclination(particle::particle_id primary, particle::particle_id target) const
     {
         return elements(primary, target, &orbit::inclination);
     }
     /// Preserve gaps in the orbital period of unbound states.
-    [[nodiscard]] auto period(astro::particle::particle_id primary, astro::particle::particle_id target) const
+    [[nodiscard]] auto period(particle::particle_id primary, particle::particle_id target) const
     {
         return elements(primary, target, &orbit::period);
     }
 
   private:
     /// Project one orbital field from each run.
-    figure::builder<2> elements(astro::particle::particle_id primary, astro::particle::particle_id target,
+    figure::builder<2> elements(particle::particle_id primary, particle::particle_id target,
                                 series orbit::*member) const
     {
         check_runs();
@@ -255,7 +256,7 @@ template <class R = double> class comparison
             {
                 continue;
             }
-            const auto [positions, speeds] = astro::analysis::differences(*source, *reference_);
+            const auto [positions, speeds] = analysis::differences(*source, *reference_);
             detail::throw_if(velocity && speeds.empty(), "Velocity comparison needs velocities");
             const auto [length, mass, time] = detail::labels(*source);
             const auto unit = velocity ? (time.empty() || length.empty() ? "" : length + "/" + time) : length;
@@ -273,7 +274,7 @@ template <class R = double> class comparison
     }
 };
 
-template <class R, class... T> comparison(const astro::nbody::trajectory<R> &, T &...) -> comparison<R>;
+template <class R, class... T> comparison(const nbody::trajectory<R> &, T &...) -> comparison<R>;
 template <std::ranges::borrowed_range Range>
     requires requires { typename std::ranges::range_value_t<Range>::coordinates_type; }
 comparison(Range &&) -> comparison<decltype(std::declval<std::ranges::range_reference_t<Range>>().time(0))>;

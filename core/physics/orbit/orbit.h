@@ -74,10 +74,10 @@ constexpr bool valid_cartesian_state(const vec3<real> &position, const vec3<real
 template <math::floating_point real>
 constexpr real oriented_angle(const vec3<real> &from, const vec3<real> &to, const vec3<real> &normal)
 {
-    vec3<real> a{math::vec::normalize(from)};
-    vec3<real> b{math::vec::normalize(to)};
-    real sine{math::vec::dot(normal, math::vec::cross(a, b))};
-    real cosine{math::vec::dot(a, b)};
+    vec3<real> a{vec::normalize(from)};
+    vec3<real> b{vec::normalize(to)};
+    real sine{vec::dot(normal, vec::cross(a, b))};
+    real cosine{vec::dot(a, b)};
     return std::atan2(sine, cosine);
 }
 
@@ -125,10 +125,10 @@ constexpr bool valid_perifocal_basis_inputs(real inclination, real ascending_nod
 template <math::floating_point real>
 constexpr real radial_velocity(real rx, real ry, real rz, real vx, real vy, real vz)
 {
-    real radius{math::vec::magnitude(rx, ry, rz)};
+    real radius{vec::magnitude(rx, ry, rz)};
     throw_if<std::domain_error>(!numeric::positive_finite(radius), "Orbital radius must be finite and positive");
 
-    real dot_prod{math::vec::dot(rx, ry, rz, vx, vy, vz)};
+    real dot_prod{vec::dot(rx, ry, rz, vx, vy, vz)};
     return dot_prod / radius;
 }
 
@@ -136,11 +136,11 @@ constexpr real radial_velocity(real rx, real ry, real rz, real vx, real vy, real
 template <math::floating_point real>
 constexpr vec3<real> eccentricity_vector(real rx, real ry, real rz, real vx, real vy, real vz, real mu)
 {
-    real radius{math::vec::magnitude(rx, ry, rz)};
+    real radius{vec::magnitude(rx, ry, rz)};
     detail::check_orbital_parameters(radius, mu);
 
-    auto [hx, hy, hz] = math::vec::cross(rx, ry, rz, vx, vy, vz);
-    auto [cx, cy, cz] = math::vec::cross(vx, vy, vz, hx, hy, hz);
+    auto [hx, hy, hz] = vec::cross(rx, ry, rz, vx, vy, vz);
+    auto [cx, cy, cz] = vec::cross(vx, vy, vz, hx, hy, hz);
 
     return {cx / mu - rx / radius, cy / mu - ry / radius, cz / mu - rz / radius};
 }
@@ -148,17 +148,17 @@ constexpr vec3<real> eccentricity_vector(real rx, real ry, real rz, real vx, rea
 /** Scalar eccentricity is the length of the eccentricity vector. */
 template <math::floating_point real> constexpr real eccentricity(real ex, real ey, real ez)
 {
-    return math::vec::magnitude(ex, ey, ez);
+    return vec::magnitude(ex, ey, ez);
 }
 
 /** Specific orbital energy, ε = |v|² / 2 − μ / |r|. */
 template <math::floating_point real>
 constexpr real specific_orbital_energy(real rx, real ry, real rz, real vx, real vy, real vz, real mu)
 {
-    real radius{math::vec::magnitude(rx, ry, rz)};
+    real radius{vec::magnitude(rx, ry, rz)};
     detail::check_orbital_parameters(radius, mu);
 
-    real speed_squared{math::vec::squared_magnitude(vx, vy, vz)};
+    real speed_squared{vec::squared_magnitude(vx, vy, vz)};
     return speed_squared / real{2} - mu / radius;
 }
 
@@ -328,7 +328,7 @@ constexpr vec3<real> perifocal_to_cartesian(const vec2<real> &vector, const vec3
                                             const vec3<real> &q_axis)
 {
     const auto &[x, y] = vector;
-    return math::vec::weighted_sum(x, p_axis, y, q_axis);
+    return vec::weighted_sum(x, p_axis, y, q_axis);
 }
 
 /** All nondegenerate conics admit p > 0, including parabolic trajectories. */
@@ -450,10 +450,10 @@ namespace detail
 template <math::floating_point real>
 constexpr vec3<real> orbital_normal(const vec3<real> &position, const vec3<real> &velocity)
 {
-    const auto h = math::vec::cross(position, velocity);
-    real h_magnitude{math::vec::magnitude(h)};
+    const auto h = vec::cross(position, velocity);
+    real h_magnitude{vec::magnitude(h)};
     throw_if<std::domain_error>(!numeric::positive_finite(h_magnitude), orbit_error::momentum);
-    return math::vec::normalize(h);
+    return vec::normalize(h);
 }
 
 template <math::floating_point real>

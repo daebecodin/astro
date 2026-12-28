@@ -39,19 +39,19 @@ template <math::floating_point real> constexpr real relative_error(real value, r
 /** Vector errors use Euclidean distance. */
 template <math::floating_point real> constexpr real absolute_error(const vec2<real> &value, const vec2<real> &reference)
 {
-    return math::vec::distance(value, reference);
+    return vec::distance(value, reference);
 }
 
 /** Euclidean distance between the two vectors. */
 template <math::floating_point real> constexpr real absolute_error(const vec3<real> &value, const vec3<real> &reference)
 {
-    return math::vec::distance(value, reference);
+    return vec::distance(value, reference);
 }
 
 /** Divide the distance by the nonzero reference length. */
 template <math::floating_point real> constexpr real relative_error(const vec2<real> &value, const vec2<real> &reference)
 {
-    real magnitude{math::vec::magnitude(reference)};
+    real magnitude{vec::magnitude(reference)};
     detail::check_reference_magnitude(magnitude);
 
     return absolute_error(value, reference) / magnitude;
@@ -60,7 +60,7 @@ template <math::floating_point real> constexpr real relative_error(const vec2<re
 /** Divide the distance by the nonzero reference length. */
 template <math::floating_point real> constexpr real relative_error(const vec3<real> &value, const vec3<real> &reference)
 {
-    real magnitude{math::vec::magnitude(reference)};
+    real magnitude{vec::magnitude(reference)};
     detail::check_reference_magnitude(magnitude);
 
     return absolute_error(value, reference) / magnitude;

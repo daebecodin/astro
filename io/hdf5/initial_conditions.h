@@ -11,6 +11,7 @@
 #include "hdf5_reader.h"
 #include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
+#include "io/namespaces.h"
 #include "io/reports/trajectory.h"
 #include "math/throw_if.h"
 #include <filesystem>
@@ -24,8 +25,8 @@ namespace detail
 {
 /// Write a single Cartesian state using the trajectory layout with no fictitious solve.
 template <class R>
-void write_state(const std::filesystem::path &path, const astro::particle::particle_batch<R> &bodies,
-                 astro::time_input epoch, const astro::nbody::system_options<R> &gravity, hdf5_options options)
+void write_state(const std::filesystem::path &path, const particle::particle_batch<R> &bodies,
+                 astro::time_input epoch, const nbody::system_options<R> &gravity, hdf5_options options)
 {
     const auto &[softening, solver, opening, shift] = gravity;
     if (shift)
@@ -36,19 +37,19 @@ void write_state(const std::filesystem::path &path, const astro::particle::parti
     }
     const auto scales = bodies.resolved_units();
     const auto time = astro::resolve<R>(epoch, scales);
-    const auto settings = std::make_shared<const astro::nbody::run_settings<R>>(
-        astro::nbody::run_settings<R>{.name = "Initial conditions",
-                                      .method = "initial_conditions",
-                                      .initial_dt = 0,
-                                      .gravity = astro::nbody::detail::resolve_config(bodies, gravity),
-                                      .units = astro::nbody::detail::recording_units(bodies.units(), {}),
-                                      .references = astro::nbody::detail::recording_scales(scales),
-                                      .system_size = bodies.size(),
-                                      .particles = astro::nbody::detail::recorded_particles(bodies, bodies.ids()),
-                                      .save_every = 1,
-                                      .velocities = true,
-                                      .initial = true,
-                                      .final = true});
+    const auto settings = std::make_shared<const nbody::run_settings<R>>(
+        nbody::run_settings<R>{.name = "Initial conditions",
+                               .method = "initial_conditions",
+                               .initial_dt = 0,
+                               .gravity = nbody::detail::resolve_config(bodies, gravity),
+                               .units = nbody::detail::recording_units(bodies.units(), {}),
+                               .references = nbody::detail::recording_scales(scales),
+                               .system_size = bodies.size(),
+                               .particles = nbody::detail::recorded_particles(bodies, bodies.ids()),
+                               .save_every = 1,
+                               .velocities = true,
+                               .initial = true,
+                               .final = true});
     hdf5_writer<R> file(path, options);
     file.initialize(bodies.ids(), true);
     file.append(time, bodies.initial_state());
@@ -58,14 +59,13 @@ void write_state(const std::filesystem::path &path, const astro::particle::parti
 
 /// Recover static unit symbols only for matching physical scales and labels.
 /// Custom scales retain neutral labels so no string view borrows file metadata.
-inline astro::unit_system restart_units(const astro::nbody::physical_scales &refs,
-                                        const astro::nbody::unit_labels &labels)
+inline astro::unit_system restart_units(const nbody::physical_scales &refs, const nbody::unit_labels &labels)
 {
     const auto scales = refs.system();
     for (const auto &preset : {units::si, units::astronomical, units::galactic})
     {
-        if (astro::nbody::detail::recording_scales(preset)->system() == scales &&
-            astro::nbody::detail::recording_units(preset, {}) == labels)
+        if (nbody::detail::recording_scales(preset)->system() == scales &&
+            nbody::detail::recording_units(preset, {}) == labels)
         {
             return preset;
         }
@@ -76,7 +76,7 @@ inline astro::unit_system restart_units(const astro::nbody::physical_scales &ref
 
 /// Save initial particles at epoch zero with the default gravity configuration.
 template <class R>
-void write(const std::filesystem::path &path, const astro::particle::particle_batch<R> &bodies,
+void write(const std::filesystem::path &path, const particle::particle_batch<R> &bodies,
            hdf5_options options = {})
 {
     detail::write_state(path, bodies, 0, {}, options);
@@ -84,7 +84,7 @@ void write(const std::filesystem::path &path, const astro::particle::particle_ba
 
 /// Save the full restart state, including epoch and gravitational configuration.
 template <class R>
-void write(const std::filesystem::path &path, const astro::nbody::initial_conditions<R> &state,
+void write(const std::filesystem::path &path, const nbody::initial_conditions<R> &state,
            hdf5_options options = {})
 {
     const auto &[bodies, epoch, gravity] = state;
@@ -92,9 +92,9 @@ void write(const std::filesystem::path &path, const astro::nbody::initial_condit
 }
 
 /// Read only the selected frame. Omitting the index requires the original epoch.
-template <astro::math::floating_point R = double>
-[[nodiscard]] astro::nbody::initial_conditions<R> load(const std::filesystem::path &path,
-                                                       std::optional<std::size_t> index = {})
+template <math::floating_point R = double>
+[[nodiscard]] nbody::initial_conditions<R> load(const std::filesystem::path &path,
+                                                std::optional<std::size_t> index = {})
 {
     const hdf5_reader<R> file(path);
     const auto &metadata = file.metadata();
@@ -111,10 +111,10 @@ template <astro::math::floating_point R = double>
     }
     const auto &[G, softening, solver, opening] = gravity;
     const auto scales = refs ? detail::restart_units(*refs, labels) : units::normalized(G);
-    auto bodies = astro::particle::particle_batch<R>::restore(scales, ids, [&](std::size_t i) {
+    auto bodies = particle::particle_batch<R>::restore(scales, ids, [&](std::size_t i) {
         const auto &[id, label, mass, radius] = particles.at(i);
         astro::throw_if(id != ids[i], "Inconsistent particle order");
-        return astro::particle::particle<R>{label, mass, radius, positions.at(i), speeds->at(i)};
+        return particle::particle<R>{label, mass, radius, positions.at(i), speeds->at(i)};
     });
     return {std::move(bodies), time, {softening, solver, opening}};
 }

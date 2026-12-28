@@ -55,7 +55,7 @@ template <math::floating_point real> constexpr real checked_softening_squared(re
 /** Squared softened separation, s² = dx² + dy² + dz² + ε². */
 template <math::floating_point real> constexpr real softened_distance_squared(real dx, real dy, real dz, real softening)
 {
-    real distance_squared{math::vec::squared_magnitude(dx, dy, dz)};
+    real distance_squared{vec::squared_magnitude(dx, dy, dz)};
     real softening_squared{checked_softening_squared(softening)};
 
     return distance_squared + softening_squared;
@@ -129,14 +129,14 @@ template <math::floating_point real>
 template <math::floating_point real>
 [[nodiscard]] constexpr real accel_mag(real m, const vec2<real> &displacement, constant_type<real> g = G)
 {
-    return accel_mag(m, math::vec::magnitude(displacement), g);
+    return accel_mag(m, vec::magnitude(displacement), g);
 }
 
 /** Use the spatial displacement length as r. */
 template <math::floating_point real>
 [[nodiscard]] constexpr real accel_mag(real m, const vec3<real> &displacement, constant_type<real> g = G)
 {
-    return accel_mag(m, math::vec::magnitude(displacement), g);
+    return accel_mag(m, vec::magnitude(displacement), g);
 }
 
 /** Planar separation with dz = 0. */

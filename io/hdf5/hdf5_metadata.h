@@ -2,6 +2,7 @@
 
 #include "core/simulation/recording/record_validation.h"
 #include "hdf5_schema.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <concepts>
 #include <cstdint>
@@ -9,10 +10,12 @@
 
 namespace io::detail
 {
+namespace field = schema::field;
+
 using HighFive::DataSet;
 using HighFive::File;
 using HighFive::Group;
-using id_type = astro::particle::particle_id;
+using id_type = particle::particle_id;
 
 /** Store flags and counters with the same widths on every platform. */
 struct write_fields
@@ -83,7 +86,7 @@ inline void solver_fields(auto fields, auto &settings)
         return;
     }
     auto &[atol, rtol, min_dt, max_dt, max_retries, controller] = *adaptive;
-    fields(schema::field::absolute_tolerance, atol);
+    fields(field::absolute_tolerance, atol);
     fields("rtol", rtol);
     fields("min_dt", min_dt);
     fields("max_dt", max_dt);
@@ -102,7 +105,7 @@ inline void recording_fields(auto fields, auto &settings)
     fields("velocities", velocities);
     if (interval)
     {
-        fields(schema::field::save_interval, *interval);
+        fields(field::save_interval, *interval);
     }
 }
 
@@ -116,9 +119,9 @@ inline void statistics(auto fields, auto &run)
     fields("accepted", accepted);
     fields("rejected", rejected);
     fields("evaluations", evaluations);
-    if (interrupted || fields.group.hasAttribute(schema::field::interrupted))
+    if (interrupted || fields.group.hasAttribute(field::interrupted))
     {
-        fields(schema::field::interrupted, interrupted);
+        fields(field::interrupted, interrupted);
     }
 }
 
@@ -126,8 +129,8 @@ inline void statistics(auto fields, auto &run)
 inline void gravity_method(read_fields fields, auto &config)
 {
     auto &[G, softening, solver, opening] = config;
-    const bool method = fields.group.hasAttribute(schema::field::gravity_solver);
-    const bool angle = fields.group.hasAttribute(schema::field::opening_angle);
+    const bool method = fields.group.hasAttribute(field::gravity_solver);
+    const bool angle = fields.group.hasAttribute(field::opening_angle);
     astro::throw_if(method != angle, "Incomplete gravity settings");
     if (!method)
     {
@@ -135,11 +138,11 @@ inline void gravity_method(read_fields fields, auto &config)
     }
 
     std::string name;
-    fields(schema::field::gravity_solver, name);
-    fields(schema::field::opening_angle, opening);
+    fields(field::gravity_solver, name);
+    fields(field::opening_angle, opening);
     if (name == "BarnesHut")
     {
-        solver = astro::nbody::gravity_solver::barnes_hut;
+        solver = nbody::gravity_solver::barnes_hut;
     }
     else if (name != "Direct")
     {
@@ -150,13 +153,13 @@ inline void gravity_method(read_fields fields, auto &config)
 inline void gravity_method(write_fields fields, const auto &config)
 {
     auto &[G, softening, solver, opening] = config;
-    const bool tree = solver == astro::nbody::gravity_solver::barnes_hut;
-    fields(schema::field::gravity_solver, std::string(tree ? "BarnesHut" : "Direct"));
-    fields(schema::field::opening_angle, opening);
+    const bool tree = solver == nbody::gravity_solver::barnes_hut;
+    fields(field::gravity_solver, std::string(tree ? "BarnesHut" : "Direct"));
+    fields(field::opening_angle, opening);
 }
 
 /** All four reference attributes are optional as a group for legacy and numerical files. */
-inline void reference_fields(write_fields fields, const std::optional<astro::nbody::physical_scales> &refs)
+inline void reference_fields(write_fields fields, const std::optional<nbody::physical_scales> &refs)
 {
     if (!refs)
     {
@@ -164,15 +167,15 @@ inline void reference_fields(write_fields fields, const std::optional<astro::nbo
     }
     (void)refs->system();
     const auto &[meters, gm, seconds, mode] = *refs;
-    fields(schema::field::meters, meters);
-    fields(schema::field::gm, gm);
-    fields(schema::field::seconds, seconds);
-    fields(schema::field::mode, std::uint8_t(mode == astro::unit_system_mode::normalized_physical));
+    fields(field::meters, meters);
+    fields(field::gm, gm);
+    fields(field::seconds, seconds);
+    fields(field::mode, std::uint8_t(mode == astro::unit_system_mode::normalized_physical));
 }
 
-inline void reference_fields(read_fields fields, std::optional<astro::nbody::physical_scales> &refs)
+inline void reference_fields(read_fields fields, std::optional<nbody::physical_scales> &refs)
 {
-    constexpr auto &keys = schema::field::references;
+    constexpr auto &keys = field::references;
     std::size_t count = 0;
     for (const char *key : keys)
     {
@@ -185,11 +188,11 @@ inline void reference_fields(read_fields fields, std::optional<astro::nbody::phy
     astro::throw_if(count != keys.size(), "Incomplete physical references");
     auto &scales = refs.emplace();
     auto &[meters, gm, seconds, mode] = scales;
-    fields(schema::field::meters, meters);
-    fields(schema::field::gm, gm);
-    fields(schema::field::seconds, seconds);
+    fields(field::meters, meters);
+    fields(field::gm, gm);
+    fields(field::seconds, seconds);
     bool normalized{};
-    fields(schema::field::mode, normalized);
+    fields(field::mode, normalized);
     mode = normalized ? astro::unit_system_mode::normalized_physical : astro::unit_system_mode::physical;
 }
 
@@ -207,11 +210,10 @@ inline void physical_fields(auto gravity, auto units, auto &settings)
     reference_fields(units, refs);
 }
 
-template <astro::math::floating_point real> void write_settings(File &file,
-                                                                const astro::nbody::run_settings<real> &settings)
+template <math::floating_point real> void write_settings(File &file, const nbody::run_settings<real> &settings)
 {
     auto particles = file.getGroup(schema::particles);
-    using body_type = astro::nbody::recorded_particle<real>;
+    using body_type = nbody::recorded_particle<real>;
     const auto column = [&]<typename T>(const char *name, T body_type::*member) {
         std::vector<T> values;
         values.reserve(settings.particles.size());
@@ -221,9 +223,9 @@ template <astro::math::floating_point real> void write_settings(File &file,
         }
         particles.createDataSet(name, values);
     };
-    column(schema::field::name, &body_type::name);
-    column(schema::field::mass, &body_type::mass);
-    column(schema::field::radius, &body_type::radius);
+    column(field::name, &body_type::name);
+    column(field::mass, &body_type::mass);
+    column(field::radius, &body_type::radius);
     solver_fields(write_fields{file.createGroup(schema::solver)}, settings);
     auto recording = file.createGroup(schema::recording);
     recording_fields(write_fields{recording}, settings);
@@ -249,13 +251,13 @@ template <typename T> auto column(const Group &group, const char *key, std::size
     return data.read<std::vector<T>>();
 }
 
-template <astro::math::floating_point real> auto read_settings(const File &file, std::span<const id_type> ids)
+template <math::floating_point real> auto read_settings(const File &file, std::span<const id_type> ids)
 {
-    auto settings = std::make_shared<astro::nbody::run_settings<real>>();
+    auto settings = std::make_shared<nbody::run_settings<real>>();
     const auto particles = file.getGroup(schema::particles);
-    auto names = column<std::string>(particles, schema::field::name, ids.size());
-    const auto masses = column<real>(particles, schema::field::mass, ids.size());
-    const auto radii = column<real>(particles, schema::field::radius, ids.size());
+    auto names = column<std::string>(particles, field::name, ids.size());
+    const auto masses = column<real>(particles, field::mass, ids.size());
+    const auto radii = column<real>(particles, field::radius, ids.size());
     auto &bodies = settings->particles;
     bodies.reserve(ids.size());
     for (std::size_t i = 0; i < ids.size(); ++i)
@@ -264,13 +266,13 @@ template <astro::math::floating_point real> auto read_settings(const File &file,
     }
 
     auto solver = file.getGroup(schema::solver);
-    if (solver.hasAttribute(schema::field::absolute_tolerance))
+    if (solver.hasAttribute(field::absolute_tolerance))
     {
         settings->adaptive.emplace();
     }
     solver_fields(read_fields{solver}, *settings);
     const auto recording = file.getGroup(schema::recording);
-    if (recording.hasAttribute(schema::field::save_interval))
+    if (recording.hasAttribute(field::save_interval))
     {
         settings->save_interval.emplace();
     }
@@ -282,7 +284,7 @@ template <astro::math::floating_point real> auto read_settings(const File &file,
         settings->save_times = data.read<std::vector<real>>();
     }
     physical_fields(read_fields{file.getGroup(schema::gravity)}, read_fields{file.getGroup(schema::units)}, *settings);
-    astro::nbody::detail::check_settings(*settings);
+    nbody::detail::check_settings(*settings);
     return settings;
 }
 } // namespace io::detail

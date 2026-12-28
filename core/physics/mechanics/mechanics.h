@@ -83,7 +83,7 @@ constexpr real kinetic_energy(std::span<const real> masses, const Vectors &veloc
     for (std::size_t i = 0; i < masses.size(); ++i)
     {
         check_mass(masses[i]);
-        energy += (masses[i] / real{2}) * math::vec::squared_magnitude(velocities[i]);
+        energy += (masses[i] / real{2}) * vec::squared_magnitude(velocities[i]);
     }
     return energy;
 }

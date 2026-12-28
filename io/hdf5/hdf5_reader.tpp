@@ -2,6 +2,7 @@
 
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 
 namespace io::detail
@@ -25,7 +26,7 @@ inline auto read_ids(const File &file)
     return ids;
 }
 
-template <astro::math::floating_point real>
+template <math::floating_point real>
 astro::vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset, std::size_t rows, std::size_t width,
                            std::size_t slot = 0)
 {
@@ -40,10 +41,10 @@ astro::vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset,
     return data;
 }
 
-template <astro::math::floating_point real>
-std::optional<astro::nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
+template <math::floating_point real>
+std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
                                                        std::size_t frames, bool velocities,
-                                                       astro::nbody::diagnostic_options diagnostics)
+                                                       nbody::diagnostic_options diagnostics)
 {
     if (!file.exist(schema::statistics))
     {
@@ -54,12 +55,12 @@ std::optional<astro::nbody::run_metadata<real>> read_metadata(const File &file, 
         }
         return std::nullopt;
     }
-    astro::nbody::run_metadata<real> run{};
+    nbody::run_metadata<real> run{};
     auto settings = read_settings<real>(file, ids);
     settings->diagnostics = diagnostics;
     run.settings = std::move(settings);
     statistics(read_fields{file.getGroup(schema::statistics)}, run);
-    astro::nbody::detail::check_run(run, frames, velocities);
+    nbody::detail::check_run(run, frames, velocities);
     return run;
 }
 } // namespace io::detail

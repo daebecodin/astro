@@ -7,6 +7,7 @@
 #include "benchmark/results.h"
 #include "histories.h"
 #include "math/statistics/distribution.h"
+#include "namespaces.h"
 #include <array>
 #include <format>
 #include <span>
@@ -25,13 +26,13 @@ class bench_series
     static series relative(const std::string &label, const auto &energies)
     {
         const auto initial = energies.front();
-        if (astro::numeric::zero(initial))
+        if (numeric::zero(initial))
         {
             return {};
         }
         /* The check above guarantees a value for every energy. */
         return detail::numeric_column(label, energies | std::views::transform([initial](auto energy) {
-                                                 return *astro::analysis::relative_change(energy, initial);
+                                                 return *analysis::relative_change(energy, initial);
                                              }));
     }
 
@@ -158,8 +159,8 @@ template <> class comparison<void>
             }
             runs_.emplace_back(row, label);
             unit = runs_.back().time().unit();
-            const auto [low, median, high] = astro::math::stats::quantiles(std::span<const double>(row.trials),
-                                                                           astro::math::stats::quartile<double>::ranks);
+            const auto [low, median, high] = math::stats::quantiles(std::span<const double>(row.trials),
+                                                                    math::stats::quartile<double>::ranks);
             runtime.push_back(median);
             spread.push_back(high - low);
             steps.push_back(trajectory::detail::coordinate(dt));

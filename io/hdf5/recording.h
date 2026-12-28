@@ -6,6 +6,7 @@
 #include "hdf5_reader.h"
 #include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
 #include <filesystem>
@@ -16,21 +17,21 @@ namespace io::detail
 {
 /// Require the same gravity calculation, unit labels and physical reference scales.
 template <class R>
-void check_recorded_system(const astro::nbody::system<R> &system, const astro::nbody::system_config<R> &gravity,
-                           const astro::nbody::unit_labels &labels,
-                           const std::optional<astro::nbody::physical_scales> &refs)
+void check_recorded_system(const nbody::system<R> &system, const nbody::system_config<R> &gravity,
+                           const nbody::unit_labels &labels,
+                           const std::optional<nbody::physical_scales> &refs)
 {
     astro::throw_if(gravity != system.config(), "HDF5 recording uses different gravity settings");
 
-    const auto scales = astro::nbody::detail::recording_scales(system.units());
-    astro::throw_if(labels != astro::nbody::detail::recording_units(system.particles().units(), {}) || refs != scales,
+    const auto scales = nbody::detail::recording_scales(system.units());
+    astro::throw_if(labels != nbody::detail::recording_units(system.particles().units(), {}) || refs != scales,
                     "HDF5 recording uses different units");
 }
 
 /// Match the complete first frame, including the order of stable particle IDs.
 template <class R, class Solver>
-void check_recorded_state(const hdf5_reader<R> &file, const astro::nbody::simulation<R, Solver> &sim,
-                          const std::vector<astro::nbody::recorded_particle<R>> &particles)
+void check_recorded_state(const hdf5_reader<R> &file, const nbody::simulation<R, Solver> &sim,
+                          const std::vector<nbody::recorded_particle<R>> &particles)
 {
     const auto &bodies = sim.system().particles();
     const auto ids = bodies.ids();
@@ -39,7 +40,7 @@ void check_recorded_state(const hdf5_reader<R> &file, const astro::nbody::simula
     const auto &[time, positions, velocities] = file.frame(0);
     astro::throw_if(time != sim.time() || !velocities, "HDF5 recording lacks the requested initial state");
     const auto &[initial_positions, initial_velocities] = sim.state();
-    astro::throw_if(particles != astro::nbody::detail::recorded_particles(bodies, ids) ||
+    astro::throw_if(particles != nbody::detail::recorded_particles(bodies, ids) ||
                     positions != initial_positions || *velocities != initial_velocities,
                     "HDF5 recording has different initial particle data");
 }
@@ -62,12 +63,12 @@ template <class R> bool ends_at(const hdf5_reader<R> &file, R end, R target)
         return false;
     }
     const auto &[previous, positions, velocities] = file.frame(frames - 2);
-    return astro::ode::detail::solve_done(end, end - previous, target);
+    return ode::detail::solve_done(end, end - previous, target);
 }
 
 /// Reject conflicts before materializing the full trajectory. Always use the same open file for validation and read.
 template <class R, class Solver>
-auto reuse_recording(const hdf5_reader<R> &file, const astro::nbody::simulation<R, Solver> &sim, R target)
+auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solver> &sim, R target)
 {
     const auto &metadata = file.metadata();
     astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(),
@@ -79,7 +80,7 @@ auto reuse_recording(const hdf5_reader<R> &file, const astro::nbody::simulation<
     const auto &[velocities, initial, final] = settings->contents();
     const auto &solver = sim.solver();
     astro::throw_if(method != solver.get_method() || name != solver.get_name() || dt != solver.get_dt() ||
-                    adaptive != astro::nbody::detail::make_adaptive_settings<R>(solver),
+                    adaptive != nbody::detail::make_adaptive_settings<R>(solver),
                     "HDF5 recording uses a different integrator or solver settings");
     const auto &[accepted, rejected, evaluations] = counts;
     astro::throw_if(interrupted || !initial || !final || every != 1 || interval || !schedule.empty() ||
@@ -115,7 +116,7 @@ template <class R> void check_writable(const std::filesystem::path &path)
  * If writing or closing throws, the partial file is closed, removed and the original exception
  * is rethrown. A failure to remove it is ignored so it cannot hide the original error.
  */
-template <class R> void write_new(const std::filesystem::path &path, const astro::nbody::trajectory<R> &history)
+template <class R> void write_new(const std::filesystem::path &path, const nbody::trajectory<R> &history)
 {
     /* Open before the guarded save: a file that appeared during the run belongs to someone else. */
     auto file = std::make_optional<hdf5_writer<R>>(path);

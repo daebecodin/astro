@@ -6,6 +6,7 @@
 
 #include "../detail/throw_if.h"
 #include "core/simulation/recording/metadata.h"
+#include "namespaces.h"
 #include <tuple>
 
 namespace plots::detail
@@ -28,7 +29,7 @@ inline auto labels(const auto &source)
 }
 
 /** Derive energy units M L² / T² only when all base symbols are available. */
-inline std::string energy_unit(const astro::nbody::unit_labels &labels)
+inline std::string energy_unit(const nbody::unit_labels &labels)
 {
     const auto &[length, mass, time] = labels;
     if (mass.empty() || length.empty() || time.empty())

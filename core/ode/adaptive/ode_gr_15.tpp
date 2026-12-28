@@ -95,6 +95,8 @@ template <math::floating_point wide> [[nodiscard]] wide prs23_factor(wide rate, 
 }
 } // namespace detail::radau
 
+namespace radau = detail::radau;
+
 template <math::floating_point real>
 ode_gr15<real>::ode_gr15(real dt, controller controller)
     : base_type("GR15", "Gauss-Radau 15", dt), controller_(controller)
@@ -146,7 +148,7 @@ template <math::floating_point real> void ode_gr15<real>::predict(wide s)
     const auto axis = [&](const auto &r, const auto &v, const auto &a, auto &pos, auto &vel) {
         for (std::size_t i = 0; i < r.size(); ++i)
         {
-            const auto [dv, dr] = detail::radau::integrate(coefficients_[index++], s);
+            const auto [dv, dr] = radau::integrate(coefficients_[index++], s);
             vel[i] = static_cast<real>(v[i] + h * (a[i] + dv));
             pos[i] = static_cast<real>(r[i] + h * (v[i] + h * (a[i] / wide{2} + dr)));
         }
@@ -169,7 +171,7 @@ template <math::floating_point real> bool ode_gr15<real>::correct(std::size_t no
         for (std::size_t i = 0; i < start.size(); ++i)
         {
             auto &b = coefficients_[index++];
-            const auto [increment, magnitude] = detail::radau::evaluate(b, s);
+            const auto [increment, magnitude] = radau::evaluate(b, s);
             const wide residual = (wide(sampled[i]) - start[i]) - increment;
             if (!std::isfinite(residual))
             {
@@ -211,7 +213,7 @@ template <math::floating_point real> auto ode_gr15<real>::global_timestep(real d
         highest = std::max(highest, std::abs(b.back()));
     }
 
-    const wide scale = this->atol_ + this->rtol_ * detail::radau::largest_component<wide>(slope_.dvdt);
+    const wide scale = this->atol_ + this->rtol_ * radau::largest_component<wide>(slope_.dvdt);
     if (highest == 0)
     {
         return {0, detail::scaled_timestep(dt, limits.growth)};
@@ -242,16 +244,16 @@ template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt
             continue;
         }
 
-        const auto x = detail::radau::differentiate(coefficients_[i], wide(ax));
-        const auto y = detail::radau::differentiate(coefficients_[n + i], wide(ay));
-        const auto z = detail::radau::differentiate(coefficients_[2 * n + i], wide(az));
+        const auto x = radau::differentiate(coefficients_[i], wide(ax));
+        const auto y = radau::differentiate(coefficients_[n + i], wide(ay));
+        const auto z = radau::differentiate(coefficients_[2 * n + i], wide(az));
         const wide a = math::vec::magnitude(x.acceleration, y.acceleration, z.acceleration);
         if (a == 0)
         {
             continue;
         }
-        const wide rate = detail::radau::dynamical_rate(a, math::vec::magnitude(x.jerk, y.jerk, z.jerk),
-                                                        math::vec::magnitude(x.snap, y.snap, z.snap));
+        const wide rate = radau::dynamical_rate(a, math::vec::magnitude(x.jerk, y.jerk, z.jerk),
+                                                math::vec::magnitude(x.snap, y.snap, z.snap));
         if (rate == 0)
         {
             continue;
@@ -259,7 +261,7 @@ template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt
 
         const wide epsilon = this->rtol_ + this->atol_ / a;
         factor =
-            std::min(factor, detail::radau::prs23_factor(rate, coefficient_type::prs23_scale * epsilon, terms));
+            std::min(factor, radau::prs23_factor(rate, coefficient_type::prs23_scale * epsilon, terms));
     }
 
     /* PRS23 estimates a timescale, not an embedded error. Retry only when the

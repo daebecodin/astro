@@ -8,20 +8,21 @@
 #include "hdf5/hdf5_writer.h"
 #include "hdf5/initial_conditions.h"
 #include "hdf5/recording.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "reports/trajectory.h"
 
 namespace io
 {
 /// Restore an owning trajectory and available metadata from an HDF5 file.
-template <astro::math::floating_point R = double> [[nodiscard]] auto read(const std::filesystem::path &path)
+template <math::floating_point R = double> [[nodiscard]] auto read(const std::filesystem::path &path)
 {
     return hdf5_reader<R>(path).read();
 }
 
 /// Persist a complete trajectory and close the HDF5 file before returning.
-template <astro::math::floating_point R>
-void write(const std::filesystem::path &path, const astro::nbody::trajectory<R> &history, hdf5_options options = {})
+template <math::floating_point R>
+void write(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options = {})
 {
     hdf5_writer<R> file(path, options);
     file.write(history);
@@ -39,16 +40,16 @@ void write(const std::filesystem::path &path, const astro::nbody::trajectory<R> 
  * Invalid durations and policies throw before the file is opened. This matters with
  * overwrite = true, because opening the file erases its previous contents.
  */
-template <astro::math::floating_point R, class Solver>
-void record(const std::filesystem::path &path, astro::nbody::simulation<R, Solver> &sim, astro::time_input duration,
-            astro::nbody::record_options sampling = {}, hdf5_options options = {},
-            astro::ode::endpoint_policy endpoint = astro::ode::endpoint_policy::exact)
+template <math::floating_point R, class Solver>
+void record(const std::filesystem::path &path, nbody::simulation<R, Solver> &sim, astro::time_input duration,
+            nbody::record_options sampling = {}, hdf5_options options = {},
+            ode::endpoint_policy endpoint = ode::endpoint_policy::exact)
 {
     const auto span = sim.system().time_value(duration);
-    astro::ode::detail::target_time(sim.time(), span);
+    ode::detail::target_time(sim.time(), span);
     /* Validate the policy now. sim.record() would reject it only after the file was erased. */
-    astro::nbody::detail::resolve_endpoint<R, Solver>(endpoint);
-    astro::nbody::recorder<R> capture(std::move(sampling));
+    nbody::detail::resolve_endpoint<R, Solver>(endpoint);
+    nbody::recorder<R> capture(std::move(sampling));
     hdf5_writer<R> file(path, options);
     sim.record(span, capture, file, endpoint);
     file.close();
@@ -86,13 +87,13 @@ class hdf5
     }
 
     /// Restore the complete trajectory.
-    template <astro::math::floating_point R = double> [[nodiscard]] auto read() const
+    template <math::floating_point R = double> [[nodiscard]] auto read() const
     {
         return io::read<R>(path_);
     }
 
     /// Load the original state or a specific saved epoch.
-    template <astro::math::floating_point R = double> [[nodiscard]] auto load(
+    template <math::floating_point R = double> [[nodiscard]] auto load(
         std::optional<std::size_t> index = {}) const
     {
         return io::load<R>(path_, index);
@@ -118,17 +119,17 @@ class hdf5
 
     /// Reuse a matching recording or integrate once and create a new file exclusively.
     template <class Source, class Solver>
-    [[nodiscard]] auto record(Source &&source, astro::nbody::method<Solver> method, astro::time_input duration) const
+    [[nodiscard]] auto record(Source &&source, nbody::method<Solver> method, astro::time_input duration) const
     {
-        auto sim = astro::nbody::make_sim(std::forward<Source>(source), method);
-        const auto target = astro::ode::detail::target_time(sim.time(), sim.system().time_value(duration));
+        auto sim = nbody::make_sim(std::forward<Source>(source), method);
+        const auto target = ode::detail::target_time(sim.time(), sim.system().time_value(duration));
         using real = decltype(sim.time());
         if (exists())
         {
             return detail::reuse_recording(hdf5_reader<real>(path_), sim, target);
         }
         detail::check_writable<real>(path_);
-        auto history = sim.run(duration, {.endpoint = astro::ode::endpoint_policy::exact});
+        auto history = sim.run(duration, {.endpoint = ode::endpoint_policy::exact});
         detail::write_new(path_, history);
         return history;
     }

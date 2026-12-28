@@ -3,6 +3,7 @@
 #include "core/settings.h"
 #include "core/simulation/recording/diagnostics.h"
 #include "hdf5_metadata.h"
+#include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
 
@@ -13,9 +14,8 @@ template <typename T> DataSet create_column(Group &group, const char *name, unsi
     return create_series<T>(group, name, {astro::settings::max_batch_rows}, compression);
 }
 
-template <astro::math::floating_point real>
-diagnostic_datasets create_diagnostics(File &file, const astro::nbody::diagnostic_options &options,
-                                       unsigned compression)
+template <math::floating_point real>
+diagnostic_datasets create_diagnostics(File &file, const nbody::diagnostic_options &options, unsigned compression)
 {
     namespace key = schema::diagnostic;
     const auto &[every, timesteps, evaluations, rejections] = options;
@@ -39,7 +39,7 @@ diagnostic_datasets create_diagnostics(File &file, const astro::nbody::diagnosti
     return data;
 }
 
-inline astro::nbody::diagnostic_options diagnostic_settings(const diagnostic_datasets &data)
+inline nbody::diagnostic_options diagnostic_settings(const diagnostic_datasets &data)
 {
     auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
     return {cadence, step_column.has_value(), evaluation_column.has_value(), rejection_column.has_value()};
@@ -52,9 +52,8 @@ template <typename T> void write_column(DataSet &column, std::size_t offset, con
 }
 
 /* Publish timestamps after all selected values for this batch. */
-template <astro::math::floating_point real>
-void write_diagnostics(diagnostic_datasets &data, std::size_t offset,
-                       const astro::nbody::diagnostic_history<real> &samples)
+template <math::floating_point real>
+void write_diagnostics(diagnostic_datasets &data, std::size_t offset, const nbody::diagnostic_history<real> &samples)
 {
     auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
     const auto &[times, timesteps, evaluations, rejections] = samples;
@@ -120,7 +119,7 @@ inline std::optional<diagnostic_datasets> open_diagnostics(const File &file, con
     step_column = open_column(group, key::timestep, type, size);
     evaluation_column = open_column(group, key::evaluations, counter, size);
     rejection_column = open_column(group, key::rejections, counter, size);
-    astro::nbody::detail::check_diagnostic_options(diagnostic_settings(data));
+    nbody::detail::check_diagnostic_options(diagnostic_settings(data));
     return data;
 }
 
@@ -137,12 +136,11 @@ inline std::vector<std::size_t> read_counts(const DataSet &column, std::size_t o
     return selection.read<std::vector<std::size_t>>();
 }
 
-template <astro::math::floating_point real>
-astro::nbody::diagnostic_history<real> read_diagnostics(const diagnostic_datasets &data, std::size_t offset,
-                                                        std::size_t count)
+template <math::floating_point real>
+nbody::diagnostic_history<real> read_diagnostics(const diagnostic_datasets &data, std::size_t offset, std::size_t count)
 {
     auto &[cadence, time_column, step_column, evaluation_column, rejection_column] = data;
-    astro::nbody::diagnostic_history<real> samples;
+    nbody::diagnostic_history<real> samples;
     auto &[times, timesteps, evaluations, rejections] = samples;
     times = time_column.select({offset}, {count}).read<std::vector<real>>();
     if (step_column)
@@ -157,7 +155,7 @@ astro::nbody::diagnostic_history<real> read_diagnostics(const diagnostic_dataset
     {
         rejections = read_counts(*rejection_column, offset, count);
     }
-    astro::nbody::detail::check_diagnostic_history<real>(samples);
+    nbody::detail::check_diagnostic_history<real>(samples);
     return samples;
 }
 } // namespace io::detail

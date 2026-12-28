@@ -5,6 +5,7 @@
 
 #include "core/analysis/orbit/orbital.h"
 #include "core/analysis/system/conservation.h"
+#include "namespaces.h"
 #include "trajectory.h"
 
 #include <utility>
@@ -18,15 +19,15 @@ template <astro::math::floating_point R> class hdf5_reader;
 namespace plots
 {
 /** Borrows an immutable history. Returned datasets independently own their samples. */
-template <astro::math::floating_point R> class measurements
+template <math::floating_point R> class measurements
 {
-    using history = astro::nbody::trajectory<R>;
+    using history = nbody::trajectory<R>;
     std::shared_ptr<const history> owned_;
     const history &source_;
     std::string length_, time_, momentum_, angular_, energy_;
     mutable series clock_;
     mutable bool computed_energy_{};
-    mutable std::vector<astro::analysis::measurements<R>> frames_;
+    mutable std::vector<analysis::measurements<R>> frames_;
 
     /// Project a scalar quantity over frames in their original recorded order.
     series column(std::string name, std::string unit, auto project) const;
@@ -127,8 +128,7 @@ struct orbit
 
     /** Recover target elements relative to the primary, using radians and gaps for undefined values. */
     template <class R>
-    orbit(const astro::nbody::trajectory<R> &history, astro::particle::particle_id primary,
-          astro::particle::particle_id target);
+    orbit(const nbody::trajectory<R> &history, particle::particle_id primary, particle::particle_id target);
 };
 } // namespace plots
 

@@ -12,6 +12,8 @@
 
 namespace astro::nbody
 {
+namespace grav = math::grav;
+
 namespace detail
 {
 /** Clearing the output must leave both the positions and the source masses intact. */
@@ -53,10 +55,10 @@ template <math::floating_point real> void check_sources(const vec3_soa<real> &po
 
 /** Square the softening length once in the precision used for pair calculations. */
 template <math::floating_point real>
-math::grav::constant_type<real> checked_softening_squared(math::grav::constant_type<real> G, real softening)
+grav::constant_type<real> checked_softening_squared(grav::constant_type<real> G, real softening)
 {
     throw_if(!numeric::positive_finite(G), "G must be positive and finite");
-    return math::grav::checked_softening_squared(static_cast<math::grav::constant_type<real>>(softening));
+    return grav::checked_softening_squared(static_cast<grav::constant_type<real>>(softening));
 }
 
 /** A reused derivative buffer may still contain the previous stage’s acceleration. */
@@ -102,10 +104,10 @@ void apply_pair(vec3_soa<real> &acceleration, std::size_t i, std::size_t j, calc
 /** Each acceleration depends on the other mass. A tracer feels gravity without exerting it. */
 template <math::floating_point real>
 void accumulate_pair(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
-                     std::size_t i, std::size_t j, math::grav::constant_type<real> G,
-                     math::grav::constant_type<real> eps2)
+                     std::size_t i, std::size_t j, grav::constant_type<real> G,
+                     grav::constant_type<real> eps2)
 {
-    using calc = math::grav::constant_type<real>;
+    using calc = grav::constant_type<real>;
     const auto &[x, y, z] = positions;
     const calc dx = static_cast<calc>(x[j]) - x[i];
     const calc dy = static_cast<calc>(y[j]) - y[i];
@@ -136,10 +138,10 @@ inline constexpr std::size_t min_softened_row_bodies = 8;
  */
 template <math::floating_point real>
 void accumulate_softened_row(const vec3_soa<real> &positions, std::span<const real> masses,
-                             vec3_soa<real> &acceleration, std::size_t i, math::grav::constant_type<real> G,
-                             math::grav::constant_type<real> eps2)
+                             vec3_soa<real> &acceleration, std::size_t i, grav::constant_type<real> G,
+                             grav::constant_type<real> eps2)
 {
-    using calc = math::grav::constant_type<real>;
+    using calc = grav::constant_type<real>;
     const auto &[x, y, z] = positions;
     auto &[ax, ay, az] = acceleration;
     const auto n = positions.size();
@@ -167,7 +169,7 @@ void accumulate_softened_row(const vec3_soa<real> &positions, std::span<const re
 /** Visit j > i so each unordered pair contributes once and self-interactions are skipped. */
 template <math::floating_point real>
 void direct_acceleration(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
-                         math::grav::constant_type<real> G, real softening)
+                         grav::constant_type<real> G, real softening)
 {
     detail::check_storage(positions, masses, acceleration);
     const auto eps2 = detail::checked_softening_squared(G, softening);

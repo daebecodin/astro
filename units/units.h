@@ -10,6 +10,8 @@
 
 namespace units
 {
+namespace values = astro::detail::constant_values;
+
 /** Unit descriptors use static symbols. Mass scales store GM in m³/s². */
 struct length
 {
@@ -31,7 +33,7 @@ struct mass
     /** Mass in kilograms, \f$M = \mu/G\f$. */
     [[nodiscard]] constexpr long double si_scale() const
     {
-        return gm / astro::detail::constant_values::G;
+        return gm / values::G;
     }
     constexpr bool operator==(const mass &) const = default;
 };
@@ -61,15 +63,15 @@ concept named_mass = detail::named_unit<U> && std::same_as<std::remove_cvref_t<d
 
 inline constexpr length meter{1, "m"};
 inline constexpr length kilometer{1000, "km"};
-inline constexpr length au{astro::detail::constant_values::au, "AU"};
-inline constexpr length parsec{astro::detail::constant_values::parsec, "pc"};
-inline constexpr length kiloparsec{1e3L * astro::detail::constant_values::parsec, "kpc"};
-inline constexpr length megaparsec{1e6L * astro::detail::constant_values::parsec, "Mpc"};
+inline constexpr length au{values::au, "AU"};
+inline constexpr length parsec{values::parsec, "pc"};
+inline constexpr length kiloparsec{1e3L * values::parsec, "kpc"};
+inline constexpr length megaparsec{1e6L * values::parsec, "Mpc"};
 
-inline constexpr mass kilogram{astro::detail::constant_values::G, "kg"};
-inline constexpr mass earth_mass{astro::detail::constant_values::earth_gm, "Mearth"};
-inline constexpr mass jupiter_mass{astro::detail::constant_values::jupiter_gm, "Mjup"};
-inline constexpr mass solar_mass{astro::detail::constant_values::solar_gm, "Msun"};
+inline constexpr mass kilogram{values::G, "kg"};
+inline constexpr mass earth_mass{values::earth_gm, "Mearth"};
+inline constexpr mass jupiter_mass{values::jupiter_gm, "Mjup"};
+inline constexpr mass solar_mass{values::solar_gm, "Msun"};
 
 inline constexpr time second{1, "s"};
 inline constexpr time minute{std::chrono::minutes::period::num, "min"};
@@ -78,7 +80,7 @@ inline constexpr time day{std::chrono::days::period::num, "day"};
 inline constexpr time year{astro::julian_years::period::num, "yr"};
 inline constexpr time megayear{year.seconds * 1e6L, "Myr"};
 inline constexpr time gigayear{year.seconds * 1e9L, "Gyr"};
-inline constexpr length light_year{astro::detail::constant_values::c * year.seconds, "ly"};
+inline constexpr length light_year{values::c * year.seconds, "ly"};
 
 using meter_t = unit<meter>;
 using kilometer_t = unit<kilometer>;
