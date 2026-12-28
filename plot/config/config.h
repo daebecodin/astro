@@ -42,12 +42,6 @@ struct config
     {
         return std::tie(mouse_coordinates, pan, zoom, rotation, title, clip, menus, input, canvas);
     }
-    /// Borrow editable session settings for the built-in controls.
-    [[nodiscard]] auto panel_flags() noexcept
-    {
-        return std::tie(playback, overlay, grid, legend, mouse_coordinates, pan, zoom, rotation, title, labels, ticks,
-                        tick_labels, theme);
-    }
 
     /// Resolve playback visibility from the explicit override or interface default.
     [[nodiscard]] bool controls() const noexcept

@@ -73,11 +73,6 @@ template <math::floating_point R> struct bench_result
     std::shared_ptr<const bench_result> reference;
     std::vector<R> position_error, velocity_error;
 
-    /// Borrow the measured trials and failure message for one configuration.
-    auto status()
-    {
-        return std::tie(trials, failure);
-    }
     /// Borrow accepted states, the optional physical grid and the wall-time trace.
     auto recordings()
     {

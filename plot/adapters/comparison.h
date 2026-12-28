@@ -114,7 +114,7 @@ template <> class comparison<void>
 {
     std::vector<bench_series> runs_;
     std::vector<std::string> failures_;
-    series runtime_, steps_, peak_, spread_;
+    series runtime_, peak_;
     struct cost_point
     {
         std::string label;
@@ -136,8 +136,7 @@ template <> class comparison<void>
     /// Collect completed runs and retain failure details outside the cost ranking.
     template <class R> explicit comparison(const std::vector<astro::bench_result<R>> &results)
     {
-        std::vector<double> runtime, steps, peaks, spread;
-        std::string unit;
+        std::vector<double> runtime, peaks;
         std::size_t index{};
         for (const auto &row : results)
         {
@@ -159,12 +158,9 @@ template <> class comparison<void>
                 continue;
             }
             runs_.emplace_back(row, label);
-            unit = runs_.back().time().unit();
             const auto [low, median, high] = math::stats::quantiles(std::span<const double>(row.trials),
                                                                     math::stats::quartile<double>::ranks);
             runtime.push_back(median);
-            spread.push_back(high - low);
-            steps.push_back(trajectory::detail::coordinate(dt));
             peaks.push_back(trajectory::detail::coordinate(peak));
             if (detail::positive(peaks.back()) && detail::positive(low))
             {
@@ -172,8 +168,6 @@ template <> class comparison<void>
             }
         }
         runtime_ = series("Median runtime", std::move(runtime), "s");
-        spread_ = series("Runtime IQR", std::move(spread), "s");
-        steps_ = series("Initial step", std::move(steps), unit);
         peak_ = series("Peak relative energy error", std::move(peaks));
     }
 
@@ -205,16 +199,6 @@ template <> class comparison<void>
     series runtime() const
     {
         return runtime_;
-    }
-    /// Return the interquartile runtime spread in seconds for each completed setting.
-    series runtime_iqr() const
-    {
-        return spread_;
-    }
-    /// Return the configured initial step for each completed setting.
-    series step_size() const
-    {
-        return steps_;
     }
     /// Return per-setting peak relative errors with gaps for undefined ratios.
     series peak_energy_error() const

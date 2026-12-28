@@ -1,6 +1,5 @@
 #pragma once
 
-#include "angle_unit.h"
 #include "math/concepts.h"
 #include "math/throw_if.h"
 
@@ -18,7 +17,6 @@
 #include <span>
 #include <stdexcept>
 #include <type_traits>
-#include <vector>
 
 namespace astro::numeric
 {
@@ -231,18 +229,6 @@ template <math::arithmetic real> constexpr bool finite(const vec3<real> &value)
     return finite(x) && finite(y) && finite(z);
 }
 
-/** Radians = degrees × π / 180. */
-template <math::floating_point real> constexpr real degrees_to_radians(real degrees)
-{
-    return degrees * astro::detail::angle_factor<angle_unit::degree, angle_unit::radian, real>;
-}
-
-/** Degrees = radians × 180 / π. */
-template <math::floating_point real> constexpr real radians_to_degrees(real radians)
-{
-    return radians * astro::detail::angle_factor<angle_unit::radian, angle_unit::degree, real>;
-}
-
 /** Wrap a coordinate into the positive interval [0, full_turn). */
 template <math::floating_point real> constexpr real wrap_positive_turn(real value, real full_turn)
 {
@@ -310,12 +296,6 @@ template <math::floating_point real> constexpr void check_root_value(real value)
     throw_if<std::domain_error>(!finite(value), "Root function must return finite values");
 }
 
-/** All polynomial coefficients must be finite. */
-template <math::floating_point real> constexpr bool valid_quadratic_coefficients(real a, real b, real c)
-{
-    return finite(a) && finite(b) && finite(c);
-}
-
 /** Zero at either endpoint already gives a root. */
 template <math::floating_point real> constexpr bool opposite_signs(real a, real b)
 {
@@ -345,60 +325,6 @@ template <math::floating_point real> constexpr real checked_sum(real sum, real v
     real next{sum + value};
     throw_if<std::overflow_error>(!finite(next), "Compensated sum exceeds the floating-point range");
     return next;
-}
-
-template <math::floating_point real> constexpr std::vector<real> linear_roots(real b, real c)
-{
-    if (nonzero(b))
-    {
-        return {-c / b};
-    }
-
-    throw_if<std::domain_error>(zero(c), "The zero polynomial has infinitely many roots");
-
-    return {};
-}
-
-template <math::floating_point real>
-constexpr std::vector<real> distinct_roots(real a, real b, real c, real discriminant)
-{
-    real root{std::sqrt(discriminant)};
-    /* Choose the sign that avoids subtracting nearly equal values. The roots multiply to c/a. */
-    real q{-(b + std::copysign(root, b)) / real{2}};
-    real first{q / a};
-    real second{c / q};
-    return {std::min(first, second), std::max(first, second)};
-}
-
-template <math::floating_point real> constexpr std::vector<real> quadratic_roots(real a, real b, real c)
-{
-    real discriminant{b * b - real{4} * a * c};
-    if (less_than(discriminant, real{0}))
-    {
-        return {};
-    }
-
-    if (zero(discriminant))
-    {
-        return {(-b / real{2}) / a};
-    }
-    return distinct_roots(a, b, c, discriminant);
-}
-
-/** Preserve exact bracket endpoints when exp(log(x)) would round to a nearby value. */
-template <math::floating_point real>
-constexpr real from_log(real root, real lower, real upper, real log_lower, real log_upper)
-{
-    if (equal_to(root, log_lower))
-    {
-        return lower;
-    }
-    if (equal_to(root, log_upper))
-    {
-        return upper;
-    }
-
-    return std::clamp(std::exp(root), lower, upper);
 }
 
 template <math::floating_point real>
@@ -472,14 +398,6 @@ constexpr real bracketed_root(Function &function, real lower, real upper, real l
     return bisect(function, lower, upper, lower_value, tolerance, max_iterations);
 }
 
-template <math::floating_point real>
-constexpr void check_log_bracket(real lower, real upper, real tolerance, std::size_t max_iterations)
-{
-    throw_if(!all_positive_finite(lower, upper), "Logarithmic bisection requires finite, positive endpoints");
-    throw_if(!valid_bisection_inputs(lower, upper, tolerance, max_iterations),
-             "Invalid logarithmic bisection bracket or settings");
-}
-
 /** Neumaier correction retains low-order bits lost in addition. */
 template <math::floating_point real> constexpr void compensated_add(real value, real &sum, real &correction)
 {
@@ -498,23 +416,7 @@ template <math::floating_point real> constexpr void compensated_add(real value, 
 }
 } // namespace detail
 
-/**
- * Return the real roots of ax² + bx + c = 0 in ascending order. Allow a = 0.
- * Reject non-finite coefficients and the identically zero polynomial.
- */
-template <math::floating_point real> constexpr std::vector<real> solve_quadratic(real a, real b, real c)
-{
-    throw_if(!detail::valid_quadratic_coefficients(a, b, c), "Polynomial coefficients must be finite");
-
-    if (zero(a))
-    {
-        return detail::linear_roots(b, c);
-    }
-    const real scale = std::max({absolute_value(a), absolute_value(b), absolute_value(c)});
-    return detail::quadratic_roots(a / scale, b / scale, c / scale);
-}
-
-/** Default limit for both bisection functions. Each step halves the bracket. */
+/** Default limit for bisection. Each step halves the bracket. */
 inline constexpr std::size_t default_bisection_steps = 200;
 
 /**
@@ -536,26 +438,6 @@ constexpr real bisection(function_type &&function, real lower, real upper, real 
     detail::check_root_value(upper_value);
 
     return detail::bracketed_root(function, lower, upper, lower_value, upper_value, tolerance, max_iterations);
-}
-
-/** Bisect in log space using positive endpoints. Tolerance is in log units. */
-template <typename real, typename function_type>
-    requires math::floating_point<real> && std::invocable<function_type &, real> &&
-             std::convertible_to<std::invoke_result_t<function_type &, real>, real>
-constexpr real logarithmic_bisection(function_type &&function, real lower, real upper, real tolerance,
-                                     std::size_t max_iterations = default_bisection_steps)
-{
-    detail::check_log_bracket(lower, upper, tolerance, max_iterations);
-
-    real log_lower{std::log(lower)};
-    real log_upper{std::log(upper)};
-
-    auto log_function = [&](real logarithm) {
-        return std::invoke(function, detail::from_log(logarithm, lower, upper, log_lower, log_upper));
-    };
-
-    real root{bisection(log_function, log_lower, log_upper, tolerance, max_iterations)};
-    return detail::from_log(root, lower, upper, log_lower, log_upper);
 }
 
 /** Neumaier sum with a correction for roundoff. */

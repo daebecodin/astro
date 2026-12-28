@@ -332,10 +332,4 @@ template <math::floating_point real> constexpr real variance(std::span<const rea
         std::ranges::fold_left(values | std::views::transform(squared_deviation), real{}, std::plus<real>{})};
     return total / static_cast<real>(values.size());
 }
-
-/** Population standard deviation, √variance. */
-template <math::floating_point real> constexpr real standard_deviation(std::span<const real> values)
-{
-    return std::sqrt(variance(values));
-}
 } // namespace astro::math::stats
