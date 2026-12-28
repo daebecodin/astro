@@ -34,7 +34,8 @@ namespace io
  *     0,0,Sun,0,0,0,0,0,0
  *     0,1,Earth,1,0,0,0,6.282,0
  *
- *     io::csv("orbit.csv").write(sim.run(years(1)));
+ *     const auto history = sim.run(years(1));
+ *     io::csv("orbit.csv").write(history);
  *
  * Creating the object does not touch the disk. Existing files are never replaced unless
  * `overwrite` is set.

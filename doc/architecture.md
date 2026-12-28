@@ -703,8 +703,9 @@ time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 ```
 
 ```cpp
-io::csv("orbit.csv").write(sim.run(years(1)));
-const auto history = io::csv("orbit.csv").read(units::astronomical);
+const auto history = sim.run(years(1));
+io::csv("orbit.csv").write(history);
+const auto copy = io::csv("orbit.csv").read(units::astronomical);
 ```
 
 Units follow the rule of `particle_batch`. A column that names a unit is converted, and plain numbers

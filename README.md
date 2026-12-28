@@ -76,7 +76,8 @@ auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
 A trajectory is written the same way, with one line per particle and saved time. Spreadsheets and pandas can open it directly.
 
 ```cpp
-io::csv("orbit.csv").write(sim.run(years(1)));
+const auto history = sim.run(years(1));
+io::csv("orbit.csv").write(history);
 ```
 
 ```
