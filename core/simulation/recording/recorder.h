@@ -3,8 +3,8 @@
 #include "core/system/system.h"
 #include "diagnostics.h"
 #include "metadata.h"
+#include "run_options.h"
 #include "time_sampler.h"
-#include "units/quantity/quantity_input.h"
 
 #include <concepts>
 #include <cstddef>
@@ -15,37 +15,6 @@
 
 namespace astro::nbody
 {
-using sample_time = astro::time_input;
-
-/** An empty selection records every particle in system order. */
-struct record_options
-{
-    std::size_t save_every = 1;
-    std::optional<sample_time> save_interval{};
-    std::vector<sample_time> save_times{};
-    std::vector<particle::particle_id> particles{};
-    bool save_velocities = false;
-    bool initial = true;
-    bool final = true;
-    unit_labels units{};
-    std::size_t diagnostics_every = 0;
-    diagnostic_options diagnostics{};
-
-    [[nodiscard]] constexpr std::size_t diagnostic_interval() const noexcept
-    {
-        return diagnostics_every ? diagnostics_every : diagnostics.save_every;
-    }
-
-    [[nodiscard]] constexpr diagnostic_options resolved_diagnostics() const noexcept
-    {
-        auto resolved = diagnostics;
-        resolved.save_every = diagnostic_interval();
-        return resolved;
-    }
-
-    bool operator==(const record_options &) const = default;
-};
-
 /** A destination consumes each borrowed sample before append returns. */
 template <typename Storage, typename real>
 concept recording_storage =
@@ -57,10 +26,11 @@ concept recording_storage =
 template <math::floating_point real = double> class recorder
 {
   public:
-    explicit recorder(record_options options = {});
+    /** `options.endpoint` must be empty. Pass the policy to simulation::record() with this recorder. */
+    explicit recorder(run_options options = {});
 
     /** Supply a nonempty, strictly increasing list of absolute simulation times. */
-    recorder(record_options options, std::vector<real> save_times);
+    recorder(run_options options, std::vector<real> save_times);
     [[nodiscard]] const std::vector<real> &save_times() const noexcept;
 
     [[nodiscard]] std::optional<real> save_interval() const noexcept
@@ -76,7 +46,7 @@ template <math::floating_point real = double> class recorder
     void initialize(const system<real> &system);
     void reset() noexcept;
 
-    [[nodiscard]] const record_options &options() const noexcept
+    [[nodiscard]] const run_options &options() const noexcept
     {
         return options_;
     }
@@ -102,7 +72,7 @@ template <math::floating_point real = double> class recorder
     void final(real time, const ode::state<real> &state, recording_storage<real> auto &storage);
 
   private:
-    record_options options_;
+    run_options options_;
     std::vector<particle::particle_id> all_ids_;
     std::vector<std::size_t> slots_;
     ode::state<real> selected_;

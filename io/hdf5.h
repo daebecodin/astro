@@ -12,6 +12,8 @@
 #include "math/throw_if.h"
 #include "reports/trajectory.h"
 
+#include <utility>
+
 namespace io
 {
 /// Restore an owning trajectory and available metadata from an HDF5 file.
@@ -34,19 +36,19 @@ void write(const std::filesystem::path &path, const nbody::trajectory<R> &histor
  *
  * The simulation advances from its current time, and frames go to disk instead of memory. The
  * recording ends at the requested time by default, matching io::hdf5::record(), so the last
- * step of a fixed solver may be shorter. Pass fixed_step_nearest to keep every step equal.
- * Adaptive solvers accept only the exact policy.
+ * step of a fixed solver may be shorter. Set `sampling.endpoint` to fixed_step_nearest to keep
+ * every step equal. Adaptive solvers accept only the exact policy.
  *
  * Invalid durations and policies throw before the file is opened. This matters with
  * overwrite = true, because opening the file erases its previous contents.
  */
 template <math::floating_point R, class Solver>
 void record(const std::filesystem::path &path, nbody::simulation<R, Solver> &sim, astro::time_input duration,
-            nbody::record_options sampling = {}, hdf5_options options = {},
-            ode::endpoint_policy endpoint = ode::endpoint_policy::exact)
+            nbody::run_options sampling = {}, hdf5_options options = {})
 {
     const auto span = sim.system().time_value(duration);
     ode::detail::target_time(sim.time(), span);
+    const auto endpoint = std::exchange(sampling.endpoint, {}).value_or(ode::endpoint_policy::exact);
     /* Validate the policy now. sim.record() would reject it only after the file was erased. */
     nbody::detail::resolve_endpoint<R, Solver>(endpoint);
     nbody::recorder<R> capture(std::move(sampling));

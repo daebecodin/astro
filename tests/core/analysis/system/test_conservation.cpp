@@ -88,7 +88,7 @@ TYPED_TEST(ConservationTest, RelativeChangeKeepsTheSignOfTheChange)
 TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
 {
     auto sim = this->simulation();
-    nbody::recorder<TypeParam> positions;
+    nbody::recorder<TypeParam> positions({.save_velocities = false});
     nbody::recorder<TypeParam> subset({.particles = {{0}}, .save_velocities = true});
     auto history = sim.record_steps(1, positions);
     EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);

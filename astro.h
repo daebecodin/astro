@@ -53,7 +53,6 @@ using diagnostic_history = nbody::diagnostic_history<real>;
 using nbody::gravity_solver;
 using nbody::make_sim;
 using nbody::make_system;
-using nbody::record_options;
 using nbody::run_options;
 using nbody::simulation;
 using simulation_options = nbody::simulation_options<real>;

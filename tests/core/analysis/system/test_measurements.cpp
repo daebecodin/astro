@@ -70,7 +70,7 @@ TYPED_TEST(MeasurementTest, IndividualQuantitiesMatchSnapshotsAndRecordedTimes)
 TYPED_TEST(MeasurementTest, PositionOnlyRecordingSupportsPotentialAndCenter)
 {
     auto sim = this->simulation();
-    nbody::recorder<TypeParam> recorder;
+    nbody::recorder<TypeParam> recorder({.save_velocities = false});
     const auto history = sim.record_steps(1, recorder);
     EXPECT_EQ(analysis::potential_energy(history).values.front(), -1.5);
     EXPECT_EQ(analysis::center_of_mass(history, 0).x, 1.5);

@@ -284,11 +284,11 @@ TEST(Run, MatchesExplicitPhysicalRecording)
                                   units::astronomical);
     const auto source = make_system(binary);
     auto sim = make_sim<fixed::leapfrog>(source, hours(6), days(1));
-    const auto run = sim.run(days(2), {.save_interval = hours(12), .diagnostics_every = 2});
+    const auto run = sim.run(days(2), {.save_interval = hours(12), .diagnostics = {.save_every = 2}});
     EXPECT_TRUE(run.has_velocities());
     sim.reset();
     const auto baseline =
-        sim.record(days(2), {.save_interval = hours(12), .save_velocities = true, .diagnostics_every = 2});
+        sim.record(days(2), {.save_interval = hours(12), .save_velocities = true, .diagnostics = {.save_every = 2}});
     ASSERT_EQ(run.frame_count(), baseline.frame_count());
     const auto &[times, energies] = analysis::total_energy(run);
     const auto &[expected_times, expected_energies] = analysis::total_energy(baseline);

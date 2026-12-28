@@ -134,14 +134,15 @@ const auto& live = radau_run.state();
 numeric, vector, storage, statistics and spatial operations. Physical quantities and
 reference systems live in `units/`. The CMake target `astro_units` provides them without the
 simulation code, and the `check_units` target compiles them from a folder that holds only
-`units/` and the few `math/` and `common/` headers they need. Only `units/quantity/format.h` includes `<format>`, so
-`astro.h` leaves it out and `io.h` includes it. Equations and their typed wrappers live together
-in `core/physics/`. Particle initialization, system construction, integrators, recording,
-analysis and presets are separate modules under `core/`. Reports and optional HDF5 storage
-live in `io/`, solver comparisons in `benchmark/` and the standalone plotting library in
-`plot/`. Astro and the plotting library share the small helpers in `common/`, which use only
-the standard library. [core/settings.h](../core/settings.h) lists the numerical settings shared by several
-modules, such as rounding allowances and recording batch sizes.
+`units/` and the few `math/` and `common/` headers they need. Only `units/quantity/format.h`
+includes `<format>`, so `astro.h` leaves it out and `io.h` includes it. Equations and their
+typed wrappers live together in `core/physics/`. Particle initialization, system construction,
+integrators, recording, analysis and presets are separate modules under `core/`. Reports and
+optional HDF5 storage live in `io/`, solver comparisons in `benchmark/` and the standalone
+plotting library in `plot/`. Astro and the plotting library share the small helpers in
+`common/`, which use only the standard library. [core/settings.h](../core/settings.h) lists the
+numerical settings shared by several modules, such as rounding allowances and recording batch
+sizes.
 
 ## Simulation and trajectory views
 
@@ -344,23 +345,27 @@ the recording. The integrator still evolves the full state.
 
 [Recorder](../core/simulation/recording/recorder.h) samples the solution after each accepted step. [Trajectory](../core/simulation/trajectory/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../core/simulation/trajectory/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
 
-| `record_options` field | Default | Behavior |
+[run_options](../core/simulation/recording/run_options.h) holds the settings for `sim.run()`,
+`sim.record()`, `sim.record_steps()`, `recorder` and `io::record()`.
+
+| `run_options` field | Default | Behavior |
 |---|---|---|
 | `save_every` | `1` | Positive count of accepted steps per sample |
 | `save_interval` | Unset | Positive finite time between samples. Leave `save_every` at 1 |
 | `save_times` | Empty | Strictly increasing absolute times. Use only one cadence |
 | `units` | Empty | Explicit physical units supply labels automatically. Labels alone never rescale values |
 | `particles` | Empty | All particles in system order, or selected IDs in the specified order |
-| `save_velocities` | `false` | Include velocities alongside positions |
+| `save_velocities` | `true` | Include velocities alongside positions. Turning them off halves the space for coordinates |
 | `initial` | `true` | Save the starting state once per recording |
 | `final` | `true` | Save each call's endpoint if its timestamp has not already been saved |
+| `diagnostics` | Off | Solver statistics. `.diagnostics = {.save_every = 5}` saves them every five accepted steps |
+| `endpoint` | Unset | Where a run with a duration stops. `recorder` and `record_steps()` have no end time and reject it |
 
 ```cpp
 const auto ids = sim.system().particles().ids();
 nbody::recorder<double> selected({
     .save_every = 3,
-    .particles = {ids.back(), ids.front()},  /* Requires at least two bodies. */
-    .save_velocities = true
+    .particles = {ids.back(), ids.front()}  /* Requires at least two bodies. */
 });
 
 auto history = sim.record_steps(2, selected);
@@ -368,7 +373,7 @@ sim.record_steps(4, selected, history);
 auto orbit = history.path(ids.front());
 ```
 
-The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps. Every duration-based `record` overload accepts an endpoint policy as its last argument, as in `sim.record(0.4, {}, ode::endpoint_policy::exact)`.
+The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps. Choose another policy with `sim.record(0.4, {.endpoint = ode::endpoint_policy::exact})`. The overloads that take a recorder accept the policy as their last argument.
 
 ### Physical-time sampling
 
@@ -377,7 +382,6 @@ Use the same `save_interval` and start time for comparisons across adaptive solv
 ```cpp
 nbody::recorder<double> uniform({
     .save_interval = 0.25,
-    .save_velocities = true,
     .final = false,
     .units = {.length = "km", .mass = "kg", .time = "s"}
 });
@@ -553,8 +557,8 @@ conditions. If the path is missing, it integrates to the requested endpoint with
 the exact endpoint policy and saves every accepted step with velocities. It returns
 the complete trajectory in memory. For large runs, use the streaming
 `io::record(path, sim, duration, sampling)` overload. It also ends at the requested
-time by default. Pass an endpoint policy as the last argument to keep full steps:
-`io::record(path, sim, duration, {}, {}, ode::endpoint_policy::fixed_step_nearest)`.
+time by default. Set `endpoint` in the sampling options to keep full steps:
+`io::record(path, sim, duration, {.endpoint = ode::endpoint_policy::fixed_step_nearest})`.
 
 For an existing file, the wrapper checks the system, particle order and initial
 state, units, gravity, solver settings, recording cadence and time bounds. It

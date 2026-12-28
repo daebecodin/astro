@@ -85,7 +85,7 @@ TYPED_TEST(WriterTest, StreamsDiagnosticsAcrossChunksAndSegmentsWithoutFrames)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     auto reference = sim;
-    nbody::record_options options{.save_every = 10000, .initial = false, .final = false, .diagnostics_every = 2};
+    nbody::run_options options{.save_every = 10000, .initial = false, .final = false, .diagnostics = {.save_every = 2}};
     nbody::recorder<real> capture(options);
     io::hdf5_writer<real> writer(this->path, {.compression = 4, .flush_on_record = false});
     sim.record_steps(8193, capture, writer);
@@ -128,7 +128,7 @@ TYPED_TEST(WriterTest, PreservesDiagnosticSettingsWithoutSamples)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    nbody::recorder<real> capture({.diagnostics_every = 10});
+    nbody::recorder<real> capture({.diagnostics = {.save_every = 10}});
     io::hdf5_writer<real> writer(this->path);
     sim.record_steps(1, capture, writer);
     writer.close();
@@ -188,7 +188,7 @@ TYPED_TEST(WriterTest, InterruptedRecordingPreservesEarlierSamples)
         }
     };
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    nbody::recorder<real> capture({.diagnostics_every = 1});
+    nbody::recorder<real> capture({.diagnostics = {.save_every = 1}});
     InterruptedWriter writer(this->path);
     EXPECT_THROW(sim.record_steps(3, capture, writer), std::runtime_error);
     writer.close();
@@ -458,9 +458,9 @@ TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
     using real = TypeParam;
     using enum ode::endpoint_policy;
     const real target = 0.3;
-    const auto last_time = [&](auto... endpoint) {
+    const auto last_time = [&](std::optional<ode::endpoint_policy> endpoint = {}) {
         nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
-        io::record(this->path, sim, 0.3, {.save_velocities = true}, {.overwrite = true}, endpoint...);
+        io::record(this->path, sim, 0.3, {.endpoint = endpoint}, {.overwrite = true});
         const io::hdf5_reader<real> file(this->path);
         EXPECT_EQ(file.metadata()->end_time, sim.time());
         return file.frame(file.frame_count() - 1).time;
@@ -477,6 +477,19 @@ TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
     EXPECT_EQ(history.time(history.frame_count() - 1), target);
 }
 
+/// Streaming to a file uses the same velocity default as run() and record().
+TYPED_TEST(WriterTest, StreamedRecordingsSaveVelocitiesByDefault)
+{
+    using real = TypeParam;
+    const auto saves_velocities = [&](const nbody::run_options &options) {
+        nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
+        io::record(this->path, sim, 0.25, options, {.overwrite = true});
+        return io::hdf5_reader<real>(this->path).metadata()->settings->velocities;
+    };
+    EXPECT_TRUE(saves_velocities({}));
+    EXPECT_FALSE(saves_velocities({.save_velocities = false}));
+}
+
 /// Opening with overwrite truncates the file, so an invalid policy must be rejected first.
 TYPED_TEST(WriterTest, InvalidEndpointKeepsTheExistingRecording)
 {
@@ -484,8 +497,8 @@ TYPED_TEST(WriterTest, InvalidEndpointKeepsTheExistingRecording)
     nbody::simulation sim(this->system(), ode::ode_dopri54<real>(0.125));
     io::record(this->path, sim, 1, {}, {.overwrite = true});
     const auto frames = io::hdf5_reader<real>(this->path).frame_count();
-    EXPECT_THROW(io::record(this->path, sim, 1, {}, {.overwrite = true}, ode::endpoint_policy::fixed_step_nearest),
-                 std::invalid_argument);
+    const nbody::run_options nearest{.endpoint = ode::endpoint_policy::fixed_step_nearest};
+    EXPECT_THROW(io::record(this->path, sim, 1, nearest, {.overwrite = true}), std::invalid_argument);
     EXPECT_EQ(sim.time(), 1);
     EXPECT_EQ(io::hdf5_reader<real>(this->path).frame_count(), frames);
 }

@@ -83,7 +83,7 @@ TEST(Views, RecordedSelectionDiagnosticsAndLazyPaths)
     const auto b = bodies.add({"B", 0, 3, {5, 0, 0}, {0, 1, 0}});
     auto sim = make_sim<fixed::rk4>(bodies, seconds(1));
     const auto history =
-        sim.record_steps(6, {.save_every = 3, .particles = {b, a}, .save_velocities = true, .diagnostics_every = 2});
+        sim.record_steps(6, {.save_every = 3, .particles = {b, a}, .diagnostics = {.save_every = 2}});
     const auto data = physical(history);
     ASSERT_TRUE(try_physical(history));
     EXPECT_EQ(data.frame_count(), 3u);
@@ -118,7 +118,7 @@ TEST(Views, ChunkBoundaryAndMissingVelocities)
     particle_batch bodies(units::si);
     const auto a = bodies.add({"A", 1, 0, {1, 2, 3}, {1, 0, 0}});
     auto sim = make_sim<fixed::euler>(bodies, 1.);
-    const auto history = sim.record_steps(4097);
+    const auto history = sim.record_steps(4097, {.save_velocities = false});
     const auto data = physical(history);
     for (std::size_t i : {4095, 4096, 4097})
     {

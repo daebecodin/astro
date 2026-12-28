@@ -27,8 +27,8 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
     const auto duration = system().time_value(span);
     constexpr bool reporting = !std::same_as<std::remove_cvref_t<decltype(reporter)>, std::nullptr_t>;
     const auto target = ode::detail::target_time(time(), duration);
-    const auto endpoint = detail::resolve_endpoint<real, Solver>(options.endpoint);
-    recorder<real> capture(std::move(options).recording());
+    const auto endpoint = detail::resolve_endpoint<real, Solver>(std::exchange(options.endpoint, {}));
+    recorder<real> capture(std::move(options));
     auto history = start_recording(capture);
     const auto record_frames = [&] {
         record_run(capture, history, [&](auto &accepted) {
@@ -116,7 +116,7 @@ template <math::floating_point real, typename Solver>
 trajectory<real> simulation<real, Solver>::start_recording(recorder<real> &recorder) const
 {
     recorder.reset();
-    const auto &[every, interval, times, selection, velocities, initial, final, units, cadence, diagnostics] =
+    const auto &[every, interval, times, selection, velocities, initial, final, units, diagnostics, endpoint] =
         recorder.options();
     const auto ids = selection.empty() ? system().particles().ids() : recorder.ids();
     return trajectory<real>(ids, velocities);

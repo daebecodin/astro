@@ -47,7 +47,7 @@ template <math::floating_point R> const auto &measurements<R>::frames() const
     {
         return frames_;
     }
-    detail::throw_if(!source_.has_velocities(), "Use sim.run() or record with save_velocities = true");
+    detail::throw_if(!source_.has_velocities(), "Record with save_velocities = true");
     const analysis::detail::recorded_system system(source_);
     decltype(frames_) result;
     result.reserve(source_.frame_count());

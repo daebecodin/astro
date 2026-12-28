@@ -148,7 +148,7 @@ class simulation
     [[nodiscard]] trajectory<real> run(time_input span, run_options options = {});
 
     /** Exact-horizon solve with an observer called before each accepted state is copied. */
-    [[nodiscard]] trajectory<real> profile(real duration, record_options options, auto &&observe)
+    [[nodiscard]] trajectory<real> profile(real duration, run_options options, auto &&observe)
     {
         recorder<real> capture(std::move(options));
         auto history = start_recording(capture);
@@ -166,7 +166,8 @@ class simulation
      * Record a duration into a new trajectory.
      *
      * This overload owns its cadence. Use a shared recorder to continue one cadence across
-     * several segments. Every duration-based overload takes the endpoint policy last:
+     * several segments. Set `options.endpoint` here, or pass the policy last to the overloads
+     * that take a recorder:
      *
      *   exact               shorten the final step to land on the target
      *   fixed_step_nearest  stop at the closest full step (default for fixed solvers)
@@ -175,25 +176,24 @@ class simulation
      *
      * Adaptive solvers always use exact and throw std::invalid_argument for any other policy.
      */
-    [[nodiscard]] trajectory<real> record(real span, record_options options = {},
-                                          std::optional<ode::endpoint_policy> endpoint = {})
+    [[nodiscard]] trajectory<real> record(real span, run_options options = {})
     {
+        const auto endpoint = std::exchange(options.endpoint, {});
         recorder<real> capture(std::move(options));
         return record(span, capture, endpoint);
     }
 
     /// Capture a fixed number of accepted steps using the recorder cadence.
-    [[nodiscard]] trajectory<real> record_steps(std::size_t steps, record_options options = {})
+    [[nodiscard]] trajectory<real> record_steps(std::size_t steps, run_options options = {})
     {
         recorder<real> capture(std::move(options));
         return record_steps(steps, capture);
     }
 
     /// Capture a duration from the current epoch using the requested sampling policy.
-    [[nodiscard]] trajectory<real> record(time_input span, record_options options = {},
-                                          std::optional<ode::endpoint_policy> endpoint = {})
+    [[nodiscard]] trajectory<real> record(time_input span, run_options options = {})
     {
-        return record(system().time_value(span), std::move(options), endpoint);
+        return record(system().time_value(span), std::move(options));
     }
 
     /// Capture a duration from the current epoch using the requested sampling policy.

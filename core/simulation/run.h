@@ -1,5 +1,5 @@
 /** @file
- * Configure recording and attach a reporter for a single run.
+ * Resolve where a run stops and attach a reporter to it.
  */
 #pragma once
 
@@ -12,30 +12,6 @@
 
 namespace astro::nbody
 {
-/** A reusable run records velocities by default. Reporting is opt-in. */
-struct run_options
-{
-    std::size_t save_every = 1;
-    std::optional<sample_time> save_interval{};
-    std::vector<sample_time> save_times{};
-    std::vector<particle::particle_id> particles{};
-    bool save_velocities = true;
-    bool initial = true;
-    bool final = true;
-    unit_labels units{};
-    std::size_t diagnostics_every = 0;
-    diagnostic_options diagnostics{};
-    /// Fixed methods default to the nearest full step. Adaptive methods always target the exact horizon.
-    std::optional<ode::endpoint_policy> endpoint{};
-
-    /// Transfer sampling options to a recorder without copying large selections.
-    record_options recording() &&
-    {
-        return {save_every, save_interval, std::move(save_times), std::move(particles), save_velocities,
-                initial,    final,         std::move(units),      diagnostics_every,    diagnostics};
-    }
-};
-
 namespace detail
 {
 /** Fixed solvers accept an endpoint policy. Adaptive solvers always stop at the exact target. */

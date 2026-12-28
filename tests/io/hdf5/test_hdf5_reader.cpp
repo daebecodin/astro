@@ -188,7 +188,7 @@ TYPED_TEST(ReaderTest, DiagnosticRangesUseSampleIndicesAndPreserveCounts)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    nbody::recorder<real> capture({.save_every = 10, .diagnostics_every = 2});
+    nbody::recorder<real> capture({.save_every = 10, .diagnostics = {.save_every = 2}});
     io::hdf5_writer<real> writer(this->file, {.compression = 1});
     sim.record_steps(12, capture, writer);
     writer.close();
@@ -265,7 +265,7 @@ TYPED_TEST(ReaderTest, EnabledDiagnosticsCanHaveZeroSamples)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     io::hdf5_writer<real> writer(this->file);
-    writer.write(sim.record_steps(1, {.diagnostics_every = 10}));
+    writer.write(sim.record_steps(1, {.diagnostics = {.save_every = 10}}));
     writer.close();
     io::hdf5_reader<real> reader(this->file);
     EXPECT_TRUE(reader.has_diagnostics());
@@ -279,7 +279,7 @@ TYPED_TEST(ReaderTest, RejectsDiagnosticCountInconsistentWithCompletedRun)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     io::hdf5_writer<real> writer(this->file);
-    writer.write(sim.record_steps(12, {.diagnostics_every = 2}));
+    writer.write(sim.record_steps(12, {.diagnostics = {.save_every = 2}}));
     writer.close();
     for (std::uint64_t every : {1, 100})
     {
@@ -297,7 +297,7 @@ TYPED_TEST(ReaderTest, RejectsMalformedDiagnosticValuesOnDemand)
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     auto reject = [&](const char *column, const auto &values) {
         io::hdf5_writer<real> writer(this->file, {.overwrite = true});
-        writer.write(sim.record_steps(2, {.diagnostics_every = 1}));
+        writer.write(sim.record_steps(2, {.diagnostics = {.save_every = 1}}));
         writer.close();
         {
             HighFive::File file(this->file.string(), HighFive::File::ReadWrite);

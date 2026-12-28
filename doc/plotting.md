@@ -717,7 +717,7 @@ using namespace astro;
 auto stars = presets::binary();
 auto source = make_system(stars);
 auto sim = make_sim<fixed::leapfrog>(source, .01);
-auto run = sim.run(20, {.save_interval=.05, .diagnostics_every=2});
+auto run = sim.run(20, {.save_interval=.05, .diagnostics={.save_every=2}});
 plots::measurements data(run);
 auto energy = plots::figure::xy().line(data.time(), data.total_energy());
 auto drift = plots::figure::xy().line(data.time(), data.center_of_mass_drift());
@@ -729,9 +729,8 @@ plots::show(dashboard);
 `make_system` consumes the batch. Independent simulations can share the immutable
 source. `sim.run` starts at the current epoch and returns an owning trajectory with
 all bodies and velocities by default. Use `sim.report(io::console{}).run(20)` for console output.
-Set `.save_velocities=false` for positions alone. The lower-level `record` keeps velocities off by
-default. Coordinate storage alone costs about six scalars per body per frame with
-velocities. For large runs consider streaming to disk.
+Set `.save_velocities=false` for positions alone. Coordinate storage alone costs about six
+scalars per body per frame with velocities. For large runs consider streaming to disk.
 
 ### Comparing recorded simulations
 
@@ -877,7 +876,7 @@ timestamps. `.tooltip(series)` adds one extra value per sample to the overlay.
 
 io::write("binary.h5", run);
 auto restored = io::read("binary.h5");
-io::record("next.h5", sim, 20, {.save_interval=.05, .save_velocities=true});
+io::record("next.h5", sim, 20, {.save_interval=.05});
 plots::save(dashboard, "conservation.png", "output", {.width=1920, .height=1080});
 ```
 

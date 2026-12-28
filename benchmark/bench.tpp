@@ -177,7 +177,7 @@ void bench<R>::profile(
     std::optional<nbody::recorder<R>> sampler;
     if (interval)
     {
-        sampler.emplace(nbody::record_options{.save_interval = interval, .save_velocities = true});
+        sampler.emplace(nbody::run_options{.save_interval = interval});
         grid.emplace(initial->particles().ids(), true);
         sampler->begin_run(initial, solver);
         sampler->initial(sim.time(), sim.state(), *grid);
@@ -186,7 +186,7 @@ void bench<R>::profile(
     double last{};
     const auto start = clock::now();
     path = sim.profile(
-        duration, {.save_every = every, .save_velocities = true, .diagnostics_every = diagnostics ? every : 0}, [&] {
+        duration, {.save_every = every, .diagnostics = {.save_every = diagnostics ? every : 0}}, [&] {
             last = std::chrono::duration<double>(clock::now() - start).count();
             if (solver.get_nstep() % every == 0)
             {

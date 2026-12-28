@@ -179,7 +179,7 @@ TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
 TYPED_TEST(RecorderTest, ContinuationKeepsCadenceWithoutBoundaryDuplicates)
 {
     auto sim = this->fixed();
-    nbody::recorder<TypeParam> recorder({.save_every = 3});
+    nbody::recorder<TypeParam> recorder({.save_every = 3, .save_velocities = false});
     auto data = sim.record(0.5, recorder);
     sim.record_steps(4, recorder, data);
     const std::array expected{0., 0.5, 0.75, 1.5};
@@ -258,7 +258,7 @@ TYPED_TEST(RecorderTest, InvalidOptionsAndMissingIds)
 TYPED_TEST(RecorderTest, RejectsIncompatibleStorageBeforeStepping)
 {
     auto sim = this->fixed();
-    nbody::recorder<TypeParam> recorder;
+    nbody::recorder<TypeParam> recorder({.save_velocities = false});
     const std::array ids{Id{3}, Id{2}, Id{0}};
     nbody::trajectory<TypeParam> wrong_order(ids);
     nbody::trajectory<TypeParam> wrong_fields(sim.system().particles().ids(), true);
@@ -616,7 +616,7 @@ TYPED_TEST(RecorderTest, DiagnosticCadenceContinuesAcrossRecordedSegments)
     auto sim = this->fixed();
     EXPECT_EQ(sim.solver().get_last_dt(), 0);
     sim.step();
-    nbody::recorder<TypeParam> capture({.save_every = 5, .diagnostics_every = 2});
+    nbody::recorder<TypeParam> capture({.save_every = 5, .diagnostics = {.save_every = 2}});
     auto history = sim.record_steps(3, capture);
     sim.solve_steps(2);
     sim.record_steps(3, capture, history);
@@ -667,24 +667,68 @@ TYPED_TEST(RecorderTest, StorageReceivesResolvedDiagnosticSettings)
     } sink;
 
     auto sim = this->fixed();
-    nbody::recorder<TypeParam> capture({.diagnostics_every = 2, .diagnostics = {.evaluations = false}});
+    nbody::recorder<TypeParam> capture({.diagnostics = {.save_every = 2, .evaluations = false}});
     sim.record_steps(2, capture, sink);
     EXPECT_EQ(sink.received.save_every, 2u);
     EXPECT_FALSE(sink.received.evaluations);
     EXPECT_EQ(sink.received, capture.metadata()->settings->diagnostics);
 }
 
+/** run(), record(), record_steps() and a recorder share one set of options and one default. */
+TYPED_TEST(RecorderTest, EveryRecordingSavesVelocitiesUnlessAskedNotTo)
+{
+    auto sim = this->fixed();
+    EXPECT_TRUE(sim.run(1).has_velocities());
+    EXPECT_TRUE(sim.record(1).has_velocities());
+    EXPECT_TRUE(sim.record_steps(1).has_velocities());
+    nbody::recorder<TypeParam> capture;
+    EXPECT_TRUE(sim.record(1, capture).has_velocities());
+
+    const nbody::run_options positions{.save_velocities = false};
+    EXPECT_FALSE(sim.run(1, positions).has_velocities());
+    EXPECT_FALSE(sim.record(1, positions).has_velocities());
+    EXPECT_FALSE(sim.record_steps(1, positions).has_velocities());
+}
+
+/** The same options give the same recording from run() and record(). */
+TYPED_TEST(RecorderTest, RunAndRecordReadTheSameOptions)
+{
+    const nbody::run_options options{
+        .save_interval = 0.5, .diagnostics = {.save_every = 2}, .endpoint = ode::endpoint_policy::exact};
+    auto first = this->fixed();
+    auto second = this->fixed();
+    const auto run = first.run(1.1, options);
+    const auto recorded = second.record(1.1, options);
+    ASSERT_EQ(run.frame_count(), recorded.frame_count());
+    for (std::size_t i = 0; i < run.frame_count(); ++i)
+    {
+        EXPECT_EQ(run.time(i), recorded.time(i));
+        EXPECT_EQ(run.frame(i).positions.at(0), recorded.frame(i).positions.at(0));
+    }
+    EXPECT_EQ(run.time(run.frame_count() - 1), TypeParam(1.1));
+    EXPECT_EQ(run.metadata()->settings->diagnostics.save_every, 2u);
+    EXPECT_EQ(*run.metadata()->settings, *recorded.metadata()->settings);
+}
+
+/** Without a duration there is no end time, so a policy is an error and not ignored. */
+TYPED_TEST(RecorderTest, EndpointNeedsADuration)
+{
+    auto sim = this->fixed();
+    const nbody::run_options options{.endpoint = ode::endpoint_policy::exact};
+    EXPECT_THROW((void)sim.record_steps(1, options), std::invalid_argument);
+    EXPECT_THROW(nbody::recorder<TypeParam>{options}, std::invalid_argument);
+    EXPECT_EQ(sim.time(), 0);
+}
+
 TYPED_TEST(RecorderTest, InvalidDiagnosticsFailBeforeIntegration)
 {
     auto sim = this->fixed();
-    EXPECT_THROW((void)sim.record_steps(1, {.diagnostics_every = 1, .diagnostics = {.save_every = 2}}),
-                 std::invalid_argument);
     EXPECT_THROW(
         (void)sim.record_steps(
             1, {.diagnostics = {.save_every = 1, .timesteps = false, .evaluations = false, .rejections = false}}),
         std::invalid_argument);
     Sink<TypeParam> sink;
-    nbody::recorder<TypeParam> capture({.diagnostics_every = 1});
+    nbody::recorder<TypeParam> capture({.diagnostics = {.save_every = 1}});
     EXPECT_THROW(sim.record_steps(1, capture, sink), std::invalid_argument);
     EXPECT_TRUE(sink.times.empty());
     EXPECT_EQ(sim.time(), 0);
@@ -698,7 +742,7 @@ TYPED_TEST(RecorderTest, AdaptiveRetriesNeverProduceSamples)
     auto system = nbody::make_system(bodies);
     nbody::simulation sim(system, ode::ode_rkf45<TypeParam>(1));
     auto reference = sim;
-    nbody::recorder<TypeParam> recorder({.diagnostics_every = 1});
+    nbody::recorder<TypeParam> recorder({.diagnostics = {.save_every = 1}});
     auto data = sim.record(1, recorder);
     reference.solve(1);
     EXPECT_GT(sim.solver().get_nreject(), 0u);

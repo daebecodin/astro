@@ -126,7 +126,8 @@ TEST(Stage19, LinkedMeasurements)
 {
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
     std::ostringstream out;
-    const auto history = sim.report(io::console{.output = &out}).run(.1, {.save_every = 2, .diagnostics_every = 1});
+    const astro::run_options options{.save_every = 2, .diagnostics = {.save_every = 1}};
+    const auto history = sim.report(io::console{.output = &out}).run(.1, options);
     EXPECT_TRUE(out.str().contains("Accepted steps"));
     plots::measurements data(history);
     const auto time = data.time();
@@ -149,7 +150,7 @@ TEST(Stage19, LinkedMeasurements)
     EXPECT_TRUE(std::isnan(node.front()));
     EXPECT_NEAR(a.front(), 1, 1e-12);
     EXPECT_NEAR(period.front(), 2 * std::numbers::pi, 1e-12);
-    auto positions = sim.record(.1);
+    auto positions = sim.record(.1, {.save_velocities = false});
     EXPECT_THROW((void)plots::measurements(positions).total_energy(), std::invalid_argument);
 }
 

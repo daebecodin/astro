@@ -125,7 +125,7 @@ TEST(Orbital, PositionOnlyAndMissingMetadata)
     const auto a = bodies.ids()[0];
     const auto b = bodies.ids()[1];
     auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.01);
-    const auto history = sim.record(0.02, {.particles = {b, a}});
+    const auto history = sim.record(0.02, {.particles = {b, a}, .save_velocities = false});
     EXPECT_EQ(analysis::distance(history, a, b).values.front(), 1);
     EXPECT_EQ(analysis::relative_position(history, a, b).values.front().x, 1);
     EXPECT_THROW((void)analysis::eccentricity(history, a, b), std::invalid_argument);
