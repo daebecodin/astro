@@ -751,7 +751,10 @@ A file of particles needs no second file. Neither does a trajectory from another
 
 - `read()` returns its frames. It has no settings, so names and masses are only checked. Plots,
   distances and `physical(history)` work, but energies throw.
-- `load()` and `run()` throw and name the missing file, because the gravity settings are unknown.
+- `load()` returns a state if the file has masses, velocities and units. Its gravity settings are the
+  default ones, as for a file of particles. Set the softening or gravity method again if the run used them.
+- `run()` integrates again and compares every frame. If all are the same, it adds the missing
+  `orbit.run.csv`. At the first difference it throws and changes nothing.
 
 The files decide the units, so nobody has to repeat them. With `orbit.run.csv`, its exact units apply.
 Without it:

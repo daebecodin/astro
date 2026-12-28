@@ -4,10 +4,12 @@
 #pragma once
 
 #include "columns.h"
+#include "core/simulation/simulation.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "csv_reader.h"
 #include "file_units.h"
 #include "io/namespaces.h"
+#include "math/throw_if.h"
 #include "number_columns.h"
 
 #include <algorithm>
@@ -15,6 +17,8 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -250,5 +254,51 @@ template <math::floating_point R> class frame_reader
         read_frame();
         return true;
     }
+
+    /** Move from the first time to the one with this index, counted from zero. */
+    void move_to(std::size_t index)
+    {
+        for (std::size_t i = 0; i < index; ++i)
+        {
+            astro::throw_if<std::out_of_range>(!next(), "Unknown trajectory frame");
+        }
+    }
+
+    /** The current state, ready for a simulation. The file has no gravity settings, so they are the default. */
+    [[nodiscard]] nbody::initial_conditions<R> restart_state() const
+    {
+        const auto particle_at = [&](std::size_t i) {
+            const auto &[id, name, mass, radius] = particles_[i];
+            return particle::particle<R>{name, mass, radius, state_.pos.at(i), state_.vel.at(i)};
+        };
+        const auto ids =
+            particles_ | std::views::transform(&nbody::recorded_particle<R>::id) | std::ranges::to<std::vector>();
+        return {.particles = particle::particle_batch<R>::restore(columns_.units, ids, particle_at), .epoch = time_};
+    }
 };
+
+/**
+ * Load one state from a trajectory without run settings.
+ *
+ * Masses, velocities and units decide the physics, so they must be in the file. Only the units can
+ * come from the caller, as for a file of particles.
+ */
+template <math::floating_point R>
+[[nodiscard]] nbody::initial_conditions<R> load_frame(const std::filesystem::path &path,
+                                                      const std::optional<astro::unit_system> &units, std::size_t index)
+{
+    {
+        const csv_reader file(path);
+        (void)file.require(csv_schema::mass);
+        (void)file.require(csv_schema::velocity[0]);
+        const auto plain = find_unit_usage(file).plain;
+        if (plain && !units)
+        {
+            file.fail("The column names no unit. Choose the units, as in load(units::astronomical)", *plain);
+        }
+    }
+    frame_reader<R> frames(path, units);
+    frames.move_to(index);
+    return frames.restart_state();
+}
 } // namespace io::detail

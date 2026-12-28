@@ -9,7 +9,6 @@
 #include "io/files.h"
 #include "io/initial_state.h"
 #include "io/namespaces.h"
-#include "math/throw_if.h"
 #include "number_columns.h"
 #include "settings_file.h"
 #include "trajectory_reader.h"
@@ -33,6 +32,12 @@ namespace io::detail
 [[nodiscard]] inline bool holds_trajectory(const std::filesystem::path &path)
 {
     return csv_reader(path).find(csv_schema::time).has_value();
+}
+
+/** The units that the numbers of a run have. */
+template <math::floating_point R> [[nodiscard]] astro::unit_system run_units(const nbody::run_settings<R> &settings)
+{
+    return settings.references ? settings.references->system() : units::normalized(settings.gravity.G);
 }
 
 /** Read the step data. `units` are those of the run. */
@@ -109,7 +114,7 @@ template <math::floating_point R> class run_reader
     void read_settings()
     {
         auto [settings, run, type] = read_run<R>(run_path_);
-        const auto units = settings.references ? settings.references->system() : units::normalized(settings.gravity.G);
+        const auto units = run_units(settings);
         const frame_reader<R> frames(path_, units);
         require_match(frames.has_properties(), "the particles need a name, a mass and a radius");
         require_match(frames.has_velocities() == settings.velocities, "only one of them has velocities");
@@ -222,10 +227,7 @@ template <math::floating_point R> class run_reader
             return first_;
         }
         frame_reader<R> frames(path_, units_);
-        for (std::size_t i = 0; i < index; ++i)
-        {
-            astro::throw_if<std::out_of_range>(!frames.next(), "Unknown trajectory frame");
-        }
+        frames.move_to(index);
         return current_frame(frames);
     }
 

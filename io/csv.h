@@ -9,6 +9,7 @@
 #include "csv/particle_writer.h"
 #include "csv/run_reader.h"
 #include "csv/run_writer.h"
+#include "csv/settings_recovery.h"
 #include "initial_state.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
@@ -85,8 +86,11 @@ class csv
                                                "A CSV file without times holds only the state with index 0");
             return {.particles = detail::load_particles<R>(path_, units)};
         }
+        if (!std::filesystem::exists(detail::companion_path(path_, csv_schema::run_file)))
+        {
+            return detail::load_frame<R>(path_, units, options.index.value_or(0));
+        }
         const detail::run_reader<R> file(path_);
-        file.require_settings();
         const auto state = detail::load_state<R>(file, options.index);
         return units ? detail::convert_state(state, *units) : state;
     }
@@ -143,8 +147,11 @@ class csv
      *     file.load()                  the start of the run, which must be in the file
      *     file.load({.index = 5})      a saved frame, counted from zero
      *
-     * A trajectory needs its `orbit.run.csv` for this. A file without a time column holds only
-     * particles. Their state has epoch zero and the default gravity settings:
+     * A trajectory without its `orbit.run.csv` works as well if it has masses and velocities. The time
+     * of the frame is then the epoch. A file without a time column holds only particles, at epoch zero.
+     *
+     * In both cases nothing in the file tells the gravity settings, so the state has the default ones.
+     * If the run used softening or another gravity method, set it again. For these files:
      *
      * - The first line names the columns, in any order. Mass, position and velocity are required.
      *   Without an `id` column, the particles are numbered from zero.
@@ -228,17 +235,21 @@ class csv
      *
      * This works like io::hdf5::run(). Recognizing a finished run reads every line of the file, because
      * anybody can edit it. An unfinished run stays in `name.partial.csv` and its companions.
+     *
+     * If `orbit.run.csv` is missing, nothing tells which run the file holds. This then integrates again
+     * and compares every frame. If all are the same, it adds the missing file. Otherwise it throws at the
+     * first difference and changes nothing.
      */
     template <math::floating_point R, class Solver>
     void run(const nbody::simulation<R, Solver> &sim, csv_run request) const
     {
         auto &[duration, sampling, overwrite] = request;
         check_names(sim.system().particles());
-        const auto open = [](const std::filesystem::path &path) {
-            detail::run_reader<R> file(path);
-            file.require_settings();
-            return file;
-        };
+        if (!overwrite && exists() && !std::filesystem::exists(detail::companion_path(path_, csv_schema::run_file)))
+        {
+            return detail::recover_settings(path_, sim, duration, detail::plan_run(sim, duration, std::move(sampling)));
+        }
+        const auto open = [](const std::filesystem::path &path) { return detail::run_reader<R>(path); };
         const auto create = [](const std::filesystem::path &path, const auto &settings) {
             return std::make_unique<detail::run_writer<R>>(path, settings);
         };

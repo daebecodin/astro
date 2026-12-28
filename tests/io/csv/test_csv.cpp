@@ -26,6 +26,7 @@ template void io::csv::write<float>(const astro::particle::particle_batch<float>
 namespace
 {
 using namespace astro;
+using namespace std::string_literals;
 using particle::particle_batch;
 using particle::particle_id;
 
@@ -610,16 +611,105 @@ TEST_F(CsvTest, NoticesFilesThatDoNotBelongTogether)
         }
         EXPECT_EQ(contents(changed), text) << "A refused file stays as it is";
     }
+}
 
-    /* Without the settings, only the frames are left. */
-    restore();
+/** Losing the settings file must not make the results useless. */
+TEST_F(CsvTest, WorksWithoutTheSettingsFile)
+{
+    const auto bodies = presets::binary({"A", solar_masses(1), au(.01)}, {"B", solar_masses(.5)},
+                                        {.semi_major_axis = au(2)}, units::astronomical);
+    const auto sim = make_sim(initial_conditions{bodies, years(3)}, fixed::leapfrog(days(1)));
+    const io::csv_run request{.duration = days(4), .sampling = {.diagnostics = {.save_every = 2}}};
+    file.run(sim, request);
+    const auto history = file.read();
+    const auto frames = contents(), settings = contents(run_path), steps = contents(diagnostics_path);
     std::filesystem::remove(run_path);
-    EXPECT_EQ(file.read().frame_count(), 5u);
-    for (const auto &error : {common::capture_failure([&] { (void)file.load(); }),
-                              common::capture_failure([&] { file.run(sim, request); })})
+
+    /* The file itself has all particles, so any frame can start a simulation. */
+    EXPECT_EQ(file.load().epoch, 3);
+    expect_same(file.load().particles, bodies);
+    const auto later = make_sim(file.load({.index = 3}), fixed::leapfrog(days(1)));
+    EXPECT_EQ(later.time(), history.time(3));
+    EXPECT_EQ(later.state().vel.at(1), history.velocity(3, particle_id{1}));
+    EXPECT_NEAR(make_sim(file.load(units::si), fixed::leapfrog(days(1))).time() / seconds(years(3)).value(), 1, 1e-14);
+    EXPECT_THROW((void)file.load({.index = 5}), std::out_of_range);
+
+    /* The same run brings the settings back and leaves the results alone. */
+    const auto modified = std::filesystem::last_write_time(path);
+    file.run(sim, request);
+    EXPECT_EQ(contents(run_path), settings);
+    EXPECT_EQ(std::filesystem::last_write_time(path), modified);
+    std::filesystem::remove(run_path);
+    std::filesystem::remove(diagnostics_path);
+    file.run(sim, request);
+    EXPECT_EQ(contents(run_path), settings);
+    EXPECT_EQ(contents(diagnostics_path), steps);
+
+    const auto expect_no_check_files = [&] {
+        for (const auto &entry : std::filesystem::directory_iterator(path.parent_path()))
+        {
+            EXPECT_FALSE(entry.path().filename().string().starts_with(path.stem().string() + ".check"));
+        }
+    };
+    expect_no_check_files();
+
+    /* Any other run is refused, and nothing changes. */
+    const auto refuses = [&](const auto &other, const io::csv_run &wanted, std::string_view problem) {
+        const auto before = contents(diagnostics_path);
+        const auto error = common::capture_failure([&] { file.run(other, wanted); }).value_or("accepted");
+        EXPECT_TRUE(error.contains(problem) && error.contains(run_path.string() + " is missing")) << error;
+        EXPECT_FALSE(std::filesystem::exists(run_path));
+        EXPECT_EQ(contents(diagnostics_path), before);
+        expect_no_check_files();
+    };
+    std::filesystem::remove(run_path);
+    constexpr auto other_results = "holds other results than this run";
+    refuses(make_sim(initial_conditions{bodies, years(3)}, fixed::rk4(days(1))), request, other_results);
+    refuses(make_sim(bodies, fixed::leapfrog(days(1))), request, other_results);
+    auto longer = request, shorter = request, without_steps = request;
+    longer.duration = days(5);
+    shorter.duration = days(3);
+    without_steps.sampling.diagnostics = {};
+    refuses(sim, longer, other_results);
+    refuses(sim, shorter, other_results);
+    refuses(sim, without_steps, "was saved with step data");
+    std::ofstream(diagnostics_path, std::ios::binary) << steps << "9,9,9,9\n";
+    refuses(sim, request, "has other step data than this run");
+    EXPECT_EQ(contents(), frames);
+    file.write(bodies, {.overwrite = true});
+    refuses(sim, request, "holds only particles");
+
+    /* A single different value is enough. These numbers are exact, so rounding cannot hide a mistake. */
+    std::filesystem::remove(diagnostics_path);
+    particle_batch<> single(units::normalized());
+    single.add({"A", 0, 0, {0, 0, 0}, {1, 0, 0}});
+    const auto line = make_sim(single, fixed::leapfrog(.25));
+    const std::string first = "time,id,name,mass,radius,x,y,z,vx,vy,vz\n0,0,A,0,0,0,0,0,1,0,0\n",
+                      second = "0.25,0,A,0,0,0.25,0,0,1,0,0\n", third = "0.5,0,A,0,0,0.5,0,0,1,0,0\n";
+    for (const auto &text :
+         {first + "0.125,0,A,0,0,0.25,0,0,1,0,0\n" + third, first + "0.25,0,A,0,0,0.125,0,0,1,0,0\n" + third,
+          first + "0.25,0,A,0,0,0.25,0,0,2,0,0\n" + third, first + second + third + "0.75,0,A,0,0,0.75,0,0,1,0,0\n",
+          "time,id,mass,radius,x,y,z,vx,vy,vz\n0,0,0,0,0,0,0,1,0,0\n0.25,0,0,0,0.25,0,0,1,0,0\n"
+          "0.5,0,0,0,0.5,0,0,1,0,0\n"s})
     {
-        EXPECT_TRUE(error.value_or("accepted").contains(run_path.string() + " is missing"));
+        std::ofstream(path, std::ios::binary) << text;
+        refuses(line, {.duration = .5}, other_results);
+        EXPECT_EQ(contents(), text);
     }
+    std::ofstream(path, std::ios::binary) << first + second + third;
+    file.run(line, {.duration = .5});
+    EXPECT_EQ(file.read().metadata()->end_time, .5);
+    std::filesystem::remove(run_path);
+
+    /* Masses, velocities and units decide the physics, so load() does not guess them. */
+    const auto refused = [&](std::string_view text) {
+        std::ofstream(path, std::ios::binary) << text;
+        return common::capture_failure([&] { (void)file.load(); }).value_or("accepted");
+    };
+    EXPECT_TRUE(refused("time,x,y,z,vx,vy,vz\n0,1,0,0,0,0,0\n").contains("Missing column 'mass'"));
+    EXPECT_TRUE(refused("time,mass,x,y,z\n0,1,1,0,0\n").contains("Missing column 'vx'"));
+    EXPECT_TRUE(refused("time,mass,x,y,z,vx,vy,vz\n2,1,1,0,0,0,0,0\n").contains("Choose the units"));
+    EXPECT_EQ(file.load(units::astronomical).epoch, 2);
 }
 
 /** The files of a trajectory are refused, replaced and kept together. */

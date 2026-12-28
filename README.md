@@ -84,7 +84,7 @@ io::csv("orbit.csv").write(history);
 time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 ```
 
-`io::csv("orbit.csv").read()` reads it back in the units of the file, without losing a digit. The settings of the run are next to it in `orbit.run.csv`, so keep the two files together. A trajectory from another program works without them, but only for plots and distances. The [file format](doc/architecture.md#csv-files) lists all columns and units.
+`io::csv("orbit.csv").read()` reads it back in the units of the file, without losing a digit. The settings of the run are next to it in `orbit.run.csv`, so keep the two files together. Without the settings, `read()` still gives plots and distances, `load()` still gives a state with default gravity settings, and `run` repeats the run to bring the file back. The [file format](doc/architecture.md#csv-files) lists all columns and units.
 
 ## Save, reuse and restart
 
