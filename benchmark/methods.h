@@ -23,6 +23,7 @@ enum class integrator
     dopri54,
     rkf78,
     vern65,
+    vern98,
     gr15
 };
 

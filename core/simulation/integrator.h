@@ -103,6 +103,7 @@ struct adaptive
     using dopri54 = nbody::method<ode::adaptive<>::dopri54>;
     using rkf78 = nbody::method<ode::adaptive<>::rkf78>;
     using vern65 = nbody::method<ode::adaptive<>::vern65>;
+    using vern98 = nbody::method<ode::adaptive<>::vern98>;
     using gr15 = nbody::method<ode::adaptive<>::gr15>;
 };
 } // namespace astro

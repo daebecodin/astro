@@ -204,6 +204,8 @@ void bench<R>::register_method(integrator id, R step, std::span<const tolerance>
         return add_each<typename A::rkf78>(step, errors);
     case vern65:
         return add_each<typename A::vern65>(step, errors);
+    case vern98:
+        return add_each<typename A::vern98>(step, errors);
     case gr15:
         return add_each<typename A::gr15>(step, errors);
     }

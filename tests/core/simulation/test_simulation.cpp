@@ -13,6 +13,7 @@ static_assert(std::same_as<adaptive_type::rkf45, ode::ode_rkf45<double>>);
 static_assert(std::same_as<adaptive_type::rkf78, ode::ode_rkf78<double>>);
 static_assert(std::same_as<adaptive_type::dopri54, ode::ode_dopri54<double>>);
 static_assert(std::same_as<adaptive_type::vern65, ode::ode_vern65<double>>);
+static_assert(std::same_as<adaptive_type::vern98, ode::ode_vern98<double>>);
 static_assert(std::same_as<adaptive_type::gr15, ode::ode_gr15<double>>);
 
 template <math::floating_point real> class SimulationTest : public ::testing::Test

@@ -33,6 +33,7 @@ template class ode_rkf45<float>;
 template class ode_dopri54<float>;
 template class ode_rkf78<float>;
 template class ode_vern65<float>;
+template class ode_vern98<float>;
 template class ode_gr15<float>;
 
 /* A solver does not build the members it inherits. The base code is the same for every solver, so one

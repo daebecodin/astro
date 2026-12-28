@@ -1,7 +1,10 @@
 #include "core/ode/ode.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <concepts>
+#include <functional>
 #include <gtest/gtest.h>
 #include <stdexcept>
 
@@ -20,6 +23,7 @@ static_assert(std::same_as<embedded::rkf45, ode::ode_rkf45<double>>);
 static_assert(std::same_as<embedded::dopri54, ode::ode_dopri54<double>>);
 static_assert(std::same_as<embedded::rkf78, ode::ode_rkf78<double>>);
 static_assert(std::same_as<embedded::vern65, ode::ode_vern65<double>>);
+static_assert(std::same_as<embedded::vern98, ode::ode_vern98<double>>);
 
 /** Integrating t^p from zero to one gives 1/(p+1). Hold h fixed to isolate the order. */
 template <class Solver> double global_error(double dt, int p)
@@ -48,6 +52,34 @@ TEST(HighOrderTest, Vern65SixthOrderConvergence)
 {
     const auto error = global_error<embedded::vern65>;
     EXPECT_NEAR(error(0.5, 6) / error(0.25, 6), 64, 1);
+}
+
+/// A mistyped digit breaks one of these sums. Each stage reaches its own time, and both results a full step.
+TEST(HighOrderTest, EveryTableAddsUp)
+{
+    const auto check = [](const char *name, const auto &table) {
+        SCOPED_TRACE(name);
+        const auto sum = [](const auto &weights) { return std::ranges::fold_left(weights, 0.0, std::plus{}); };
+        constexpr double rounding = 1e-12;
+        for (std::size_t stage = 0; stage < table.c.size(); ++stage)
+        {
+            EXPECT_NEAR(sum(table.a[stage]), table.c[stage], rounding) << stage;
+        }
+        EXPECT_NEAR(sum(table.b_high), 1, rounding);
+        EXPECT_NEAR(sum(table.b_low), 1, rounding);
+    };
+    using namespace ode::coefficients;
+    check("RKF45", rkf45<double>::tableau);
+    check("DoPri54", dopri54<double>::tableau);
+    check("RKF78", rkf78<double>::tableau);
+    check("Vern65", vern65<double>::tableau);
+    check("Vern98", vern98<double>::tableau);
+}
+
+TEST(HighOrderTest, Vern98NinthOrderConvergence)
+{
+    const auto error = global_error<embedded::vern98>;
+    EXPECT_NEAR(error(1, 9) / error(0.5, 9), 512, 1);
 }
 
 template <math::floating_point real> class HighOrderStepTest : public ::testing::Test
@@ -120,5 +152,16 @@ TYPED_TEST(HighOrderStepTest, Vern65StagesAndRejection)
                               1, 1};
     ode::ode_vern65<real> solver(1);
     this->check_step(solver, times, true);
+}
+
+TYPED_TEST(HighOrderStepTest, Vern98StagesAndRejection)
+{
+    using real = TypeParam;
+    /* Some of the stage times have no short form, so they come from the table. */
+    std::array<real, 16> times;
+    std::ranges::transform(ode::coefficients::vern98<real>::tableau.c, times.begin(),
+                           [](auto time) { return static_cast<real>(time); });
+    ode::ode_vern98<real> solver(1);
+    this->check_step(solver, times, false);
 }
 } // namespace

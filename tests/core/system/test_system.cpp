@@ -202,6 +202,7 @@ TYPED_TEST(SystemTest, EmbeddedSolversReturnACircularBinaryAfterOneOrbit)
     check(typename embedded::dopri54(1), 7);
     check(typename embedded::rkf78(2), 13);
     check(typename embedded::vern65(2), 9);
+    check(typename embedded::vern98(4), 16);
 }
 
 TYPED_TEST(SystemTest, GR15CircularBinaryReturnsAfterOneOrbit)

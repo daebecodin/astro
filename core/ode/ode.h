@@ -25,6 +25,7 @@
 #include "core/ode/adaptive/ode_rkf_45.h"
 #include "core/ode/adaptive/ode_rkf_78.h"
 #include "core/ode/adaptive/ode_vern_65.h"
+#include "core/ode/adaptive/ode_vern_98.h"
 
 namespace astro::ode
 {
@@ -46,6 +47,7 @@ template <math::floating_point real = double> struct embedded
     using dopri54 = ode_dopri54<real>;
     using rkf78 = ode_rkf78<real>;
     using vern65 = ode_vern65<real>;
+    using vern98 = ode_vern98<real>;
 };
 
 /** All adaptive methods, including the second-order Gauss–Radau solver. */

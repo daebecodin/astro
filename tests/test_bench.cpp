@@ -163,11 +163,11 @@ TEST(Bench, AllMethodsAndBuilder)
 {
     auto binary = presets::binary();
     auto initial = make_system(binary);
-    constexpr methods all{
-        integrators{euler, euler_cromer, leapfrog, rk4, adams_bashforth, whfast, rkf45, dopri54, rkf78, vern65, gr15},
-        steps{.01}};
+    constexpr methods all{integrators{euler, euler_cromer, leapfrog, rk4, adams_bashforth, whfast, rkf45, dopri54,
+                                      rkf78, vern65, vern98, gr15},
+                          steps{.01}};
     const auto runs = bench(initial, all, {.trials = 1, .warmup = 0}).run(.1);
-    ASSERT_EQ(runs.size(), 11u);
+    ASSERT_EQ(runs.size(), 12u);
     for (const auto &row : runs)
     {
         EXPECT_TRUE(row.complete()) << row.name();
@@ -190,7 +190,7 @@ template <math::floating_point R, std::size_t T> void expect_matching_rows(const
     bodies.add({"B", R{0.5}, 0, {R{-0.5}, 0, 0}, {0, R{-0.5}, 0}});
     const auto initial = make_system(bodies);
     constexpr steps sizes{.02, .01};
-    constexpr integrators solvers{rk4, rkf45, dopri54, rkf78, vern65, gr15};
+    constexpr integrators solvers{rk4, rkf45, dopri54, rkf78, vern65, vern98, gr15};
 
     using A = ode::adaptive<R>;
     bench<R> chained(initial, once);
@@ -200,12 +200,13 @@ template <math::floating_point R, std::size_t T> void expect_matching_rows(const
         .template against<typename A::dopri54>(sizes, errors)
         .template against<typename A::rkf78>(sizes, errors)
         .template against<typename A::vern65>(sizes, errors)
+        .template against<typename A::vern98>(sizes, errors)
         .template against<typename A::gr15>(sizes, errors);
     const auto expected = chained.run(.04);
     const auto rows = bench<R>(initial, methods{solvers, sizes, errors}, once).run(.04);
 
-    /* Two steps for rk4, then two steps with every tolerance for each of the five adaptive methods. */
-    ASSERT_EQ(rows.size(), 2 + 10 * std::max(T, 1uz));
+    /* Two steps for rk4, then two steps with every tolerance for each of the six adaptive methods. */
+    ASSERT_EQ(rows.size(), 2 + 12 * std::max(T, 1uz));
     ASSERT_EQ(rows.size(), expected.size());
     for (std::size_t i = 0; i < rows.size(); ++i)
     {
