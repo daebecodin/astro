@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ode_leapfrog.h"
-#include <utility>
+#include <concepts>
 
 namespace astro::ode
 {
@@ -49,6 +49,6 @@ template <math::floating_point real> void ode_leapfrog<real>::step_(ode_function
      */
     this->evaluate(function, this->t_ + dt, trial_, slope);
     add_scaled(trial_.vel, slope.dvdt, dt / real{2});
-    std::swap(this->sol_, trial_);
+    std::ranges::swap(this->sol_, trial_);
 }
 } // namespace astro::ode

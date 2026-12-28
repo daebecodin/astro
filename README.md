@@ -124,6 +124,17 @@ auto stepped = make_sim(stars, fixed::rk4(days(1)));
 auto adjusted = make_sim(stars, adaptive::gr15(days(1), {.rtol = 1e-10}));
 ```
 
+## Several threads
+
+Gravity runs on one thread by default. From about 60 bodies on, a simulation gets faster with more of them. The number of fast processor cores is a good start.
+
+```cpp
+auto sim = make_sim(cluster, fixed::leapfrog(days(1)));
+sim.set_threads(5);
+```
+
+Threads change the speed and not the result. The one exception is direct gravity with softening, where a single thread rounds the last digits differently.
+
 ## Build and test
 
 The library is header-only, so a C++23 compiler is enough to try it.

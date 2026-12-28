@@ -3,6 +3,7 @@
 #include "core/physics/gravity/grav.h"
 #include "core/physics/gravity/monopole.h"
 #include "core/settings.h"
+#include "core/thread_pool.h"
 #include "math/spatial/octree.h"
 #include "math/storage/vec3_soa.h"
 
@@ -27,6 +28,8 @@ template <math::floating_point real = double> class barnes_hut
 
     static constexpr std::size_t leaf_capacity = 8;
     static constexpr std::size_t max_depth = 64;
+    /** Bodies per chunk of work. One thread takes neighbours in the tree, because they need about the same cells. */
+    static constexpr std::size_t chunk_bodies = 16;
     /** The place of a tracer, which is never one of the sources. */
     static constexpr std::size_t not_a_source = std::numeric_limits<std::size_t>::max();
 
@@ -78,12 +81,14 @@ template <math::floating_point real = double> class barnes_hut
     void walk(const stage_view &stage, const node_type &node, const target_type &target, bool inside,
               point_type &result) const;
     vec3<real> acceleration_at(const stage_view &stage, const target_type &target, bool inside) const;
-    void accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration) const;
+    void accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration,
+                    const astro::detail::thread_pool &threads) const;
 
   public:
-    /** Supply separate, equally sized fields. θ = 0 opens every internal node. */
+    /** Supply separate, equally sized fields. θ = 0 opens every internal node. The calling thread builds the tree. */
     void operator()(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration, calc G,
-                    real softening, real opening_angle = settings::default_opening_angle<real>);
+                    real softening, real opening_angle = settings::default_opening_angle<real>,
+                    const astro::detail::thread_pool &threads = {});
 };
 
 /** For repeated evaluations, keep a BarnesHut instance to reuse its allocations. */

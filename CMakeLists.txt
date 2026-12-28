@@ -7,8 +7,9 @@ add_library(astro_units INTERFACE)
 target_compile_features(astro_units INTERFACE cxx_std_23)
 target_include_directories(astro_units INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 
+find_package(Threads REQUIRED)
 add_library(astro INTERFACE)
-target_link_libraries(astro INTERFACE astro_units)
+target_link_libraries(astro INTERFACE astro_units Threads::Threads)
 
 option(ASTRO_PLOT "Build standalone numerical plots" OFF)
 if(ASTRO_PLOT)

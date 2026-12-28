@@ -6,6 +6,7 @@
 #include "math/vector/vec.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -169,28 +170,154 @@ void accumulate_softened_row(const vec3_soa<real> &positions, std::span<const re
     ay[i] += sum_y;
     az[i] += sum_z;
 }
-} // namespace detail
 
 /** Visit j > i so each unordered pair contributes once and self-interactions are skipped. */
 template <math::floating_point real>
-void direct_acceleration(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
-                         grav::constant_type<real> G, real softening)
+void accelerate_rows(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
+                     grav::constant_type<real> G, real softening)
 {
-    detail::check_storage(positions, masses, acceleration);
-    const auto eps2 = detail::checked_softening_squared(G, softening);
-    detail::check_sources(positions, masses);
-    detail::clear_acceleration(acceleration);
-    if (eps2 > 0 && positions.size() >= detail::min_softened_row_bodies)
+    check_storage(positions, masses, acceleration);
+    const auto eps2 = checked_softening_squared(G, softening);
+    check_sources(positions, masses);
+    clear_acceleration(acceleration);
+    if (eps2 > 0 && positions.size() >= min_softened_row_bodies)
     {
         for (std::size_t i = 0; i < positions.size(); ++i)
         {
-            detail::accumulate_softened_row(positions, masses, acceleration, i, G, eps2);
+            accumulate_softened_row(positions, masses, acceleration, i, G, eps2);
         }
         return;
     }
     for (std::size_t i = 0; i < positions.size(); ++i)
     {
-        detail::accumulate_row(positions, masses, acceleration, i, G, eps2);
+        accumulate_row(positions, masses, acceleration, i, G, eps2);
     }
+}
+
+/** Bodies that accelerate_block() evaluates together. With fewer, the processor waits for each sum to finish. */
+inline constexpr std::size_t block_bodies = 32;
+
+/** Visit the pairs of body i again, now with the check for coincident bodies that accelerate_block() leaves out. */
+template <math::floating_point real>
+void check_separations(const vec3_soa<real> &positions, std::size_t i, grav::constant_type<real> G,
+                       grav::constant_type<real> eps2)
+{
+    using calc = grav::constant_type<real>;
+    const auto &[x, y, z] = positions;
+    for (std::size_t j = 0; j < positions.size(); ++j)
+    {
+        if (j != i)
+        {
+            (void)pair_scale(calc{x[j]} - x[i], calc{y[j]} - y[i], calc{z[j]} - z[i], G, eps2);
+        }
+    }
+}
+
+/**
+ * Compute the whole acceleration of the bodies [first, first + count), with count <= block_bodies.
+ *
+ * All bodies of the block feel body j at the same time, one per SIMD lane. Each of them still adds its
+ * terms in index order, so every bit equals accumulate_row(). SIMD over j would change that order.
+ *
+ * Each pair is evaluated twice, once for either body. In return no block writes to the bodies of another
+ * one, so blocks can run on different threads and the result does not depend on how many there are.
+ *
+ * Two bodies at the same place without softening make the sum NaN, so one check at the end is enough.
+ */
+template <math::floating_point real>
+void accelerate_block(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
+                      std::size_t first, std::size_t count, grav::constant_type<real> G, grav::constant_type<real> eps2)
+{
+    using calc = grav::constant_type<real>;
+    const auto &[x, y, z] = positions;
+    std::array<calc, block_bodies> xi, yi, zi;
+    std::array<real, block_bodies> sum_x{}, sum_y{}, sum_z{};
+    for (std::size_t k = 0; k < count; ++k)
+    {
+        xi[k] = x[first + k];
+        yi[k] = y[first + k];
+        zi[k] = z[first + k];
+    }
+
+    /* The root of a negative number has to report an error, which rules out SIMD. GCC, and Clang on Linux, use it
+       only if they can see that ε² is not negative. The maximum changes nothing else. */
+    const calc softening2 = std::max(eps2, calc{0});
+
+    /* Body j pulls the bodies [begin, end) of the block. */
+    const auto pull = [&](std::size_t j, std::size_t begin, std::size_t end) {
+        const calc xj = x[j], yj = y[j], zj = z[j], mj = masses[j];
+        for (std::size_t k = begin; k < end; ++k)
+        {
+            const calc dx = xj - xi[k], dy = yj - yi[k], dz = zj - zi[k];
+            const calc scale = inverse_cube(math::vec::squared_magnitude(dx, dy, dz) + softening2, G) * mj;
+            sum_x[k] += scale * dx;
+            sum_y[k] += scale * dy;
+            sum_z[k] += scale * dz;
+        }
+    };
+    for (std::size_t j = 0; j < first; ++j)
+    {
+        pull(j, 0, count);
+    }
+    for (std::size_t k = 0; k < count; ++k)
+    {
+        /* A body of the block pulls the others, but not itself. */
+        pull(first + k, 0, k);
+        pull(first + k, k + 1, count);
+    }
+    for (std::size_t j = first + count; j < positions.size(); ++j)
+    {
+        pull(j, 0, count);
+    }
+
+    for (std::size_t k = 0; k < count; ++k)
+    {
+        const vec3<real> sum{sum_x[k], sum_y[k], sum_z[k]};
+        acceleration.set(first + k, sum);
+        if (!numeric::finite(sum))
+        {
+            check_separations(positions, first + k, G, eps2);
+        }
+    }
+}
+
+/**
+ * Accelerate all bodies block by block. The threads share the blocks.
+ *
+ * `noinline` keeps this code away from accelerate_rows(). Next to it, systems of a few bodies get slower.
+ */
+template <math::floating_point real>
+[[gnu::noinline]] void accelerate_blocks(const vec3_soa<real> &positions, std::span<const real> masses,
+                                         vec3_soa<real> &acceleration, grav::constant_type<real> G, real softening,
+                                         const astro::detail::thread_pool &threads)
+{
+    check_storage(positions, masses, acceleration);
+    const auto eps2 = checked_softening_squared(G, softening);
+    check_sources(positions, masses);
+    threads.for_chunks(positions.size(), block_bodies, [&](std::size_t begin, std::size_t end) {
+        accelerate_block(positions, masses, acceleration, begin, end - begin, G, eps2);
+    });
+}
+
+/**
+ * Whether blocks are faster than rows, which needs at least one full block. With softening on a single
+ * thread, accumulate_softened_row() is faster, because it uses SIMD and evaluates each pair only once.
+ */
+[[nodiscard]] constexpr bool prefer_blocks(std::size_t bodies, bool softened, std::size_t threads) noexcept
+{
+    return bodies >= block_bodies && (!softened || threads > 1);
+}
+} // namespace detail
+
+template <math::floating_point real>
+void direct_acceleration(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
+                         grav::constant_type<real> G, real softening, const astro::detail::thread_pool &threads)
+{
+    if (detail::prefer_blocks(positions.size(), softening > 0, threads.size()))
+    {
+        detail::accelerate_blocks(positions, masses, acceleration, G, softening, threads);
+        return;
+    }
+    detail::accelerate_rows(positions, masses, acceleration, G, softening);
 }
 } // namespace astro::nbody

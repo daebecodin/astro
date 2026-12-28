@@ -122,7 +122,8 @@ g++-16 -std=c++23 -O2 -I. examples/simulation.cpp -o build/simulation
 ```
 
 Replace the example with your own file. `-I.` lets it include `astro.h` and `io.h`. Apple Clang 17
-builds the same program with `clang++` in place of `g++-16`.
+builds the same program with `clang++` in place of `g++-16`. On Linux, add `-pthread`, because gravity
+can use several threads.
 
 ### Tests and HDF5
 

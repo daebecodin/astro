@@ -15,6 +15,7 @@ add_executable(ode_tests
     core/test_cleanup.cpp
     core/test_range_views.cpp
     core/test_float.cpp
+    core/test_thread_pool.cpp
     core/ode/test_dopri_54.cpp
     core/ode/test_high_order.cpp
     core/ode/test_gr_15.cpp

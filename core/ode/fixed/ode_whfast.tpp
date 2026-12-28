@@ -5,7 +5,7 @@
 #include "math/throw_if.h"
 
 #include <algorithm>
-#include <utility>
+#include <concepts>
 
 namespace astro::ode
 {
@@ -69,6 +69,6 @@ template <math::floating_point real> void ode_whfast<real>::step_(const nbody_sy
     kick(system, dt);
     whfast::drift(trial_, *transform_, dt / 2);
     whfast::to_inertial(trial_, *transform_);
-    std::swap(this->sol_, trial_);
+    std::ranges::swap(this->sol_, trial_);
 }
 } // namespace astro::ode

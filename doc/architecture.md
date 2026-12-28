@@ -289,13 +289,25 @@ the same gravity calculation as the other particles. No hierarchy persists.
 
 ## Gravity evaluation
 
-The default `gravity_solver::direct` updates both particles in each unordered pair.
-With softening above zero and at least eight bodies, it evaluates several pairs at once
-with SIMD. This changes the order of the sum on each body, and `float` rounds that sum
-once instead of once per pair, so results can differ from one-pair-at-a-time summation
-in the last bits. Adaptive solvers can then choose different steps. Unsoftened systems
-and smaller softened systems visit one pair at a time. Zero softening keeps the check for
-coincident bodies on every pair.
+The default `gravity_solver::direct` has three ways to add up the pairs:
+
+| Bodies | Without softening | Softening, one thread | Softening, several threads |
+|---|---|---|---|
+| 2 to 7 | pairs | pairs | pairs |
+| 8 to 31 | pairs | SIMD rows | SIMD rows |
+| 32 and more | blocks | SIMD rows | blocks |
+
+- **Pairs** are visited one at a time and update both bodies.
+- **Blocks** compute the whole acceleration of 32 bodies at a time, with one body per SIMD lane.
+  They evaluate each pair twice, once for either body, and are still faster. Every body adds its
+  terms in index order, so blocks and pairs agree in every bit.
+- **SIMD rows** evaluate several pairs of one body at once. This changes the order of its sum, and
+  `float` rounds that sum once instead of once per pair, so the last bits differ from the other
+  two. Adaptive solvers can then choose different steps.
+
+Coincident bodies without softening throw `std::domain_error`. Pairs check every separation. Blocks
+check each finished sum, because such a pair makes it NaN.
+
 `gravity_solver::barnes_hut` evaluates each target independently. The approximation can
 produce a net force on an isolated system, so check momentum drift for long integrations.
 
@@ -303,6 +315,15 @@ Each simulation owns a reusable [tree](../core/system/gravity/barnes_hut.h). Eve
 it from the current stage, including trial stages that the integrator may reject. Standalone
 callers can reuse a tree or call `nbody::barnes_hut_acceleration` for a single evaluation.
 Use separate workspaces for concurrent evaluations.
+
+`simulation::set_threads(count)` shares the blocks of direct gravity, or the targets of the tree,
+between [threads](../core/thread_pool.h). The calling thread takes part and always builds the tree.
+No thread writes to the bodies of another one, so the number of threads changes no result. The only
+exception is direct gravity with softening, because a single thread uses SIMD rows.
+
+Each simulation owns its threads, and a copy starts its own. They sleep between evaluations and are
+only woken when there is enough work, so small systems lose nothing. On a computer that is busy with
+other programs, threads can make systems of fewer than about 200 bodies slower.
 
 The tree partitions positive-mass particle indices into eight octants. A scratch buffer
 keeps the original particle order intact. Zero-mass tracers receive accelerations and
@@ -579,7 +600,7 @@ If asynchronous output becomes necessary, use this design:
 3. The I/O thread owns one file per run and writes chunks in order. Send final metadata after the last chunk, then flush and close. Report failures to the producer and wake blocked threads.
 4. Test simultaneous runs with distinct IDs and timestamps. Compare files against serial runs and cover queue saturation, write failures and shutdown.
 
-This is a design constraint for future I/O. The current build integration introduces no worker threads or synchronization.
+This is a design constraint for future I/O. Today only gravity uses several threads. Everything else, including all I/O, runs on the thread that calls it.
 
 ## HDF5 initial conditions and restarts
 
@@ -796,7 +817,7 @@ flowchart TD
     A --> E["error.h<br/>Absolute and scaled errors"]
 ```
 
-[Vec3SoA](../math/storage/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. [Vec2SoA](../math/storage/vec2_soa.h) currently holds exactly three 2D vectors.
+[Vec3SoA](../math/storage/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. Exchange two of them, or two states, with `std::ranges::swap`, which needs no temporary. [Vec2SoA](../math/storage/vec2_soa.h) currently holds exactly three 2D vectors.
 
 The solver classes live in [ode/](../core/ode/ode.h).
 

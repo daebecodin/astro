@@ -1,6 +1,7 @@
 #include "core/ode/ode.h"
 #include "core/simulation/simulation.h"
 
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 
@@ -187,6 +188,29 @@ TEST_F(SimulationRules, ResetRestoresInitialProposalAndTime)
     EXPECT_EQ(run.solver().get_neval(), 0u);
     EXPECT_EQ(run.solver().get_nreject(), 0u);
     EXPECT_EQ(run.solver().get_nstep(), 0u);
+}
+
+TEST_F(SimulationRules, ThreadsBelongToTheSimulationAndChangeNoResult)
+{
+    particle::particle_batch<double> bodies(units::normalized());
+    for (int i = 0; i < 40; ++i)
+    {
+        bodies.add({"mass", 1, 0, {std::cos(i), std::sin(i), 0.1 * i}, {}});
+    }
+    nbody::simulation one(nbody::make_system(bodies), ode::ode_rk4<double>(0.01));
+    EXPECT_EQ(one.threads(), 1u);
+    EXPECT_THROW(one.set_threads(0), std::invalid_argument);
+
+    auto several = one;
+    several.set_threads(3);
+    auto copy = several;
+    EXPECT_EQ(one.threads(), 1u);
+    EXPECT_EQ(copy.threads(), 3u);
+    one.solve_steps(5);
+    several.solve_steps(5);
+    copy.solve_steps(5);
+    EXPECT_EQ(several.state().pos.x, one.state().pos.x);
+    EXPECT_EQ(copy.state().pos.x, one.state().pos.x);
 }
 
 TEST_F(SimulationRules, RejectsMissingSystemAndInvalidTime)

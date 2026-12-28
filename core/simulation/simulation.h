@@ -11,6 +11,7 @@
 #include "core/simulation/recording/recorder.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "core/system/system.h"
+#include "core/thread_pool.h"
 
 #include "integrator.h"
 #include "run.h"
@@ -189,6 +190,28 @@ class simulation
     /** Restore the starting time, initial timestep and particles, and clear counters. */
     void reset();
 
+    /**
+     * Compute gravity on `count` threads, including the one that runs the simulation. The default is one.
+     *
+     *     sim.set_threads(5);
+     *
+     * The number of fast processor cores is a good start. Slower cores only help with thousands of bodies.
+     *
+     * Threads change the speed and not the result. The one exception is direct gravity with softening, which adds
+     * its terms in another order on a single thread, so the last digits differ from those with two or more.
+     * A copy of the simulation starts its own threads. Throws std::invalid_argument for zero.
+     */
+    void set_threads(std::size_t count)
+    {
+        throw_if(count == 0, "A simulation needs at least one thread");
+        forces_.threads = astro::detail::thread_pool(count);
+    }
+    /// Count the threads that compute gravity.
+    [[nodiscard]] std::size_t threads() const noexcept
+    {
+        return forces_.threads.size();
+    }
+
     /** The view that physical(sim) returns. */
     using physical_view = physical_simulation<simulation>;
 
@@ -281,11 +304,12 @@ class simulation
      */
     void solve_observed(real duration, auto &accepted, ode::endpoint endpoint);
 
-    /** Each simulation reuses its own tree, including during rejected trial steps. */
+    /** Each simulation reuses its own tree and threads, including during rejected trial steps. */
     struct force_evaluator
     {
         std::shared_ptr<const nbody::system<real>> system;
         mutable barnes_hut<real> tree{};
+        astro::detail::thread_pool threads{};
 
         /// Borrow particle properties in force evaluation order.
         const auto &particles() const
@@ -301,7 +325,7 @@ class simulation
         /// Evaluate the derivative using this simulation's reusable gravity workspace.
         void operator()(real t, const ode::state<real> &state, ode::derivative<real> &out) const
         {
-            (*system)(t, state, out, tree);
+            (*system)(t, state, out, tree, threads);
         }
     } forces_;
 

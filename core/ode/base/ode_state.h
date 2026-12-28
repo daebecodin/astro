@@ -44,6 +44,13 @@ template <math::floating_point real> struct state
     vec3_soa<real> pos; /**< Particle positions. */
     vec3_soa<real> vel; /**< Particle velocities. */
 
+    /** Exchange the arrays of two states without a temporary one. */
+    friend constexpr void swap(state &a, state &b) noexcept
+    {
+        swap(a.pos, b.pos);
+        swap(a.vel, b.vel);
+    }
+
     /** Count particles using the position field. */
     constexpr std::size_t size() const noexcept
     {
@@ -84,6 +91,13 @@ template <math::floating_point real> struct derivative
 {
     vec3_soa<real> drdt; /**< Position derivatives (velocities). */
     vec3_soa<real> dvdt; /**< Velocity derivatives (accelerations). */
+
+    /** Exchange the arrays of two derivatives without a temporary one. */
+    friend constexpr void swap(derivative &a, derivative &b) noexcept
+    {
+        swap(a.drdt, b.drdt);
+        swap(a.dvdt, b.dvdt);
+    }
 
     /** Count particles using the position derivative. */
     constexpr std::size_t size() const noexcept

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/physics/gravity/grav.h"
+#include "core/thread_pool.h"
 #include "math/concepts.h"
 #include "math/storage/vec3_soa.h"
 
@@ -18,7 +19,8 @@ namespace astro::nbody
  */
 template <math::floating_point real>
 void direct_acceleration(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
-                         math::grav::constant_type<real> G, real softening);
+                         math::grav::constant_type<real> G, real softening,
+                         const astro::detail::thread_pool &threads = {});
 } // namespace astro::nbody
 
 #include "direct_gravity.tpp"

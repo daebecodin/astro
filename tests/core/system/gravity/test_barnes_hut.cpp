@@ -147,6 +147,17 @@ TEST_F(BarnesHutRules, SingleSourceExcludesSelfAndAcceleratesTracers)
     EXPECT_EQ(acc.x[2], -1);
 }
 
+/// Sources and tracers are shared between the threads separately. Every seventh body is a tracer.
+TEST_F(BarnesHutRules, ThreadsChangeNoResult)
+{
+    populate(300);
+    tree(pos, masses, exact, 1, 0);
+    tree(pos, masses, acc, 1, 0, 0.5, astro::detail::thread_pool(3));
+    EXPECT_EQ(acc.x, exact.x);
+    EXPECT_EQ(acc.y, exact.y);
+    EXPECT_EQ(acc.z, exact.z);
+}
+
 TEST_F(BarnesHutRules, RejectsInvalidInputsBeforeWriting)
 {
     populate(20);

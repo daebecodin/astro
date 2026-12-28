@@ -4,6 +4,7 @@
 #include "ode_adams_bashforth.h"
 #include "ode_rk_4.h"
 
+#include <concepts>
 #include <utility>
 
 namespace astro::ode
@@ -61,10 +62,10 @@ template <math::floating_point real> void ode_adams_bashforth<real>::commit_step
 {
     auto &[previous, two_back, three_back] = history_;
     /* Rotate buffers without copying particle arrays. */
-    std::swap(this->sol_, trial_);
-    std::swap(three_back, two_back);
-    std::swap(two_back, previous);
-    std::swap(previous, current_);
+    std::ranges::swap(this->sol_, trial_);
+    std::ranges::swap(three_back, two_back);
+    std::ranges::swap(two_back, previous);
+    std::ranges::swap(previous, current_);
     count_ = count;
     spacing_ = dt;
 }

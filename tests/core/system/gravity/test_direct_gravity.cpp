@@ -29,9 +29,9 @@ template <typename real> class DirectGravityTest : public ::testing::Test
         acc.set(0, {7, 8, 9});
     }
 
-    void evaluate(real softening = 0)
+    void evaluate(real softening = 0, const astro::detail::thread_pool &threads = {})
     {
-        nbody::direct_acceleration(pos, std::span<const real>{masses}, acc, 2, softening);
+        nbody::direct_acceleration(pos, std::span<const real>{masses}, acc, 2, softening, threads);
     }
 
     void resize_fields(std::size_t n)
@@ -203,29 +203,39 @@ TYPED_TEST(DirectGravityTest, SoftenedRowsAgreeWithPairs)
     }
 }
 
-/// Small softened systems and all unsoftened ones keep every bit of a plain pair loop.
-TYPED_TEST(DirectGravityTest, RowsWithoutSimdMatchPairsExactly)
+/// All sums except accumulate_softened_row() keep every bit of a plain pair loop, on any number of threads.
+TYPED_TEST(DirectGravityTest, SumsInIndexOrderMatchPairsExactly)
 {
     using real = TypeParam;
-    const auto expect_exact = [this](std::size_t n, real softening) {
-        this->evaluate(softening);
+    const astro::detail::thread_pool one, several(3);
+    const auto expect_exact = [this](std::size_t n, real softening, const astro::detail::thread_pool &threads) {
+        this->evaluate(softening, threads);
         const auto expected = this->pairwise(softening);
         for (std::size_t i = 0; i < n; ++i)
         {
-            EXPECT_EQ(this->acc.at(i), expected.at(i)) << n;
+            EXPECT_EQ(this->acc.at(i), expected.at(i)) << n << " bodies, " << threads.size() << " threads";
         }
     };
     for (std::size_t n = 2; n < nbody::detail::min_softened_row_bodies; ++n)
     {
         this->prepare_cluster(n);
-        expect_exact(n, real{0.05});
+        expect_exact(n, real{0.05}, one);
     }
 
-    constexpr std::size_t unsoftened = 17;
-    this->prepare_cluster(unsoftened);
-    /* Without softening the last body needs a place of its own. */
-    this->pos.set(unsoftened - 1, {2, 0, 0});
-    expect_exact(unsoftened, 0);
+    /* Rows, one full block, and blocks with one or several bodies left over. */
+    constexpr auto block = nbody::detail::block_bodies;
+    for (std::size_t n : {block - 1, block, block + 1, 3 * block - 5})
+    {
+        this->prepare_cluster(n);
+        if (n >= block)
+        {
+            expect_exact(n, real{0.05}, several);
+        }
+        /* Without softening the last body needs a place of its own. */
+        this->pos.set(n - 1, {2, 0, 0});
+        expect_exact(n, 0, one);
+        expect_exact(n, 0, several);
+    }
 }
 
 /* These rules do not depend on the number type, so each one is checked once. */
@@ -300,7 +310,7 @@ TEST_F(DirectGravityRules, RejectsInvalidPhysicalInputsBeforeWriting)
     EXPECT_EQ(acc.x[0], 7);
 }
 
-/// Both loops find a collision: the pair loop of small systems and the unsoftened loop of large ones.
+/// Rows and blocks find a collision, and it reaches the caller from every thread.
 TEST_F(DirectGravityRules, CoincidentBodiesRequireSoftening)
 {
     pos.set(1, {});
@@ -309,9 +319,13 @@ TEST_F(DirectGravityRules, CoincidentBodiesRequireSoftening)
     EXPECT_TRUE(numeric::zero(acc.at(0)));
     EXPECT_TRUE(numeric::zero(acc.at(1)));
 
-    prepare_cluster(64);
-    EXPECT_THROW(evaluate(), std::domain_error);
-    EXPECT_NO_THROW(evaluate(0.05));
-    EXPECT_TRUE(numeric::finite(acc.at(0)));
+    prepare_cluster(100);
+    for (std::size_t count : {1, 3})
+    {
+        const astro::detail::thread_pool threads(count);
+        EXPECT_THROW(evaluate(0, threads), std::domain_error);
+        EXPECT_NO_THROW(evaluate(0.05, threads));
+        EXPECT_TRUE(numeric::finite(acc.at(0)));
+    }
 }
 } // namespace

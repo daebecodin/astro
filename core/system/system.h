@@ -4,6 +4,7 @@
 #include "core/ode/base/ode_state.h"
 #include "core/particle/particle_batch.h"
 #include "core/system/gravity/barnes_hut.h"
+#include "core/thread_pool.h"
 #include "system_config.h"
 
 #include <memory>
@@ -68,8 +69,9 @@ template <math::floating_point real = double> class system
         (*this)(t, state, out, tree);
     }
 
-    /** Reuse caller-owned workspace without mutating the shared system. */
-    void operator()(real t, const ode::state<real> &state, ode::derivative<real> &out, barnes_hut<real> &tree) const;
+    /** Reuse the caller's workspace and threads without mutating the shared system. */
+    void operator()(real t, const ode::state<real> &state, ode::derivative<real> &out, barnes_hut<real> &tree,
+                    const astro::detail::thread_pool &threads = {}) const;
 
   private:
     /* Resolve and validate before moving the caller's particle arrays. */

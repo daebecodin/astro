@@ -3,6 +3,7 @@
 #include "ode_embedded.h"
 
 #include <algorithm>
+#include <concepts>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -42,7 +43,7 @@ auto ode_embedded<Integrator, real>::step_(ode_function<real> auto &function, re
 /** Reuse the old solution buffer after the controller accepts the candidate. */
 template <typename Integrator, math::floating_point real> void ode_embedded<Integrator, real>::commit_() noexcept
 {
-    std::swap(this->sol_, this->integrator().trial_);
+    std::ranges::swap(this->sol_, this->integrator().trial_);
 }
 
 /** Reduce the three coordinate arrays in place without constructing particle vectors. */

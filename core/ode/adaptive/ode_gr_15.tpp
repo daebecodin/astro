@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -316,7 +317,7 @@ auto ode_gr15<real>::step_(ode_function<real> auto &function, real dt) -> step_r
 
 template <math::floating_point real> void ode_gr15<real>::commit_() noexcept
 {
-    std::swap(this->sol_, trial_);
+    std::ranges::swap(this->sol_, trial_);
     /* Only a translated prediction has a meaningful residual. A reset or a
      * cold start clears history even when storage is reused for the same bodies.
      */

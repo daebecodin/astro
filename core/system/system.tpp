@@ -4,6 +4,7 @@
 #include "system.h"
 #include "math/throw_if.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace astro::nbody
@@ -54,8 +55,8 @@ std::shared_ptr<const system<real>> make_system(particle::particle_batch<real> &
  * positions and velocities, while masses and force settings come from the system.
  */
 template <math::floating_point real>
-void system<real>::operator()(real, const ode::state<real> &state, ode::derivative<real> &out,
-                              barnes_hut<real> &tree) const
+void system<real>::operator()(real, const ode::state<real> &state, ode::derivative<real> &out, barnes_hut<real> &tree,
+                              const astro::detail::thread_pool &threads) const
 {
     const bool compatible =
         valid_size(state) && valid_size(out) && state.size() == particles_.size() && out.size() == state.size();
@@ -64,15 +65,18 @@ void system<real>::operator()(real, const ode::state<real> &state, ode::derivati
     const auto &[pos, vel] = state;
     auto &[drdt, dvdt] = out;
 
-    drdt = vel;
+    /* The sizes match, so a plain copy is enough. A vector assignment would check the storage again. */
+    const auto copy = [](const auto &from, auto &to) { std::ranges::copy(from, to.begin()); };
+    math::detail::for_each_axis(copy, vel, drdt);
+
     const auto masses = particles_.masses();
     if (config_.gravity == gravity_solver::barnes_hut)
     {
-        tree(pos, masses, dvdt, config_.G, config_.softening, config_.opening_angle);
+        tree(pos, masses, dvdt, config_.G, config_.softening, config_.opening_angle, threads);
     }
     else
     {
-        direct_acceleration(pos, masses, dvdt, config_.G, config_.softening);
+        direct_acceleration(pos, masses, dvdt, config_.G, config_.softening, threads);
     }
 }
 } // namespace astro::nbody

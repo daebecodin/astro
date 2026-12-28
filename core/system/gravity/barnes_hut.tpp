@@ -154,29 +154,36 @@ vec3<real> barnes_hut<real>::acceleration_at(const stage_view &stage, const targ
  * Evaluate the sources in tree order, then the tracers.
  *
  * Sources that follow each other in the tree visit almost the same cells, so most of what they read
- * is still in the cache. The order changes no result, because every body has its own sum.
+ * is still in the cache. Neither the order nor the number of threads changes a result, because every
+ * body has its own sum.
  */
 template <math::floating_point real>
-void barnes_hut<real>::accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration) const
+void barnes_hut<real>::accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration,
+                                  const astro::detail::thread_pool &threads) const
 {
-    for (std::size_t k = 0; k < sources_.size(); ++k)
-    {
-        /* The root encloses every source, so each one starts inside it. */
-        acceleration.set(indices_[k], acceleration_at(stage, {.point = sources_[k].center, .place = k}, true));
-    }
-    for (std::size_t i = 0; i < stage.masses.size(); ++i)
-    {
-        if (!numeric::positive(stage.masses[i]))
+    threads.for_chunks(sources_.size(), chunk_bodies, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t k = begin; k < end; ++k)
         {
-            const auto point = stage.point(i);
-            acceleration.set(i, acceleration_at(stage, {.point = point}, math::octree::contains(root, point)));
+            /* The root encloses every source, so each one starts inside it. */
+            acceleration.set(indices_[k], acceleration_at(stage, {.point = sources_[k].center, .place = k}, true));
         }
-    }
+    });
+    threads.for_chunks(stage.masses.size(), chunk_bodies, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i)
+        {
+            if (!numeric::positive(stage.masses[i]))
+            {
+                const auto point = stage.point(i);
+                acceleration.set(i, acceleration_at(stage, {.point = point}, math::octree::contains(root, point)));
+            }
+        }
+    });
 }
 
 template <math::floating_point real>
 void barnes_hut<real>::operator()(const vec3_soa<real> &positions, std::span<const real> masses,
-                                  vec3_soa<real> &acceleration, calc G, real softening, real opening_angle)
+                                  vec3_soa<real> &acceleration, calc G, real softening, real opening_angle,
+                                  const astro::detail::thread_pool &threads)
 {
     detail::check_storage(positions, masses, acceleration);
     const auto eps2 = detail::checked_softening_squared(G, softening);
@@ -203,6 +210,6 @@ void barnes_hut<real>::operator()(const vec3_soa<real> &positions, std::span<con
     scratch_.resize(indices_.size());
     build(stage, root, indices_, 0);
     sources_.assign_range(indices_ | std::views::transform([&](std::size_t i) { return stage.source(i); }));
-    accelerate(stage, root, acceleration);
+    accelerate(stage, root, acceleration, threads);
 }
 } // namespace astro::nbody

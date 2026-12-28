@@ -74,6 +74,19 @@ template <math::arithmetic real> struct vec3_soa
     std::vector<real> y; /**< Y coordinates in vector order. */
     std::vector<real> z; /**< Z coordinates in vector order. */
 
+    /**
+     * Exchange the arrays of two fields. std::ranges::swap() finds this function.
+     *
+     * std::swap() would move both fields through a third one and destroy it, and GCC does not always
+     * optimize that away. Most solvers swap states in every step.
+     */
+    friend constexpr void swap(vec3_soa &a, vec3_soa &b) noexcept
+    {
+        a.x.swap(b.x);
+        a.y.swap(b.y);
+        a.z.swap(b.z);
+    }
+
     /** Compare all coordinates exactly. Use a tolerance check for results of different calculations. */
     constexpr bool operator==(const vec3_soa &) const = default;
 
