@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hdf5_file.h"
 #include "hdf5_reader.tpp"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
@@ -116,7 +117,7 @@ template <math::floating_point real = double> class hdf5_reader
     };
 
     /** Open a recording and check its layout. Frames and diagnostics are read on request. */
-    explicit hdf5_reader(const std::filesystem::path &path) : file_(path.string(), HighFive::File::ReadOnly)
+    explicit hdf5_reader(const std::filesystem::path &path) : file_(detail::open_recording(path))
     {
         open_trajectory();
         open_diagnostics();

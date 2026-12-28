@@ -95,7 +95,7 @@ time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 const io::hdf5 file("binary.h5");
 const auto reference = file.load_or_run(stars, fixed::leapfrog(days(1)), years(2));
 
-auto precise = make_sim(file, adaptive::dopri54(days(1)));
+auto precise = make_sim(file.load(), adaptive::dopri54(days(1)));
 const auto comparison = precise.run(years(2), {.save = every(days(10))});
 ```
 

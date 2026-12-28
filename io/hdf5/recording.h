@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <optional>
-#include <system_error>
 
 namespace io::detail
 {
@@ -98,9 +97,9 @@ auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solv
 /**
  * Save a complete trajectory and close the file before returning.
  *
- * The final size is known without compression, so it is checked before the file is opened. A
- * trajectory that does not fit leaves no partial file, and an existing recording stays intact.
- * With compression, the writer checks the space for one batch at a time.
+ * The final size is known without compression, so it is checked before the file is opened. An
+ * existing recording then stays intact if the new one does not fit. With compression, the writer
+ * checks the space for one batch at a time.
  */
 template <class R>
 void write_file(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options)
@@ -109,9 +108,7 @@ void write_file(const std::filesystem::path &path, const nbody::trajectory<R> &h
     {
         check_new_file(path, recording_bytes(history), options.overwrite);
     }
-    hdf5_writer<R> file(path, options);
-    file.write(history);
-    file.close();
+    save_hdf5<R>(path, options, [&](auto &file) { file.write(history); });
 }
 
 /**
@@ -127,27 +124,5 @@ template <class R> void check_writable(const std::filesystem::path &path)
 {
     hdf5_writer<R>(path).close();
     std::filesystem::remove(path);
-}
-
-/**
- * Save a finished trajectory to a new file, or leave no file at all.
- *
- * If writing or closing throws, the partial file is closed, removed and the original exception
- * is rethrown. A failure to remove it is ignored so it cannot hide the original error.
- */
-template <class R> void write_new(const std::filesystem::path &path, const nbody::trajectory<R> &history)
-{
-    /* Open before the guarded save: a file that appeared during the run belongs to someone else. */
-    auto file = std::make_optional<hdf5_writer<R>>(path);
-    const auto save = [&] {
-        file->write(history);
-        file->close();
-    };
-    const auto remove_partial_file = [&] {
-        file.reset();
-        std::error_code ignored;
-        std::filesystem::remove(path, ignored);
-    };
-    astro::detail::cleanup_on_failure(save, remove_partial_file);
 }
 } // namespace io::detail

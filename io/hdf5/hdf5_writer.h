@@ -4,6 +4,7 @@
 #include "core/simulation/trajectory/trajectory.h"
 #include "disk_space.h"
 #include "hdf5_diagnostics.h"
+#include "hdf5_file.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
@@ -115,8 +116,8 @@ template <math::floating_point real = double> class hdf5_writer
         constexpr unsigned max_compression = 9; /* The strongest gzip level. */
         astro::throw_if(options.compression > max_compression, "Invalid HDF5 compression level");
         detail::check_new_file(path, 0, options.overwrite);
-        auto mode = options.overwrite ? File::Overwrite : File::Excl;
-        output_ = std::make_unique<output_state>(std::filesystem::absolute(path), File(path.string(), mode), options);
+        output_ = std::make_unique<output_state>(std::filesystem::absolute(path),
+                                                 detail::create_recording(path, options.overwrite), options);
     }
 
     hdf5_writer(hdf5_writer &&other) noexcept
@@ -181,6 +182,30 @@ template <math::floating_point real = double> class hdf5_writer
         return ids_;
     }
 };
+
+namespace detail
+{
+/**
+ * Create a file and let `write(writer)` fill it. A failure leaves no partial file behind.
+ *
+ * Creating the writer is not part of the guarded action. If that fails, the path may belong to an
+ * existing file, which must stay.
+ */
+template <class R> void save_hdf5(const std::filesystem::path &path, hdf5_options options, const auto &write)
+{
+    std::optional<hdf5_writer<R>> file(std::in_place, path, options);
+    const auto save = [&] {
+        write(*file);
+        file->close();
+    };
+    const auto remove_partial_file = [&] {
+        /* The writer has to release the file before it can be removed. */
+        file.reset();
+        std::filesystem::remove(path);
+    };
+    astro::detail::cleanup_on_failure(save, remove_partial_file);
+}
+} // namespace detail
 } // namespace io
 
 #include "hdf5_writer.tpp"

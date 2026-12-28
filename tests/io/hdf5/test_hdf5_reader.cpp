@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <limits>
 #include <random>
@@ -78,15 +79,72 @@ TEST_F(FileTest, CreatesAndReusesAnExactRecording)
     EXPECT_EQ(reused.time(3), first.time(3));
     EXPECT_EQ(std::filesystem::last_write_time(file), modified);
 
-    const auto sim = astro::make_sim(recording, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+    const auto sim = make_sim(recording.load(), adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
     EXPECT_EQ(sim.time(), 0);
     EXPECT_EQ(sim.softening(), .25);
     EXPECT_EQ(make_sim(recording.load(3), fixed::rk4(.1)).time(), .3);
-    std::ostringstream out;
-    recording.print_initial({.output = &out});
-    recording.print_frame(3, {.output = &out});
-    EXPECT_TRUE(out.str().contains("Frame 0"));
-    EXPECT_TRUE(out.str().contains("Frame 3"));
+
+    /* A file prints the same text as the trajectory that it holds. */
+    std::ostringstream from_file, from_memory;
+    io::print(recording, {.output = &from_file});
+    io::print(recording, 3, {.output = &from_file});
+    io::print(reused, {.output = &from_memory});
+    io::print(reused, 3, {.output = &from_memory});
+    EXPECT_EQ(from_file.str(), from_memory.str());
+    EXPECT_TRUE(from_file.str().contains("Recorded frames     4"));
+    EXPECT_TRUE(from_file.str().contains("Frame 3"));
+}
+
+/** HDF5 prints a long list for every failure and hides the reason. The exception must name it instead. */
+TEST_F(FileTest, SaysWhyAFileCannotBeUsed)
+{
+    const io::hdf5 recording(file);
+    const auto code = [](auto &&action) {
+        try
+        {
+            action();
+        }
+        catch (const std::filesystem::filesystem_error &error)
+        {
+            return error.code();
+        }
+        return std::error_code{};
+    };
+    testing::internal::CaptureStderr();
+    EXPECT_EQ(code([&] { (void)recording.read(); }), std::errc::no_such_file_or_directory);
+    EXPECT_EQ(code([&] { io::hdf5(file / "run.h5").write(presets::binary()); }), std::errc::no_such_file_or_directory);
+    recording.write(presets::binary());
+    EXPECT_EQ(code([&] { recording.write(presets::binary()); }), std::errc::file_exists);
+    EXPECT_EQ(recording.load().particles.size(), 2u);
+
+    std::ofstream(file) << "text";
+    EXPECT_THROW((void)recording.read(), HighFive::FileException);
+    HighFive::File(file.string(), HighFive::File::Overwrite).createGroup("trajectory");
+    EXPECT_EQ(common::capture_failure([&] { (void)recording.read(); }), file.string() + " is not an Astro recording");
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
+}
+
+/** These writes fail after the file was created. Files that existed before must stay. */
+TEST_F(FileTest, FailedWritesLeaveNoPartialFile)
+{
+    const io::hdf5 recording(file);
+    auto sim = make_sim(presets::binary(), fixed::leapfrog(.01));
+    const auto history = sim.run(.1);
+    auto broken = history;
+    auto run = *history.metadata();
+    ++run.samples;
+    broken.set_metadata(run);
+    EXPECT_THROW(recording.write(broken), std::invalid_argument);
+    EXPECT_FALSE(recording.exists());
+    EXPECT_THROW(recording.write(particle::particle_batch<>(units::si)), std::invalid_argument);
+    EXPECT_FALSE(recording.exists());
+
+    recording.write(history);
+    EXPECT_THROW(recording.write(broken), std::filesystem::filesystem_error);
+    const io::hdf5_reader<> reader(file);
+    HighFive::SilenceHDF5 quiet;
+    EXPECT_THROW(recording.write(broken, {.overwrite = true}), HighFive::FileException) << "The file is still open";
+    EXPECT_EQ(recording.read().frame_count(), history.frame_count());
 }
 
 /// record() saves the same frames as load_or_run(), so a streamed file can be reused later.
@@ -105,10 +163,10 @@ TEST_F(FileTest, StreamedFilesCanBeReused)
     EXPECT_EQ(std::filesystem::last_write_time(file), modified);
 
     /* An existing file is refused before the simulation moves. */
-    EXPECT_THROW(recording.record(sim, .3), HighFive::FileException);
+    EXPECT_THROW(recording.record(sim, .3), std::filesystem::filesystem_error);
     EXPECT_EQ(sim.time(), .3);
     recording.record(sim, .3, {}, {.overwrite = true});
-    EXPECT_EQ(astro::make_sim(recording, method).time(), .3);
+    EXPECT_EQ(make_sim(recording.load(), method).time(), .3);
 }
 
 TEST_F(FileTest, RejectsConflictsWithoutReplacingTheFile)
@@ -189,7 +247,7 @@ TEST_F(FileTest, UnusablePathFailsBeforeIntegrating)
     bodies.add({"B", 1, 0, {1, 0, 0}, {}});
     const auto method = fixed::leapfrog(.01);
     const io::hdf5 missing(file / "missing.h5");
-    EXPECT_THROW((void)missing.load_or_run(bodies, method, 1), HighFive::FileException);
+    EXPECT_THROW((void)missing.load_or_run(bodies, method, 1), std::filesystem::filesystem_error);
     EXPECT_FALSE(missing.exists());
 
     /* A failed run leaves the path free for the next attempt. */
@@ -204,7 +262,7 @@ TEST_F(FileTest, DistinguishesInitialConditionsFromACompletedRecording)
     const io::hdf5 recording(file);
     const auto binary = presets::binary();
     recording.write(binary);
-    const auto sim = make_sim(recording, fixed::leapfrog(.01));
+    const auto sim = make_sim(recording.load(), fixed::leapfrog(.01));
     EXPECT_EQ(sim.time(), 0);
     EXPECT_THROW((void)recording.load_or_run(binary, fixed::leapfrog(.01), 20), std::invalid_argument);
     EXPECT_EQ(recording.read().frame_count(), 1u);
@@ -708,12 +766,8 @@ TEST(InitialState, RoundTripAndSelectedRestart)
     auto sim = make_sim(loaded, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
     EXPECT_DOUBLE_EQ(sim.time(), .001);
     EXPECT_DOUBLE_EQ(sim.softening(), .01);
-    std::ostringstream out;
-    file.print_initial({.output = &out});
-    EXPECT_TRUE(out.str().contains("Frame 0"));
     const auto history = sim.run(years(1000), {.initial = false});
     file.write(history, {.overwrite = true});
-    EXPECT_THROW(file.print_initial(), std::invalid_argument);
     EXPECT_THROW((void)file.load(), std::invalid_argument);
     const auto resumed = make_sim(file.load(0), fixed::leapfrog(years(10)));
     EXPECT_EQ(resumed.time(), history.time(0));

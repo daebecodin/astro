@@ -5,19 +5,19 @@
 
 #include "core/range_views.h"
 #include "io/namespaces.h"
-#include "math/throw_if.h"
 #include "particles.h"
 #include "simulation.h"
 
 namespace io
 {
+namespace detail
+{
 /// Print actual counters when available, otherwise describe the stored dimensions.
-template <class R> void print(const nbody::trajectory<R> &history, format fmt = {})
+inline void print_recording(const auto &history, const format &fmt)
 {
     if (const auto &metadata = history.metadata())
     {
-        const auto &run = *metadata;
-        detail::summary(fmt, run, detail::display_clock(run));
+        summary(fmt, *metadata, display_clock(*metadata));
     }
     else
     {
@@ -25,24 +25,10 @@ template <class R> void print(const nbody::trajectory<R> &history, format fmt = 
     }
 }
 
-namespace detail
-{
-/// Only an actual sample at the recorded start can be presented as the initial state.
-inline void check_initial(const auto &file, auto time)
-{
-    const auto &metadata = file.metadata();
-    astro::throw_if(!metadata || time != metadata->start_time,
-                    "Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
-}
-
 /// Share the frame presentation between owned file frames and borrowed in-memory frames.
-inline void print_frame(const auto &history, std::size_t index, const format &fmt, bool initial = false)
+inline void print_frame(const auto &history, std::size_t index, const format &fmt)
 {
     const auto &[time, positions, velocities] = history.frame(index);
-    if (initial)
-    {
-        check_initial(history, time);
-    }
     auto &out = fmt.stream();
     std::println(out, "Frame {}   Time {}", index, fmt.number(time));
     columns(out, velocities.has_value());
@@ -64,6 +50,12 @@ inline void print_frame(const auto &history, std::size_t index, const format &fm
     }
 }
 } // namespace detail
+
+/// Summarize a run after it has finished.
+template <class R> void print(const nbody::trajectory<R> &history, format fmt = {})
+{
+    detail::print_recording(history, fmt);
+}
 
 /// Print a zero-based recorded frame, including positions-only recordings.
 template <class R> void print(const nbody::trajectory<R> &history, std::size_t index, format fmt = {})

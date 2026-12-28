@@ -12,7 +12,6 @@
 #include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
 #include "io/namespaces.h"
-#include "io/reports/trajectory.h"
 #include "math/throw_if.h"
 #include <filesystem>
 #include <memory>
@@ -49,11 +48,11 @@ void write_state(const std::filesystem::path &path, const particle::particle_bat
                                .initial = true,
                                .final = true});
     check_new_file(path, frames_bytes<R>(1, bodies.size(), true) + settings_bytes(*settings), options.overwrite);
-    hdf5_writer<R> file(path, options);
-    file.initialize(bodies.ids(), true);
-    file.append(time, bodies.initial_state());
-    file.set_metadata({settings, time, time, {}, 1, false});
-    file.close();
+    save_hdf5<R>(path, options, [&](auto &file) {
+        file.initialize(bodies.ids(), true);
+        file.append(time, bodies.initial_state());
+        file.set_metadata({settings, time, time, {}, 1, false});
+    });
 }
 
 /// Recover static unit symbols only for matching physical scales and labels.
@@ -87,6 +86,12 @@ void write_file(const std::filesystem::path &path, const nbody::initial_conditio
     write_state(path, bodies, epoch, gravity, options);
 }
 
+/// Only an actual sample at the recorded start can be presented as the initial state.
+template <class R> void check_initial(const nbody::run_metadata<R> &run, R time)
+{
+    astro::throw_if(time != run.start_time, "Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
+}
+
 /// Read only the selected frame. Omitting the index requires the original epoch.
 template <math::floating_point R>
 [[nodiscard]] nbody::initial_conditions<R> load_state(const std::filesystem::path &path,
@@ -100,7 +105,7 @@ template <math::floating_point R>
     const auto &[time, positions, speeds] = file.frame(index.value_or(0));
     if (!index)
     {
-        check_initial(file, time);
+        check_initial(run, time);
     }
     const auto &[G, softening, solver, opening] = gravity;
     const auto scales = refs ? restart_units(*refs, labels) : units::normalized(G);

@@ -12,9 +12,9 @@ int main()
 
     const io::hdf5 file("binary.h5");
     const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
-    file.print_initial();
+    io::print(file.load());
 
-    auto dopri = make_sim(file, adaptive::dopri54(.01, {
+    auto dopri = make_sim(file.load(), adaptive::dopri54(.01, {
 
         .rtol = 1e-10,
         .atol = 1e-12

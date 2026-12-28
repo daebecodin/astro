@@ -20,10 +20,10 @@ TEST(Reporting, PhysicalClockAndScopedObserver)
     bodies.add({"A", 1, 0, {}, {1, 0, 0}});
     auto sim = make_sim(bodies, fixed::leapfrog(years(100)));
     std::ostringstream out;
-    EXPECT_THROW((void)sim.report(io::console{.output = nullptr}).run(1.), std::invalid_argument);
+    EXPECT_THROW((void)sim.report(io::console{.format = {.output = nullptr}}).run(1.), std::invalid_argument);
     EXPECT_EQ(sim.time(), 0);
     const auto history =
-        sim.report(io::console{.progress = false, .time = units::year, .output = &out})
+        sim.report(io::console{.progress = false, .time = units::year, .format = {.output = &out}})
             .run(megayears(2), {.save = every(years(1'000))});
     EXPECT_EQ(history.frame_count(), 2001u);
     const auto text = out.str();
@@ -31,6 +31,11 @@ TEST(Reporting, PhysicalClockAndScopedObserver)
     EXPECT_TRUE(text.contains("Simulation complete"));
     (void)sim.run(years(100));
     EXPECT_EQ(out.str(), text);
+
+    std::ostringstream scientific;
+    const io::format style{.precision = 2, .notation = io::notation::scientific, .output = &scientific};
+    (void)sim.report(io::console{.progress = false, .time = units::year, .format = style}).run(years(100));
+    EXPECT_TRUE(scientific.str().contains("Time step           1.00e+02 yr")) << scientific.str();
 }
 
 /// Existing custom observers accept only the run and its target.
@@ -73,7 +78,7 @@ TEST(Reporting, EstimatedStepsFollowTheEndpointPolicy)
     const auto check = [](double dt, double span, std::optional<ode::endpoint> endpoint) {
         std::ostringstream out;
         auto sim = make_sim(presets::binary(), fixed::leapfrog(dt));
-        (void)sim.report(io::console{.progress = false, .output = &out}).run(span, {.endpoint = endpoint});
+        (void)sim.report(io::console{.progress = false, .format = {.output = &out}}).run(span, {.endpoint = endpoint});
         const auto expected = std::format("Estimated steps     {}\n", sim.solver().get_nstep());
         EXPECT_TRUE(out.str().contains(expected)) << "dt " << dt << " to " << span << ": " << expected << out.str();
     };

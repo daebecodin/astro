@@ -411,8 +411,7 @@ TEST_F(WriterRules, FixedExportAndExplicitOverwrite)
         Writer writer(path);
         writer.write(history);
     }
-    HighFive::SilenceHDF5 quiet;
-    EXPECT_THROW((void)Writer(path), HighFive::FileException);
+    EXPECT_THROW((void)Writer(path), std::filesystem::filesystem_error);
     EXPECT_THROW((void)Writer(path, {.compression = 10, .overwrite = true}), std::invalid_argument);
     {
         File file(path.string());

@@ -125,7 +125,7 @@ TEST(MeasurementPlots, LinkedMeasurements)
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
     std::ostringstream out;
     const astro::run_options options{.save = astro::every_steps(2), .diagnostics = {.save_every = 1}};
-    const auto history = sim.report(io::console{.output = &out}).run(.1, options);
+    const auto history = sim.report(io::console{.format = {.output = &out}}).run(.1, options);
     EXPECT_TRUE(out.str().contains("Accepted steps"));
     plots::measurements data(history);
     const auto time = data.time();

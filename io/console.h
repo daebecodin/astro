@@ -16,10 +16,9 @@ struct console
     bool initial = true;
     bool progress = true;
     bool summary = true;
-    int precision = default_precision;
+    std::optional<units::time> time{}; /**< Unit of the printed times. Empty uses the one of the run. */
     std::chrono::milliseconds refresh{100};
-    std::optional<units::time> time{};
-    std::ostream *output = &std::cout;
+    io::format format{}; /**< The same number style and destination that print() takes. */
     detail::progress_state state{};
 
     /**
@@ -31,43 +30,42 @@ struct console
      */
     void begin(const auto &run, auto target, std::optional<ode::endpoint> endpoint = {})
     {
-        const format fmt{.precision = precision, .output = output};
-        fmt.stream();
+        format.stream();
         astro::throw_if(refresh.count() < 0, "Negative progress refresh interval");
         const auto clock = detail::display_clock(run, time);
         if (initial)
         {
-            detail::settings(fmt, run, target, clock, endpoint);
+            detail::settings(format, run, target, clock, endpoint);
         }
         const auto now = std::chrono::steady_clock::now();
         state = {now, now, run.start_time, target, clock};
     }
 
     /// Update only after an accepted step and successful sample.
-    void update(auto time)
+    void update(auto current)
     {
         if (progress)
         {
-            state.update(time, refresh, {.precision = precision, .output = output});
+            state.update(current, refresh, format);
         }
     }
 
     /// Publish measured elapsed seconds separately from simulated time.
     void end(const auto &run)
     {
-        if (!output || state.started == std::chrono::steady_clock::time_point{})
+        if (!format.output || state.started == std::chrono::steady_clock::time_point{})
         {
             return;
         }
         const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - state.started;
         if (state.visible)
         {
-            std::println(*output, "");
+            std::println(*format.output, "");
         }
         if (summary)
         {
-            detail::summary({.precision = precision, .output = output}, run, state.units);
-            std::println(*output, "Runtime             {:.6f} s", elapsed.count());
+            detail::summary(format, run, state.units);
+            std::println(*format.output, "Runtime             {:.6f} s", elapsed.count());
         }
     }
 };

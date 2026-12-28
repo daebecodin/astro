@@ -366,9 +366,11 @@ The example assumes a batch with physical scales. See [the figure-eight example]
 `sim.run(duration)` is silent. `sim.report(io::console{}).run(duration)` prints
 settings, throttled progress and a summary. A named reporter reuses the same settings
 across simulations. The wrapper borrows the simulation and copies the reporter.
-Set `.progress = false` to suppress progress or `.output = &stream` to redirect it.
-`io::print` also accepts batches, initial conditions, live simulations, trajectories
-and benchmark results. See [the headless example](../examples/simulation.cpp).
+Set `.progress = false` to suppress progress. `.format` holds the number style and the
+destination, as in `.format = {.precision = 4, .output = &stream}`.
+`io::print` takes the same `io::format`, so one style works for every report. It accepts
+batches, initial conditions, live simulations, trajectories, HDF5 files and benchmark
+results. See [the headless example](../examples/simulation.cpp).
 
 A custom reporter provides `begin(run, target)`, `update(time)` and `end(run)`. Its `begin`
 can take the resolved endpoint policy as a third argument. `io::console` uses it to round
@@ -616,15 +618,15 @@ Link `astro_hdf5` to enable `io::hdf5` in `io.h`. Paths accept
 | `file.write(data)` | Save particles, initial conditions or a trajectory |
 | `file.read()` | Read the whole trajectory |
 | `file.load()`, `file.load(5)` | Load the start or one saved frame for a restart |
-| `file.print_initial()`, `file.print_frame(5)` | Print the start or one saved frame |
 | `file.exists()` | Check for the file |
+| `io::print(file)`, `io::print(file, 5)` | Print the summary or one saved frame |
 
 ```cpp
 using namespace astro;
 const io::hdf5 file("binary.h5");
 const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
-file.print_initial();
-auto dp = make_sim(file, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+io::print(file.load());
+auto dp = make_sim(file.load(), adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
 const auto history = dp.run(20, {.save = every(.01)});
 auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 ```
@@ -645,7 +647,13 @@ trajectory without integrating again. An incomplete or conflicting recording
 raises an exception and remains untouched.
 
 For a new recording, the wrapper checks that the file can be created before it
-integrates. If writing fails, it removes the partial file and rethrows the error.
+integrates. If `file.load_or_run()` or `file.write()` fails while writing, it removes the
+partial file and rethrows the error. An interrupted `file.record()` keeps the frames that
+it has already saved.
+
+A missing file, a missing folder or an existing file throws
+`std::filesystem::filesystem_error` with the reason, as for CSV files. An HDF5 file from
+another program is refused with "is not an Astro recording".
 
 Writing a batch uses epoch zero and default gravity. Write `initial_conditions` to
 supply an epoch and gravity options. Both forms store a single frame with the method
@@ -655,10 +663,10 @@ IDs, masses, velocities and gravity. The particles are stored by increasing ID, 
 original system, even if the recording selected them in another order. A restart creates a
 fresh solver at the selected epoch. It does not restore internal step or controller history.
 
-`file.print_initial()` and `file.load()` without an index verify the first timestamp against
-the recorded start. Use `file.print_frame(0)` to inspect the first available sample even
-when the start was omitted. Indexed loads use zero-based frame numbers. Subsets and
-position-only files cannot restart a simulation.
+`file.load()` without an index verifies the first timestamp against the recorded start. Use
+`io::print(file, 0)` to inspect the first available sample even when the start was omitted.
+Indexed loads use zero-based frame numbers. Subsets and position-only files cannot restart a
+simulation.
 
 ## CSV files
 

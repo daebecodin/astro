@@ -9,13 +9,23 @@
 #include "hdf5/initial_conditions.h"
 #include "hdf5/recording.h"
 #include "io/namespaces.h"
-#include "math/throw_if.h"
 #include "reports/trajectory.h"
 
+#include <cstddef>
+#include <filesystem>
+#include <optional>
 #include <utility>
 
 namespace io
 {
+class hdf5;
+
+/** Summarize a saved run, like print(history). This reads only the settings and counters. */
+void print(const hdf5 &file, format fmt = {});
+
+/** Print one saved frame, counted from zero, like print(history, index). This reads only that frame. */
+void print(const hdf5 &file, std::size_t index, format fmt = {});
+
 /**
  * One HDF5 file, identified by its path.
  *
@@ -41,7 +51,7 @@ class hdf5
     }
 
     /** Read the complete trajectory and its run settings into memory. */
-    template <math::floating_point R = double> [[nodiscard]] auto read() const
+    template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read() const
     {
         return hdf5_reader<R>(path_).read();
     }
@@ -53,15 +63,34 @@ class hdf5
      * selects a saved frame, counted from zero.
      */
     template <math::floating_point R = double>
-    [[nodiscard]] auto load(std::optional<std::size_t> index = {}) const
+    [[nodiscard]] nbody::initial_conditions<R> load(std::optional<std::size_t> index = {}) const
     {
         return detail::load_state<R>(path_, index);
     }
 
-    /** Save particles, initial conditions or a trajectory. */
-    void write(const auto &data, hdf5_options options = {}) const
+    /**
+     * Save particles as the start of a run, at epoch zero and with the default gravity settings.
+     *
+     * A failed write leaves no partial file. With `overwrite`, the previous file is erased first, so
+     * it can be lost in that case. This holds for everything that write() can save.
+     */
+    template <math::floating_point R>
+    void write(const particle::particle_batch<R> &bodies, hdf5_options options = {}) const
     {
-        detail::write_file(path_, data, options);
+        detail::write_file(path_, bodies, options);
+    }
+
+    /** Save particles together with their epoch and gravity settings. */
+    template <math::floating_point R>
+    void write(const nbody::initial_conditions<R> &state, hdf5_options options = {}) const
+    {
+        detail::write_file(path_, state, options);
+    }
+
+    /** Save a complete trajectory with its run settings and diagnostics. */
+    template <math::floating_point R> void write(const nbody::trajectory<R> &history, hdf5_options options = {}) const
+    {
+        detail::write_file(path_, history, options);
     }
 
     /**
@@ -83,7 +112,7 @@ class hdf5
         }
         detail::check_writable<real>(path_);
         auto history = sim.run(duration);
-        detail::write_new(path_, history);
+        detail::write_file(path_, history, {});
         return history;
     }
 
@@ -113,28 +142,17 @@ class hdf5
         file.close();
     }
 
-    /** Print the first frame, after checking that it is the start of the run. */
-    void print_initial(format fmt = {}) const
-    {
-        const hdf5_reader<> file(path_);
-        astro::throw_if(!file.frame_count(), "No recorded frames");
-        detail::print_frame(file, 0, fmt, true);
-    }
-
-    /** Print one saved frame, counted from zero. */
-    void print_frame(std::size_t index, format fmt = {}) const
-    {
-        detail::print_frame(hdf5_reader<>(path_), index, fmt);
-    }
+    friend void print(const hdf5 &file, format fmt);
+    friend void print(const hdf5 &file, std::size_t index, format fmt);
 };
-} // namespace io
 
-namespace astro
+inline void print(const hdf5 &file, format fmt)
 {
-/// Start a fresh solver from the verified initial state without coupling the core to HDF5.
-template <class Solver> auto make_sim(const ::io::hdf5 &file, nbody::method<Solver> method)
-{
-    using real = decltype(std::declval<const Solver &>().get_dt());
-    return nbody::make_sim(file.load<real>(), method);
+    detail::print_recording(hdf5_reader<>(file.path_), fmt);
 }
-} // namespace astro
+
+inline void print(const hdf5 &file, std::size_t index, format fmt)
+{
+    detail::print_frame(hdf5_reader<>(file.path_), index, fmt);
+}
+} // namespace io
