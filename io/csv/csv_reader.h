@@ -3,8 +3,8 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "io/files.h"
+#include "io/tables/table.h"
 #include "math/concepts.h"
 #include "math/numeric/numerical.h"
 
@@ -53,7 +53,7 @@ template <astro::math::arithmetic T> [[nodiscard]] T parse_number(std::string_vi
  *
  * Spaces around a field are ignored, and lines without any text are skipped.
  */
-class csv_reader
+class csv_reader : public table
 {
     std::filesystem::path path_;
     ::csv::CSVReader rows_;
@@ -100,28 +100,6 @@ class csv_reader
         return rows_.get_col_names();
     }
 
-    /** The position of a column, given its name without the unit. */
-    [[nodiscard]] std::optional<std::size_t> find(std::string_view name) const
-    {
-        const auto match = std::ranges::find(labels(), name, column_name);
-        if (match == labels().end())
-        {
-            return std::nullopt;
-        }
-        return static_cast<std::size_t>(match - labels().begin());
-    }
-
-    /** The position of a column that the file must have. */
-    [[nodiscard]] std::size_t require(std::string_view name) const
-    {
-        const auto index = find(name);
-        if (!index)
-        {
-            fail(std::format("Missing column '{}'", name));
-        }
-        return *index;
-    }
-
     /** The number of the current line, counted from one like in a text editor. */
     [[nodiscard]] std::size_t line() const
     {
@@ -154,24 +132,17 @@ class csv_reader
         return row_[column].get_sv();
     }
 
+    /** One field in the current line as a number. */
+    template <astro::math::arithmetic T> [[nodiscard]] T number(std::size_t column) const
+    {
+        return parse_number<T>(text(column));
+    }
+
     /** Report a problem with the current line, or with one column of it. */
     [[noreturn]] void fail(std::string_view problem, std::optional<std::size_t> column = {}) const
     {
         const auto place = column ? std::format(", column '{}'", labels()[*column]) : "";
         throw std::invalid_argument(std::format("{}, line {}{}: {}", path_.string(), line_, place, problem));
-    }
-
-    /** Return the result of `action`. If it throws, the new message also names the line and the column. */
-    template <class Action> auto in_column(std::size_t column, Action &&action) const
-    {
-        try
-        {
-            return action();
-        }
-        catch (const std::exception &error)
-        {
-            fail(error.what(), column);
-        }
     }
 };
 } // namespace io::detail

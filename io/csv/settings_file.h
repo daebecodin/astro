@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <format>
-#include <numeric>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -26,21 +25,10 @@ namespace io::csv_schema
 {
 inline constexpr std::string_view setting = "setting";
 inline constexpr std::string_view value = "value";
-/* The groups that come before the dot. */
-inline constexpr std::string_view solver = "solver";
-inline constexpr std::string_view gravity = "gravity";
-inline constexpr std::string_view units = "units";
-inline constexpr std::string_view recording = "recording";
-inline constexpr std::string_view diagnostics = "diagnostics";
-inline constexpr std::string_view statistics = "statistics";
 } // namespace io::csv_schema
 
 namespace io::detail
 {
-/** The name of the number type, which decides how many digits the numbers of a run have. */
-template <math::floating_point R> inline constexpr std::string_view number_type = "double";
-template <> inline constexpr std::string_view number_type<float> = "float";
-
 /* setting_text() writes a value and parse_setting() reads the same one again. */
 
 [[nodiscard]] inline std::string setting_text(const std::string &value)
@@ -69,20 +57,9 @@ template <math::floating_point R> [[nodiscard]] std::string setting_text(const s
     return text;
 }
 
-/**
- * Write a long double as a sum of doubles.
- *
- * Its size depends on the computer, and not every standard library can turn its text into a number.
- * The sum is exact everywhere. Most unit scales need only a single number.
- */
 [[nodiscard]] inline std::string setting_text(long double value)
 {
-    std::vector<double> parts{static_cast<double>(value)};
-    for (auto rest = value - parts.back(); rest != 0; rest -= parts.back())
-    {
-        parts.push_back(static_cast<double>(rest));
-    }
-    return setting_text(parts);
+    return setting_text(exact_parts(value));
 }
 
 template <math::arithmetic T> void parse_setting(std::string_view text, T &value)
@@ -114,13 +91,13 @@ inline void parse_setting(std::string_view text, long double &value)
 {
     std::vector<double> parts;
     parse_setting(text, parts);
-    value = std::accumulate(parts.begin(), parts.end(), 0.0L);
+    value = sum_of_parts(parts);
 }
 
-/** The full name of a setting. "mode" is an old HDF5 name that says nothing to a reader of the text. */
+/** The full name of a setting, such as "solver.rtol". */
 [[nodiscard]] inline std::string setting_name(std::string_view group, std::string_view key)
 {
-    return std::format("{}.{}", group, key == field::mode ? "normalized" : key);
+    return std::format("{}.{}", group, readable_key(key));
 }
 
 /** Write one group of settings. See run_fields.h for how it is used. */
@@ -212,55 +189,6 @@ struct setting_reader
     }
 };
 
-/** The columns of the step data. They matter only if step data is saved. */
-inline void diagnostic_fields(auto fields, auto &options)
-{
-    if constexpr (decltype(fields)::reading)
-    {
-        if (!fields.contains("save_every"))
-        {
-            return;
-        }
-    }
-    else if (options.save_every == 0)
-    {
-        return;
-    }
-    fields("save_every", options.save_every);
-    fields("timesteps", options.timesteps);
-    fields("evaluations", options.evaluations);
-    fields("rejections", options.rejections);
-}
-
-/** The settings that this file format adds to the shared ones. */
-void schedule_fields(auto fields, auto &times)
-{
-    constexpr auto key = "save_times";
-    if constexpr (decltype(fields)::reading)
-    {
-        if (!fields.contains(key))
-        {
-            return;
-        }
-    }
-    else if (times.empty())
-    {
-        return;
-    }
-    fields(key, times);
-}
-
-/** Visit every setting and counter of a run. `group(name)` returns the access to one group. */
-void visit_run_fields(const auto &group, auto &settings, auto &run)
-{
-    solver_fields(group(csv_schema::solver), settings);
-    physical_fields(group(csv_schema::gravity), group(csv_schema::units), settings);
-    recording_fields(group(csv_schema::recording), settings);
-    schedule_fields(group(csv_schema::recording), settings.save_times);
-    diagnostic_fields(group(csv_schema::diagnostics), settings.diagnostics);
-    statistics(group(csv_schema::statistics), run);
-}
-
 /** Write the settings and counters of a run. Its particles are in the file with the frames. */
 template <math::floating_point R> void write_run(const std::filesystem::path &path, const nbody::run_metadata<R> &run)
 {
@@ -269,7 +197,7 @@ template <math::floating_point R> void write_run(const std::filesystem::path &pa
         auto rows = row_writer(file.stream);
         rows.write_row(csv_schema::setting, csv_schema::value);
         const auto group = [&](std::string_view name) { return setting_writer{rows, name}; };
-        group(csv_schema::recording)("number_type", std::string(number_type<R>));
+        group(group_name::recording)("number_type", std::string(number_type<R>));
         visit_run_fields(group, *run.settings, run);
     }
     file.close();
@@ -289,7 +217,7 @@ template <math::floating_point R> [[nodiscard]] saved_settings<R> read_run(const
     saved_settings<R> result;
     auto &[settings, run, type] = result;
     const auto group = [&](std::string_view name) { return setting_reader{file, name}; };
-    group(csv_schema::recording)("number_type", type);
+    group(group_name::recording)("number_type", type);
     visit_run_fields(group, settings, run);
     return result;
 }

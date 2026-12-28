@@ -3,10 +3,10 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "csv_writer.h"
 #include "io/namespaces.h"
+#include "io/tables/columns.h"
 #include "settings_file.h"
 #include "trajectory_writer.h"
 
@@ -49,8 +49,8 @@ template <math::floating_point R> class diagnostic_rows
     diagnostic_rows(const std::filesystem::path &path, const nbody::diagnostic_options &options, std::string_view unit)
         : file_(path), rows_(row_writer(file_.stream))
     {
-        write_line(options, column_label(csv_schema::time, unit), column_label(csv_schema::timestep, unit),
-                   std::string(csv_schema::evaluations), std::string(csv_schema::rejections));
+        write_line(options, column_label(table_schema::time, unit), column_label(table_schema::timestep, unit),
+                   std::string(table_schema::evaluations), std::string(table_schema::rejections));
     }
 
     void write(R time, R dt, const nbody::run_counts &counts, const nbody::diagnostic_options &options)

@@ -1,5 +1,6 @@
 /** @file
- * Column names of the CSV files, with their units. "x [AU]" is the column x in astronomical units.
+ * Column names of particles and trajectories in CSV and FITS files, with their units. "x [AU]" is the column x in
+ * astronomical units.
  */
 #pragma once
 
@@ -17,7 +18,7 @@
 #include <utility>
 
 /** Names without their units. Changing one makes older files unreadable. */
-namespace io::csv_schema
+namespace io::table_schema
 {
 inline constexpr std::string_view time = "time";
 inline constexpr std::string_view id = "id";
@@ -41,11 +42,7 @@ inline constexpr std::string_view timestep = "timestep";
 inline constexpr std::string_view evaluations = "evaluations";
 inline constexpr std::string_view rejections = "rejections";
 inline constexpr std::array diagnostic_columns{time, timestep, evaluations, rejections};
-
-/* The files that can belong to a trajectory: `orbit.run.csv` and `orbit.diagnostics.csv`. */
-inline constexpr std::string_view run_file = "run";
-inline constexpr std::string_view diagnostics_file = "diagnostics";
-} // namespace io::csv_schema
+} // namespace io::table_schema
 
 namespace io::detail
 {

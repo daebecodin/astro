@@ -3,13 +3,13 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "csv_reader.h"
 #include "io/files.h"
 #include "io/initial_state.h"
 #include "io/namespaces.h"
-#include "number_columns.h"
+#include "io/tables/columns.h"
+#include "io/tables/number_columns.h"
 #include "settings_file.h"
 #include "trajectory_reader.h"
 
@@ -31,7 +31,7 @@ namespace io::detail
 /** A file with a time column holds a trajectory. Without one it holds particles. */
 [[nodiscard]] inline bool holds_trajectory(const std::filesystem::path &path)
 {
-    return csv_reader(path).find(csv_schema::time).has_value();
+    return csv_reader(path).find(table_schema::time).has_value();
 }
 
 /** The units that the numbers of a run have. */
@@ -47,17 +47,17 @@ template <math::floating_point R>
                                                             const astro::unit_system &units)
 {
     csv_reader file(path);
-    check_labels(file, csv_schema::diagnostic_columns);
+    check_labels(file, table_schema::diagnostic_columns);
     const auto time_column = [&](std::string_view name) {
         return make_column<R>(file, file.require(name), units, time_conversion);
     };
     const auto column = [&](bool selected, std::string_view name) {
         return selected ? std::optional(file.require(name)) : std::nullopt;
     };
-    const auto time = time_column(csv_schema::time);
-    const auto timestep = options.timesteps ? std::optional(time_column(csv_schema::timestep)) : std::nullopt;
-    const auto evaluations = column(options.evaluations, csv_schema::evaluations);
-    const auto rejections = column(options.rejections, csv_schema::rejections);
+    const auto time = time_column(table_schema::time);
+    const auto timestep = options.timesteps ? std::optional(time_column(table_schema::timestep)) : std::nullopt;
+    const auto evaluations = column(options.evaluations, table_schema::evaluations);
+    const auto rejections = column(options.rejections, table_schema::rejections);
     const auto count = [&](const auto &index) { return index ? read_plain_number<std::size_t>(file, *index) : 0; };
 
     nbody::diagnostic_history<R> result;

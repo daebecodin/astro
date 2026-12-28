@@ -4,8 +4,8 @@
 #pragma once
 
 #include "core/simulation/simulation.h"
+#include "csv/csv_reader.h"
 #include "csv/csv_writer.h"
-#include "csv/particle_reader.h"
 #include "csv/particle_writer.h"
 #include "csv/run_reader.h"
 #include "csv/run_writer.h"
@@ -17,6 +17,7 @@
 #include "reports/trajectory.h"
 #include "run.h"
 #include "state_units.h"
+#include "tables/particle_reader.h"
 
 #include <filesystem>
 #include <format>
@@ -84,7 +85,7 @@ class csv
         {
             astro::throw_if<std::out_of_range>(options.index.value_or(0) != 0,
                                                "A CSV file without times holds only the state with index 0");
-            return {.particles = detail::load_particles<R>(path_, units)};
+            return {.particles = detail::read_particles<R>(detail::csv_reader(path_), units)};
         }
         if (!std::filesystem::exists(detail::companion_path(path_, csv_schema::run_file)))
         {

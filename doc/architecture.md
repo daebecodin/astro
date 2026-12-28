@@ -571,7 +571,7 @@ With `flush_on_record = false`, full chunks still extend the datasets. The write
 
 Use `flush()` for intermediate manual output and `close()` to report pending write errors. Destruction attempts a final flush but cannot propagate exceptions. After an I/O failure, treat the file as incomplete.
 
-HDF5 1.14 crashes the program if a write fails on a full disk. The writer therefore [checks the free space](../io/hdf5/disk_space.h) before it opens a file and before every write. If the data and a reserve of 16 MiB do not fit, it throws `std::filesystem::filesystem_error` with the code `std::errc::no_space_on_device`. Opening a new file needs twice that reserve. What happens to the file depends on the call:
+HDF5 1.14 crashes the program if a write fails on a full disk. The writer therefore [checks the free space](../io/disk_space.h) before it opens a file and before every write. If the data and a reserve of 16 MiB do not fit, it throws `std::filesystem::filesystem_error` with the code `std::errc::no_space_on_device`. Opening a new file needs twice that reserve. What happens to the file depends on the call:
 
 - `file.write(data)` checks the complete size first, so nothing is written. A compressed trajectory is checked one batch at a time, and the partial file is removed.
 - `file.run()` checks the reserve before it integrates and then one batch at a time. The frames written so far stay readable in the partial file, but the run settings can be missing.

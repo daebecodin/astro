@@ -3,10 +3,10 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/simulation/recording/metadata.h"
 #include "csv_writer.h"
 #include "io/namespaces.h"
+#include "io/tables/columns.h"
 
 #include <array>
 #include <cstddef>
@@ -45,16 +45,16 @@ template <math::floating_point R> class trajectory_rows
     void write_labels(const trajectory_layout<R> &layout)
     {
         const auto [length, mass, time, velocity] = trajectory_symbols(layout);
-        std::vector labels{column_label(csv_schema::time, time), std::string(csv_schema::id)};
+        std::vector labels{column_label(table_schema::time, time), std::string(table_schema::id)};
         if (layout.particles)
         {
-            labels.append_range(std::array{std::string(csv_schema::name), column_label(csv_schema::mass, mass),
-                                           column_label(csv_schema::radius, length)});
+            labels.append_range(std::array{std::string(table_schema::name), column_label(table_schema::mass, mass),
+                                           column_label(table_schema::radius, length)});
         }
-        append_axes(labels, csv_schema::position, length);
+        append_axes(labels, table_schema::position, length);
         if (layout.velocities)
         {
-            append_axes(labels, csv_schema::velocity, velocity);
+            append_axes(labels, table_schema::velocity, velocity);
         }
         rows_.write_row(labels);
     }

@@ -1,7 +1,7 @@
 /* Check the size estimates and the error for a full disk. A real full disk would need its own volume. */
 #include "astro.h"
 #include "io.h"
-#include "io/hdf5/disk_space.h"
+#include "io/disk_space.h"
 
 #include <fstream>
 #include <gtest/gtest.h>

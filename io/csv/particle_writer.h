@@ -3,11 +3,11 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/particle/particle_batch.h"
 #include "core/range_views.h"
 #include "csv_writer.h"
 #include "io/namespaces.h"
+#include "io/tables/columns.h"
 
 #include <ostream>
 #include <string>
@@ -20,10 +20,10 @@ namespace io::detail
 {
     const auto symbols = symbols_of(batch);
     const auto [length, mass, time, velocity] = symbols.mass.empty() ? unit_symbols{} : symbols;
-    std::vector labels{std::string(csv_schema::id), std::string(csv_schema::name), column_label(csv_schema::mass, mass),
-                       column_label(csv_schema::radius, length)};
-    append_axes(labels, csv_schema::position, length);
-    append_axes(labels, csv_schema::velocity, velocity);
+    std::vector labels{std::string(table_schema::id), std::string(table_schema::name),
+                       column_label(table_schema::mass, mass), column_label(table_schema::radius, length)};
+    append_axes(labels, table_schema::position, length);
+    append_axes(labels, table_schema::velocity, velocity);
     return labels;
 }
 

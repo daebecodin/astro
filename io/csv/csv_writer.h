@@ -3,9 +3,9 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/cleanup.h"
 #include "io/files.h"
+#include "io/tables/columns.h"
 
 #include <array>
 #include <csv.hpp>
@@ -17,6 +17,13 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+/** The files that can belong to a trajectory: `orbit.run.csv` and `orbit.diagnostics.csv`. */
+namespace io::csv_schema
+{
+inline constexpr std::string_view run_file = "run";
+inline constexpr std::string_view diagnostics_file = "diagnostics";
+} // namespace io::csv_schema
 
 namespace io
 {

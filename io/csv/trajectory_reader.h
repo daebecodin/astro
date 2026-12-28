@@ -3,14 +3,14 @@
  */
 #pragma once
 
-#include "columns.h"
 #include "core/simulation/simulation.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "csv_reader.h"
-#include "file_units.h"
 #include "io/namespaces.h"
+#include "io/tables/columns.h"
+#include "io/tables/file_units.h"
+#include "io/tables/number_columns.h"
 #include "math/throw_if.h"
-#include "number_columns.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -48,7 +48,7 @@ template <math::floating_point R>
 [[nodiscard]] trajectory_columns<R> find_trajectory_columns(const csv_reader &file,
                                                             const std::optional<astro::unit_system> &known_units)
 {
-    check_labels(file, csv_schema::trajectory_columns);
+    check_labels(file, table_schema::trajectory_columns);
     const auto units = known_units ? *known_units : trajectory_units(file);
     const auto column = [&](std::string_view name, const auto &conversion) {
         return file.find(name).transform(
@@ -56,16 +56,16 @@ template <math::floating_point R>
     };
     const auto exists = [&](std::string_view name) { return file.find(name).has_value(); };
     trajectory_columns<R> result{.units = units,
-                                 .time = make_column<R>(file, file.require(csv_schema::time), units, time_conversion),
-                                 .id = file.find(csv_schema::id),
-                                 .name = file.find(csv_schema::name),
-                                 .mass = column(csv_schema::mass, mass_conversion),
-                                 .radius = column(csv_schema::radius, length_conversion),
-                                 .position = make_axes<R>(file, csv_schema::position, units, length_conversion),
+                                 .time = make_column<R>(file, file.require(table_schema::time), units, time_conversion),
+                                 .id = file.find(table_schema::id),
+                                 .name = file.find(table_schema::name),
+                                 .mass = column(table_schema::mass, mass_conversion),
+                                 .radius = column(table_schema::radius, length_conversion),
+                                 .position = make_axes<R>(file, table_schema::position, units, length_conversion),
                                  .velocity = {}};
-    if (std::ranges::any_of(csv_schema::velocity, exists))
+    if (std::ranges::any_of(table_schema::velocity, exists))
     {
-        result.velocity = make_axes<R>(file, csv_schema::velocity, units, velocity_conversion);
+        result.velocity = make_axes<R>(file, table_schema::velocity, units, velocity_conversion);
     }
     return result;
 }
@@ -289,8 +289,8 @@ template <math::floating_point R>
 {
     {
         const csv_reader file(path);
-        (void)file.require(csv_schema::mass);
-        (void)file.require(csv_schema::velocity[0]);
+        (void)file.require(table_schema::mass);
+        (void)file.require(table_schema::velocity[0]);
         const auto plain = find_unit_usage(file).plain;
         if (plain && !units)
         {

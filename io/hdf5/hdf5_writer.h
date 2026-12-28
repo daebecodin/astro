@@ -2,9 +2,9 @@
 
 #include "core/cleanup.h"
 #include "core/simulation/trajectory/trajectory.h"
-#include "disk_space.h"
 #include "hdf5_diagnostics.h"
 #include "hdf5_file.h"
+#include "io/disk_space.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>

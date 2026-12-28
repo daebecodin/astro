@@ -1,12 +1,11 @@
 /** @file
- * Columns of numbers in a CSV file, each with the conversion from its unit to batch units.
+ * Columns of numbers in a table, each with the conversion from its unit to batch units.
  */
 #pragma once
 
 #include "columns.h"
 #include "core/particle/particle_id.h"
 #include "core/range_views.h"
-#include "csv_reader.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "math/vector/vec3.h"
@@ -32,7 +31,7 @@ template <math::floating_point R> struct number_column
 template <math::floating_point R> using axis_columns = std::array<number_column<R>, 3>;
 
 /** Refuse names that are not in `known`, and names that appear twice. */
-inline void check_labels(const csv_reader &file, std::span<const std::string_view> known)
+inline void check_labels(const auto &file, std::span<const std::string_view> known)
 {
     for (const auto &[i, label] : astro::detail::enumerate(file.labels()))
     {
@@ -53,7 +52,7 @@ inline void check_labels(const csv_reader &file, std::span<const std::string_vie
  * `conversion(unit, batch)` is one of the conversions in columns.h.
  */
 template <math::floating_point R>
-[[nodiscard]] number_column<R> make_column(const csv_reader &file, std::size_t index, const astro::unit_system &batch,
+[[nodiscard]] number_column<R> make_column(const auto &file, std::size_t index, const astro::unit_system &batch,
                                            const auto &conversion)
 {
     number_column<R> result{index, astro::coordinate_conversion{}};
@@ -70,7 +69,7 @@ template <math::floating_point R>
 
 /** Find the three columns of a vector. The file must have all of them. */
 template <math::floating_point R>
-[[nodiscard]] axis_columns<R> make_axes(const csv_reader &file, const std::array<std::string_view, 3> &names,
+[[nodiscard]] axis_columns<R> make_axes(const auto &file, const std::array<std::string_view, 3> &names,
                                         const astro::unit_system &batch, const auto &conversion)
 {
     const auto axis = [&](std::string_view name) {
@@ -80,27 +79,27 @@ template <math::floating_point R>
     return {axis(x), axis(y), axis(z)};
 }
 
-/** Read a number in the current line and convert it to batch units. */
-template <math::floating_point R> [[nodiscard]] R read_number(const csv_reader &file, const number_column<R> &column)
+/** Read a number in the current row and convert it to batch units. */
+template <math::floating_point R> [[nodiscard]] R read_number(const auto &file, const number_column<R> &column)
 {
     const auto &[index, to_batch] = column;
-    return file.in_column(index, [&] { return to_batch(parse_number<R>(file.text(index))); });
+    return file.in_column(index, [&] { return to_batch(file.template number<R>(index)); });
 }
 
 template <math::floating_point R>
-[[nodiscard]] astro::vec3<R> read_vector(const csv_reader &file, const axis_columns<R> &axes)
+[[nodiscard]] astro::vec3<R> read_vector(const auto &file, const axis_columns<R> &axes)
 {
     const auto &[x, y, z] = axes;
     return {read_number(file, x), read_number(file, y), read_number(file, z)};
 }
 
-/** Read a number in the current line that needs no conversion. */
-template <math::arithmetic T> [[nodiscard]] T read_plain_number(const csv_reader &file, std::size_t column)
+/** Read a number in the current row that needs no conversion. */
+template <math::arithmetic T> [[nodiscard]] T read_plain_number(const auto &file, std::size_t column)
 {
-    return file.in_column(column, [&] { return parse_number<T>(file.text(column)); });
+    return file.in_column(column, [&] { return file.template number<T>(column); });
 }
 
-[[nodiscard]] inline particle::particle_id read_id(const csv_reader &file, std::size_t column)
+[[nodiscard]] inline particle::particle_id read_id(const auto &file, std::size_t column)
 {
     return {read_plain_number<std::size_t>(file, column)};
 }

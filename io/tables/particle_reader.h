@@ -1,18 +1,16 @@
 /** @file
- * Build a particle batch from a CSV file.
+ * Build a particle batch from a table.
  */
 #pragma once
 
 #include "columns.h"
 #include "core/particle/particle_batch.h"
-#include "csv_reader.h"
 #include "file_units.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "number_columns.h"
 
 #include <cstddef>
-#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -36,10 +34,10 @@ template <math::floating_point R> struct particle_columns
 
 /** Masses come from a `mass` column, or from a `gm` column with G times the mass. */
 template <math::floating_point R>
-[[nodiscard]] number_column<R> mass_column(const csv_reader &file, const astro::unit_system &batch)
+[[nodiscard]] number_column<R> mass_column(const auto &file, const astro::unit_system &batch)
 {
-    const auto mass = file.find(csv_schema::mass);
-    const auto gm = file.find(csv_schema::gm);
+    const auto mass = file.find(table_schema::mass);
+    const auto gm = file.find(table_schema::gm);
     if (mass.has_value() == gm.has_value())
     {
         file.fail("Expected either a 'mass' or a 'gm' column");
@@ -57,26 +55,26 @@ template <math::floating_point R>
     return result;
 }
 
-/** Find every column in the first line. If `units` is empty, those of the file are used. */
+/** Find every column. If `units` is empty, those of the file are used. */
 template <math::floating_point R>
-[[nodiscard]] particle_columns<R> find_particle_columns(const csv_reader &file,
+[[nodiscard]] particle_columns<R> find_particle_columns(const auto &file,
                                                         const std::optional<astro::unit_system> &units)
 {
-    check_labels(file, csv_schema::particle_columns);
+    check_labels(file, table_schema::particle_columns);
     const auto batch = units ? *units : particle_units(file);
     const auto length = [&](std::size_t index) { return make_column<R>(file, index, batch, length_conversion); };
     return {.units = batch,
-            .id = file.find(csv_schema::id),
-            .name = file.find(csv_schema::name),
+            .id = file.find(table_schema::id),
+            .name = file.find(table_schema::name),
             .mass = mass_column<R>(file, batch),
-            .radius = file.find(csv_schema::radius).transform(length),
-            .position = make_axes<R>(file, csv_schema::position, batch, length_conversion),
-            .velocity = make_axes<R>(file, csv_schema::velocity, batch, velocity_conversion)};
+            .radius = file.find(table_schema::radius).transform(length),
+            .position = make_axes<R>(file, table_schema::position, batch, length_conversion),
+            .velocity = make_axes<R>(file, table_schema::velocity, batch, velocity_conversion)};
 }
 
-/** Read the particle in the current line. A missing name stays empty, and a missing radius is zero. */
+/** Read the particle in the current row. A missing name stays empty, and a missing radius is zero. */
 template <math::floating_point R>
-[[nodiscard]] particle::particle<R> read_particle(const csv_reader &file, const particle_columns<R> &columns)
+[[nodiscard]] particle::particle<R> read_particle(const auto &file, const particle_columns<R> &columns)
 {
     const auto nonnegative = [&](const number_column<R> &column) {
         const auto value = read_number(file, column);
@@ -90,12 +88,10 @@ template <math::floating_point R>
             .velocity = read_vector(file, columns.velocity)};
 }
 
-/** Load all particles of a file. The batch orders them by ID. */
+/** Read all rows. The batch orders them by ID. */
 template <math::floating_point R>
-[[nodiscard]] particle::particle_batch<R> load_particles(const std::filesystem::path &path,
-                                                         const std::optional<astro::unit_system> &units)
+[[nodiscard]] particle::particle_batch<R> read_particles(auto &&file, const std::optional<astro::unit_system> &units)
 {
-    csv_reader file(path);
     const auto columns = find_particle_columns<R>(file, units);
     std::vector<particle::particle_id> ids;
     std::vector<particle::particle<R>> bodies;
