@@ -121,15 +121,4 @@ TYPED_TEST(HighOrderStepTest, Vern65StagesAndRejection)
     ode::ode_vern65<real> solver(1);
     this->check_step(solver, times, true);
 }
-
-TEST(HighOrderTest, Vern65RejectsMalformedFloatSlope)
-{
-    ode::state<float> initial;
-    initial.resize(1);
-    ode::ode_vern65<float> solver(1);
-    solver.initialize(0, initial);
-    auto rhs = [](float, const auto &, auto &out) { out.dvdt.z.clear(); };
-    EXPECT_THROW(solver.step(rhs), std::invalid_argument);
-    EXPECT_EQ(solver.get_t(), 0);
-}
 } // namespace

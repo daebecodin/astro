@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <limits>
 #include <stdexcept>
 
@@ -39,7 +40,44 @@ TYPED_TEST(FreeFunctionsTest, AddScaledUpdatesEveryComponent)
     EXPECT_EQ(state.vel.at(1), (vector{4, 2, 0}));
 }
 
-TYPED_TEST(FreeFunctionsTest, AddScaledRejectsMismatchedStorageBeforeWriting)
+/// One pass over all slopes keeps every bit of the separate updates, and it resizes the target.
+TYPED_TEST(FreeFunctionsTest, CombineRoundsLikeOneAddScaledPerSlope)
+{
+    using real = TypeParam;
+    constexpr std::size_t n = 9;
+    const auto fill = [](auto &field, real first) {
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const real value = first / static_cast<real>(i + 3);
+            field.set(i, {value, -value * value, 1 / (value + 7)});
+        }
+    };
+    ode::state<real> start, combined;
+    ode::derivative<real> first, second;
+    start.resize(n);
+    first.resize(n);
+    second.resize(n);
+    fill(start.pos, 1);
+    fill(start.vel, 2);
+    fill(first.drdt, 3);
+    fill(first.dvdt, 5);
+    fill(second.drdt, 7);
+    fill(second.dvdt, 11);
+
+    const std::array<real, 2> scales{real{0.1}, real{-0.7}};
+    auto expected = start;
+    add_scaled(expected, first, scales[0]);
+    add_scaled(expected, second, scales[1]);
+    combine(combined, start, scales, first, second);
+    ASSERT_EQ(combined.size(), n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        EXPECT_EQ(combined.pos.at(i), expected.pos.at(i));
+        EXPECT_EQ(combined.vel.at(i), expected.vel.at(i));
+    }
+}
+
+TYPED_TEST(FreeFunctionsTest, MismatchedStorageIsRejectedBeforeWriting)
 {
     ode::state<TypeParam> state;
     state.resize(2);
@@ -50,6 +88,7 @@ TYPED_TEST(FreeFunctionsTest, AddScaledRejectsMismatchedStorageBeforeWriting)
         change(slope);
         EXPECT_THROW(add_scaled(state, slope, 1), std::invalid_argument);
         EXPECT_THROW(ode::add_scaled(state.vel, slope.dvdt, 1), std::invalid_argument);
+        EXPECT_THROW(combine(state, ode::state<TypeParam>{state}, {1}, slope), std::invalid_argument);
         EXPECT_EQ(state.pos.x[0], 0);
         EXPECT_EQ(state.vel.x[0], 0);
     };
@@ -98,7 +137,7 @@ TEST(FreeFunctions, ChecksAllComponentLengthsBeforeReading)
     EXPECT_FALSE(valid_size(state));
     EXPECT_THROW(check_sol_integrity(state), std::logic_error);
 
-    pos.resize(1);
+    state.resize(1);
     vel.y[0] = std::numeric_limits<double>::infinity();
     EXPECT_TRUE(valid_size(state));
     EXPECT_THROW(check_sol_integrity(state), std::runtime_error);

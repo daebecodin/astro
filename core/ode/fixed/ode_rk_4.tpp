@@ -24,10 +24,8 @@ template <math::floating_point real> void ode_rk4<real>::combine(real dt)
 {
     auto &[k1, k2, k3, k4] = this->k_;
     /* Accumulate the weighted slopes before publishing the new solution. */
-    this->prepare_trial(this->sol_, k1, dt / real{6});
-    add_scaled(this->trial_, k2, dt / real{3});
-    add_scaled(this->trial_, k3, dt / real{3});
-    add_scaled(this->trial_, k4, dt / real{6});
+    const real outer = dt / real{6}, middle = dt / real{3};
+    ode::combine(this->trial_, this->sol_, {outer, middle, middle, outer}, k1, k2, k3, k4);
     std::swap(this->sol_, this->trial_);
 }
 

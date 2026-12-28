@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace astro::ode
@@ -19,19 +20,22 @@ auto ode_embedded<Integrator, real>::step_(ode_function<real> auto &function, re
     auto &slopes = method.k_;
     method.prepare_workspace(this->get_size());
     this->evaluate(function, this->t_, this->sol_, slopes[0]);
-    for (std::size_t i = 1; i < slopes.size(); ++i)
-    {
-        method.combine_slopes(trial, this->sol_, dt, table.a[i], i);
+    const auto stage = [&](auto i) {
+        method.template combine_row<table.a[i]>(trial, this->sol_, dt);
         const real time = this->t_ + dt * static_cast<real>(table.c[i]);
         this->evaluate(function, time, trial, slopes[i]);
-    }
+    };
+    /* Pass each stage number as a constant, so that every stage is compiled for its own row of the table. */
+    [&]<std::size_t... i>(std::index_sequence<i...>) {
+        (stage(std::integral_constant<std::size_t, i + 1>{}), ...);
+    }(std::make_index_sequence<table.a.size() - 1>{});
 
     /* DoPri54 and Vern65 already formed the high estimate in the last stage. */
     if constexpr (table.a.back() != table.b_high)
     {
-        method.combine_slopes(trial, this->sol_, dt, table.b_high, slopes.size());
+        method.template combine_row<table.b_high>(trial, this->sol_, dt);
     }
-    method.combine_slopes(low_, this->sol_, dt, table.b_low, slopes.size());
+    method.template combine_row<table.b_low>(low_, this->sol_, dt);
     return estimate(trial, dt, coefficient_type::lower_order);
 }
 

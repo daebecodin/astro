@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <gtest/gtest.h>
+#include <stdexcept>
+#include <utility>
 
 namespace
 {
@@ -80,5 +82,43 @@ TEST(Methods, OneStageMethodsReuseTheirStorage)
     check(ode::ode_euler<>(0.25));
     check(ode::ode_euler_cromer<>(0.25));
     check(ode::ode_leapfrog<>(0.25));
+}
+
+/// A slope with missing components is rejected before the solver reads it. The next step repairs the buffer.
+TEST(Methods, MalformedSlopesAreRejectedAndRepaired)
+{
+    const auto check = []<template <class> class Solver, class real>(Solver<real> solver) {
+        SCOPED_TRACE(solver.get_name());
+        ode::state<real> initial;
+        initial.resize(2);
+        initial.vel.y.assign(2, 2);
+        solver.initialize(0, initial);
+        const ode::testing::TestSystem<real> system;
+        /* Adams-Bashforth uses its own formula only after three starting steps. */
+        solver.solve_steps(system, 3);
+        const real time = solver.get_t();
+        /* Only the first evaluation is wrong, so a check of the later ones does not help. */
+        auto malformed = [&, first = true](real t, const auto &state, auto &out) mutable {
+            out.resize(state.size());
+            system(t, state, out);
+            if (std::exchange(first, false))
+            {
+                out.dvdt.z.clear();
+            }
+        };
+        EXPECT_THROW(solver.step(malformed), std::invalid_argument);
+        EXPECT_EQ(solver.get_t(), time);
+        solver.step(system);
+        EXPECT_FLOAT_EQ(solver.get_sol().pos.y.back(), 2 * solver.get_t());
+    };
+    check(ode::ode_euler<double>(0.25));
+    check(ode::ode_euler_cromer<double>(0.25));
+    check(ode::ode_leapfrog<double>(0.25));
+    check(ode::ode_rk4<double>(0.25));
+    check(ode::ode_adams_bashforth<double>(0.25));
+    check(ode::ode_dopri54<double>(0.25));
+    /* In single precision Vern65 adds its slopes in double precision, which is separate code. */
+    check(ode::ode_vern65<float>(0.25f));
+    check(ode::ode_gr15<double>(0.25));
 }
 } // namespace

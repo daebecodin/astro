@@ -88,10 +88,10 @@ template <math::floating_point wide> [[nodiscard]] wide dynamical_rate(wide acce
     return std::hypot(jerk / acceleration, std::sqrt(snap / acceleration));
 }
 
-/** PRS23 step factor, √2 (scale · ε)^(1/order) / rate, for a rate already multiplied by dt. */
-template <math::floating_point wide> [[nodiscard]] wide prs23_factor(wide rate, wide scaled_tolerance, int order)
+/** Numerator of the PRS23 step factor, √2 (scale · ε)^(1/order). Divide it by a rate already multiplied by dt. */
+template <math::floating_point wide> [[nodiscard]] wide prs23_root(wide scaled_tolerance, int order)
 {
-    return std::sqrt(wide{2}) * std::pow(scaled_tolerance, wide{1} / order) / rate;
+    return std::sqrt(wide{2}) * std::pow(scaled_tolerance, wide{1} / order);
 }
 } // namespace detail::radau
 
@@ -236,6 +236,10 @@ template <math::floating_point real> auto ode_gr15<real>::global_timestep(real d
 template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt) const -> step_result
 {
     const auto n = this->get_size();
+    const auto root = [](wide epsilon) { return radau::prs23_root(coefficient_type::prs23_scale * epsilon, terms); };
+    /* Without an absolute tolerance every body has the same ε, so its slow root is computed only once. */
+    const bool same_epsilon = numeric::zero(this->atol_);
+    const wide shared_root = same_epsilon ? root(this->rtol_) : wide{0};
     wide factor = limits.growth;
     for (std::size_t i = 0; i < n; ++i)
     {
@@ -260,9 +264,8 @@ template <math::floating_point real> auto ode_gr15<real>::prs23_timestep(real dt
             continue;
         }
 
-        const wide epsilon = this->rtol_ + this->atol_ / a;
-        factor =
-            std::min(factor, radau::prs23_factor(rate, coefficient_type::prs23_scale * epsilon, terms));
+        const wide body_root = same_epsilon ? shared_root : root(this->rtol_ + this->atol_ / a);
+        factor = std::min(factor, body_root / rate);
     }
 
     /* PRS23 estimates a timescale, not an embedded error. Retry only when the

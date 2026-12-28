@@ -14,8 +14,7 @@ template <math::floating_point real> class ode_erk
     /** Form the stage state y_trial = y + scale × slope. */
     void prepare_trial(const state<real> &initial, const derivative<real> &slope, real scale)
     {
-        trial_ = initial;
-        add_scaled(trial_, slope, scale);
+        combine(trial_, initial, {scale}, slope);
     }
 };
 } // namespace astro::ode

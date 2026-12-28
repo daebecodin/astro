@@ -52,11 +52,8 @@ template <math::floating_point real> void ode_adams_bashforth<real>::extrapolate
     const real scale = dt / coefficient_type::divisor;
     const auto &[previous, two_back, three_back] = history_;
 
-    trial_ = this->sol_;
-    add_scaled(trial_, current_, w[0] * scale);
-    add_scaled(trial_, previous, w[1] * scale);
-    add_scaled(trial_, two_back, w[2] * scale);
-    add_scaled(trial_, three_back, w[3] * scale);
+    combine(trial_, this->sol_, {w[0] * scale, w[1] * scale, w[2] * scale, w[3] * scale}, current_, previous, two_back,
+            three_back);
 }
 
 /** Store the current slope at the front and reuse the oldest buffer next time. */

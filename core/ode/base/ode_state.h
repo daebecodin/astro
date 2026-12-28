@@ -5,6 +5,8 @@
 #include "math/numeric/numerical.h"
 #include "math/storage/vec3_soa.h"
 #include "math/throw_if.h"
+#include <array>
+#include <concepts>
 #include <cstddef>
 #include <stdexcept>
 #include <type_traits>
@@ -61,9 +63,16 @@ template <math::floating_point real> struct state
         vel.reserve(n);
     }
 
-    /** Keep existing particles and zero new positions and velocities. */
+    /**
+     * Keep existing particles and zero new positions and velocities.
+     * Solvers call this in every step, so a state that already has the size returns at once.
+     */
     constexpr void resize(std::size_t n)
     {
+        if (valid_size() && size() == n)
+        {
+            return;
+        }
         reserve(n);
         pos.resize(n);
         vel.resize(n);
@@ -95,9 +104,13 @@ template <math::floating_point real> struct derivative
         dvdt.reserve(n);
     }
 
-    /** Keep existing derivatives and zero new entries. */
+    /** Keep existing derivatives and zero new entries. Buffers that already have the size return at once. */
     constexpr void resize(std::size_t n)
     {
+        if (valid_size() && size() == n)
+        {
+            return;
+        }
         reserve(n);
         drdt.resize(n);
         dvdt.resize(n);
@@ -158,5 +171,32 @@ constexpr void add_scaled(state<real> &state, const derivative<real> &slope, std
     const auto &[drdt, dvdt] = slope;
     detail::accumulate_field(pos, drdt, scale);
     detail::accumulate_field(vel, dvdt, scale);
+}
+
+/**
+ * target = start + scale0 slope0 + scale1 slope1 + ... in one pass over the particles.
+ *
+ * Each value adds its terms in the given order, so it rounds exactly like one add_scaled() per slope. Copying the
+ * start state first and then visiting it once per slope takes longer than the gravity of a few bodies.
+ */
+template <math::floating_point real, std::same_as<derivative<real>>... Slopes>
+constexpr void combine(state<real> &target, const state<real> &start, const std::array<real, sizeof...(Slopes)> &scales,
+                       const Slopes &...slopes)
+{
+    const bool compatible = valid_size(start) && ((valid_size(slopes) && slopes.size() == start.size()) && ...);
+    throw_if(!compatible, "State and derivative dimensions must match");
+    target.resize(start.size());
+
+    const auto axis = [&](auto &out, const auto &in, const auto &...slope) {
+        for (std::size_t i = 0; i < in.size(); ++i)
+        {
+            real value = in[i];
+            std::size_t j = 0;
+            ((value += scales[j++] * slope[i]), ...);
+            out[i] = value;
+        }
+    };
+    math::detail::for_each_axis(axis, target.pos, start.pos, slopes.drdt...);
+    math::detail::for_each_axis(axis, target.vel, start.vel, slopes.dvdt...);
 }
 } // namespace astro::ode

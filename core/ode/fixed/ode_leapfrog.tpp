@@ -11,12 +11,26 @@ template <math::floating_point real> ode_leapfrog<real>::ode_leapfrog(real dt) :
 
 namespace detail
 {
-/** The first half kick gives v_half = v + (dt/2) a. Drift by dt v_half. */
-template <math::floating_point real> void kick_and_drift(state<real> &state, const derivative<real> &slope, real dt)
+/**
+ * The first half kick gives v_half = v + (dt/2) a. Drift by dt v_half. One pass over the particles writes both
+ * to target, so the start state is not copied first.
+ */
+template <math::floating_point real>
+void kick_and_drift(state<real> &target, const state<real> &start, const derivative<real> &slope, real dt)
 {
-    auto &[pos, vel] = state;
-    add_scaled(vel, slope.dvdt, dt / real{2});
-    add_scaled(pos, vel, dt);
+    throw_if(!matching_fields(start.vel, slope.dvdt), "Vector field dimensions must match");
+    target.resize(start.size());
+
+    const real half = dt / real{2};
+    const auto axis = [&](auto &out_pos, auto &out_vel, const auto &pos, const auto &vel, const auto &acc) {
+        for (std::size_t i = 0; i < pos.size(); ++i)
+        {
+            const real v_half = vel[i] + half * acc[i];
+            out_vel[i] = v_half;
+            out_pos[i] = pos[i] + dt * v_half;
+        }
+    };
+    math::detail::for_each_axis(axis, target.pos, target.vel, start.pos, start.vel, slope.dvdt);
 }
 } // namespace detail
 
@@ -27,8 +41,7 @@ template <math::floating_point real> void ode_leapfrog<real>::step_(ode_function
     auto &[slope] = this->k_;
 
     this->evaluate(function, this->t_, this->sol_, slope);
-    trial_ = this->sol_;
-    detail::kick_and_drift(trial_, slope, dt);
+    detail::kick_and_drift(trial_, this->sol_, slope, dt);
 
     /*
      * The positions are at t + dt but velocities are still at the half step.
