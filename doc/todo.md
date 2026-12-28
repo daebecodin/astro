@@ -41,7 +41,7 @@ and its tests first, then HDF5, then the plotting GUI.
 - [ ] `core/system/gravity/direct_gravity.tpp` allows vectorized sums with `#pragma clang fp`.
   Other compilers ignore it. Measure the speed there and find an equivalent.
 - [ ] Unit symbols such as `m/s²` are UTF-8. MSVC needs `/utf-8`, and the terminal must use UTF-8.
-- [ ] The HDF5 reader and writer pass `path.string()`, which can fail on Windows for names outside
+- [ ] The HDF5 and FITS readers and writers pass `path.string()`, which can fail on Windows for names outside
   the system code page.
 - [ ] Windows headers define `min` and `max` as macros. Define `NOMINMAX` for the Windows targets.
 - [ ] `long double` has the size of `double` on Windows and Apple silicon and is wider on x86-64

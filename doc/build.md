@@ -44,12 +44,14 @@ conan build . --build=missing -o '&:with_fits=True'
 ```
 
 This installs [EleFits](https://github.com/CNES/EleFits) with CFITSIO and the headers of Boost, and adds the
-CMake target `astro_fits`. The `io::fits` calls are still to come, so for now the target only provides
-EleFits itself.
+CMake target `astro_fits`. Programs that link it get [`io::fits`](architecture.md#fits-files) in `io.h`.
 
 [The recipe](../io/conan/elefits/conanfile.py) compiles EleFits without its Elements framework, which
 normally has to be installed by hand. [One patch](../io/conan/elefits/patches/astro.patch) lists every
-change and the reason for it. One of them fixes a crash when a file with tables is closed.
+change and the reason for it. Two of them fix memory errors: one when a file with tables is closed, and one
+when a text fills its whole column, as in files from Astropy.
+
+If you installed the package before this second fix, run `conan create` again.
 
 EleFits is under the LGPL 3, unlike the other libraries. This does not matter as long as you only run your
 programs. If you give one that links `astro_fits` to others, include the license and the patch, and let them

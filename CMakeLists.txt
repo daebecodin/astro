@@ -41,6 +41,7 @@ if(ASTRO_FITS)
     find_package(EleFits CONFIG REQUIRED)
     add_library(astro_fits INTERFACE)
     target_link_libraries(astro_fits INTERFACE astro EleFits::EleFits)
+    target_compile_definitions(astro_fits INTERFACE ASTRO_HAS_FITS=1)
 endif()
 
 # Give clangd a compile command while the project is header-only.

@@ -815,6 +815,66 @@ The reader splits lines with [csv-parser](https://github.com/vincentlaucsb/csv-p
 numbers with `std::from_chars`. The conversions of csv-parser itself change the last digits when they
 read a number, and keep only five decimals when they write one.
 
+## FITS files
+
+Link `astro_fits` to enable `io::fits` in `io.h`. It has the [same calls as `io::csv`](#csv-files), and the same
+rules for [running, replacing and restarting](#hdf5-initial-conditions-and-restarts) as HDF5.
+
+```cpp
+const io::fits file("orbit.fits");
+file.run(make_sim(stars, fixed::leapfrog(days(1))), {.duration = years(2), .sampling = {.save = every(days(10))}});
+const auto history = file.read();
+auto restart = make_sim(file.load({.index = 5}), fixed::leapfrog(days(1)));
+```
+
+Everything is in one file, as tables with a unit for each column:
+
+| Table | What it holds |
+|---|---|
+| `PARTICLES` | One row per particle: `ID`, `NAME`, `MASS`, `RADIUS` |
+| `RUN` | One row with all settings and counts, such as `SOLVER_RTOL`. `FORMAT_VERSION` is 1 |
+| `TRAJECTORY` | One row per saved time: `TIME`, then `X`, `Y`, `Z`, `VX`, `VY`, `VZ`, each a list over the particles |
+| `DIAGNOSTICS` | One row per sample of the step data, only if the run saved any |
+
+A file of particles has only `PARTICLES`, which then also has the columns `X` to `VZ`. Python reads a
+trajectory like this:
+
+```python
+from astropy.table import QTable
+orbit = QTable.read("orbit.fits", hdu="TRAJECTORY")
+orbit["X"][:, 1]    # x of the second particle at all times, with its unit
+```
+
+Settings are in a table and not in the header, because numbers in a header are texts that can lose their
+last digit. All numbers come back exactly.
+
+FITS has its own symbols for some units: `solMass`, `d` and `lyr`. The file uses them, and reading also
+accepts ratios such as `km s-1`. `Mearth` and `Mjup` have no official symbol, so other programs may not
+know them. As in a CSV file, a system without common symbols gives columns without units.
+
+A file from another program needs `ID` in `PARTICLES`, and `TIME`, `X`, `Y`, `Z` in `TRAJECTORY`. Capital and
+small letters mean the same, and columns can come in any order. Without `RUN`, `read()` returns the frames
+in the units of `TIME` and `X`, but energies and `load()` throw.
+
+Astropy names a table only if it is told to: set `table.meta["EXTNAME"] = "PARTICLES"` before `table.write`.
+
+Limits of the format and of the library below it:
+
+- A path cannot contain brackets or parentheses, because CFITSIO takes them for instructions. Such a path
+  throws before anything is written.
+- Spaces at the end of a name are lost, so `run` refuses such names.
+- The step data stays in memory until the run ends, because only the last table of a file can grow cheaply.
+- A run that throws keeps all of its frames in `orbit.partial.fits`. A program that is killed leaves only the
+  complete batches there, of up to 4,096 frames each, and no step data. The settings always match them.
+
+EleFits ends the whole program if it cannot close a file, for example on a full disk.
+[fits_file.h](../io/fits/fits_file.h) therefore closes every file through CFITSIO and throws
+`std::filesystem::filesystem_error` with the reason instead.
+
+CSV and FITS share the names, units and checks of their columns in [io/tables](../io/tables). A format only
+supplies a table with `labels()`, `next()`, `number()` and `text()`. The tests that every format must pass are
+in [round_trips.h](../tests/io/round_trips.h).
+
 ## Current ODE class layout
 
 **Source snapshot · Phase 2.4**  

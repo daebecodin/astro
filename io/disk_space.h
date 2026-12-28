@@ -1,9 +1,10 @@
 /** @file
- * Check that the disk has room before HDF5 writes to it.
+ * Check that the disk has room before HDF5 or FITS files grow.
  *
  * HDF5 1.14 cannot recover from a full disk. After a failed write it crashes the whole program
  * while it closes the file, so an exception never reaches the caller. The only safe time to
- * notice a full disk is before the write.
+ * notice a full disk is before the write. FITS files can recover, but this fails earlier and says how
+ * much is missing.
  *
  * Another program can still fill the disk between the check and the write. The reserve below
  * makes that unlikely, but nothing can rule it out.

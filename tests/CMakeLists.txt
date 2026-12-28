@@ -72,7 +72,7 @@ if(ASTRO_HDF5)
 endif()
 
 if(ASTRO_FITS)
-    add_executable(fits_tests io/fits/test_elefits.cpp)
+    add_executable(fits_tests io/fits/test_elefits.cpp io/fits/test_fits.cpp)
     target_link_libraries(fits_tests PRIVATE astro_fits GTest::gtest_main)
     gtest_discover_tests(fits_tests)
 endif()

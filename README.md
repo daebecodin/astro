@@ -10,7 +10,7 @@ Astro is a header-only C++23 library for gravitational N-body simulations, orbit
 - Cartesian and Keplerian initial conditions
 - Binary, planetary, and Solar System presets
 - CSV files for initial conditions and trajectories, with a unit for each column
-- Trajectory recording, with optional HDF5 files that can be reused and restarted
+- Trajectory recording, with optional HDF5 and FITS files that can be reused and restarted
 - Orbital measurements and conservation diagnostics
 - Runtime and accuracy benchmarks across integrators
 - Optional interactive 2D and 3D plots with synchronized playback and PNG export
@@ -88,7 +88,7 @@ time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU
 
 ## Save, reuse and restart
 
-`io::hdf5` and `io::csv` have the same functions. HDF5 is smaller and faster, and other programs can read CSV more easily. `file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
+`io::hdf5`, `io::csv` and `io::fits` have the same functions. HDF5 is smaller and faster than CSV, which any program can read. Astronomy programs such as TOPCAT and Astropy open FITS files directly. `file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
 
 ```cpp
 #include "io.h"
@@ -199,7 +199,7 @@ Add these options to the Conan command for the optional parts.
 | Option | Enables |
 |---|---|
 | `-o '&:with_hdf5=True'` | HDF5 storage |
-| `-o '&:with_fits=True'` | [EleFits](https://github.com/CNES/EleFits), for FITS files. The `io::fits` calls are still to come |
+| `-o '&:with_fits=True'` | FITS files with `io::fits`, through [EleFits](https://github.com/CNES/EleFits) |
 | `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
 
 Plots need a patched version of ImPlot3D. Install it once, before the first build with plots.
