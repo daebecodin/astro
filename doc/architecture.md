@@ -46,21 +46,25 @@ These decisions can evolve. Ask the project owner for approval before changing t
   `std::views::iota(0uz, n)` or `std::max(i, 1uz)`. A declaration that already
   names the type, such as a loop counter, needs no suffix.
 - When a loop needs both an element and its position, use `enumerate` from
-  [core/range_views.h](../core/range_views.h). Step through every nth index with
-  `strided_indices` from
-  [plot/detail/range_views.h](../plot/detail/range_views.h). The standard views
-  are missing from some supported compilers. Keep plain index loops in force and
-  integrator kernels.
+  [common/range_views.h](../common/range_views.h). Step through every nth index
+  with `strided_indices` from the same header. The standard views are missing
+  from some supported compilers. Keep plain index loops in force and integrator
+  kernels.
 - Convert a project enum to its number with `std::to_underlying`. Third-party
   flags keep the type their library expects, such as `int` for ImPlot.
 - Write one chained setter with an explicit object parameter instead of a pair
   of `&` and `&&` overloads, and finish it with
   [chain](../plot/detail/chain.h).
 - Check a precondition with `throw_if(problem, "message")` from
-  [math/throw_if.h](../math/throw_if.h). Keep an `if` for messages built at
+  [common/throw_if.h](../common/throw_if.h). Keep an `if` for messages built at
   runtime and inside force and integrator loops. When one failure must not stop
   the rest of the work, use `capture_failure` from
-  [core/cleanup.h](../core/cleanup.h).
+  [common/cleanup.h](../common/cleanup.h).
+- Put a helper that both Astro and the plotting library use in `common/`, and
+  include only the standard library there. Each library brings it into its own
+  namespace with a short header, such as [math/throw_if.h](../math/throw_if.h)
+  or [plot/detail/cleanup.h](../plot/detail/cleanup.h). Other files include that
+  short header.
 - Build a third-party flag mask from a list of settings with
   [combine_flags](../plot/detail/flags.h).
 - Use named predicates for validation and `constexpr` where appropriate. Check
@@ -127,7 +131,8 @@ reference systems live in `units/`. Only `units/quantity/format.h` includes `<fo
 in `core/physics/`. Particle initialization, system construction, integrators, recording,
 analysis and presets are separate modules under `core/`. Reports and optional HDF5 storage
 live in `io/`, solver comparisons in `benchmark/` and the standalone plotting library in
-`plot/`. [core/settings.h](../core/settings.h) lists the numerical settings shared by several
+`plot/`. Astro and the plotting library share the small helpers in `common/`, which use only
+the standard library. [core/settings.h](../core/settings.h) lists the numerical settings shared by several
 modules, such as rounding allowances and recording batch sizes.
 
 ## Simulation and trajectory views

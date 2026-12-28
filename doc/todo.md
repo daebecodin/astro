@@ -51,6 +51,6 @@ and its tests first, then HDF5, then the plotting GUI.
 **Rules**
 
 - Test for a feature, such as `__cpp_lib_ranges_stride`, and not for a compiler name. Keep the
-  test in one helper, as `plot/detail/range_views.h` does.
+  test in one helper, as `common/range_views.h` does.
 - Compilers round differently. Compare results between compilers within a tolerance, and expect
   exact matches only within one compiler and its settings.

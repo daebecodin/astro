@@ -3,7 +3,8 @@
 Build and test ordinary numerical plots first. Add Astro trajectories, measurements and
 physical units through adapters after the numerical renderer works independently.
 The standalone project in `plot/` uses the top-level namespace `plots`. Its generic
-headers and tests require no Astro, HDF5 or units headers. The root build leaves
+headers and tests require no Astro, HDF5 or units headers. They do need the small
+standard-library helpers in `common/`, so keep that folder beside `plot/`. The root build leaves
 `ASTRO_PLOT` off by default. Enabling it adds the plotting targets without linking
 them to Astro. The GUI is a separate opt-in.
 
