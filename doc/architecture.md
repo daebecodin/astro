@@ -788,7 +788,7 @@ flowchart TD
     A --> K["orbit.h<br/>Keplerian orbital elements"]
     A --> U["kepler.h<br/>Two-body propagation"]
     S3 --> J["jacobi.h<br/>Jacobi coordinates"]
-    A --> E["error.h<br/>Absolute, relative and scaled errors"]
+    A --> E["error.h<br/>Absolute and scaled errors"]
 ```
 
 [Vec3SoA](../math/storage/vec3_soa.h) stores each coordinate in a separate resizable array. The solver uses it for positions, velocities and their derivatives. [Vec2SoA](../math/storage/vec2_soa.h) currently holds exactly three 2D vectors.

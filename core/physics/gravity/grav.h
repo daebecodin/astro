@@ -129,22 +129,6 @@ template <floating_point real, vector_of<real> Vector>
     return accel_mag(m, vec::magnitude(displacement), g);
 }
 
-/** Planar separation with dz = 0. */
-template <math::floating_point real>
-constexpr real softened_distance_squared(const vec2<real> &displacement, real softening)
-{
-    const auto &[dx, dy] = displacement;
-    return softened_distance_squared(dx, dy, real{0}, softening);
-}
-
-/** Squared softened length of the displacement. */
-template <math::floating_point real>
-constexpr real softened_distance_squared(const vec3<real> &displacement, real softening)
-{
-    const auto &[dx, dy, dz] = displacement;
-    return softened_distance_squared(dx, dy, dz, softening);
-}
-
 /** Softened length in the xy-plane. */
 template <math::floating_point real> constexpr real softened_distance(const vec2<real> &displacement, real softening)
 {

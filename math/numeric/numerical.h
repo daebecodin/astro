@@ -452,33 +452,4 @@ template <math::floating_point real> constexpr real compensated_sum(std::span<co
 
     return sum + correction;
 }
-
-/** Accumulate a separate correction for each coordinate. */
-template <math::floating_point real> constexpr vec2<real> compensated_sum(std::span<const vec2<real>> values)
-{
-    auto [sum_x, sum_y] = vec2<real>{};
-    auto [correction_x, correction_y] = vec2<real>{};
-    for (const auto &[x, y] : values)
-    {
-        detail::compensated_add(x, sum_x, correction_x);
-        detail::compensated_add(y, sum_y, correction_y);
-    }
-
-    return {sum_x + correction_x, sum_y + correction_y};
-}
-
-/** Accumulate a separate correction for each coordinate. */
-template <math::floating_point real> constexpr vec3<real> compensated_sum(std::span<const vec3<real>> values)
-{
-    auto [sum_x, sum_y, sum_z] = vec3<real>{};
-    auto [correction_x, correction_y, correction_z] = vec3<real>{};
-    for (const auto &[x, y, z] : values)
-    {
-        detail::compensated_add(x, sum_x, correction_x);
-        detail::compensated_add(y, sum_y, correction_y);
-        detail::compensated_add(z, sum_z, correction_z);
-    }
-
-    return {sum_x + correction_x, sum_y + correction_y, sum_z + correction_z};
-}
 } // namespace astro::numeric
