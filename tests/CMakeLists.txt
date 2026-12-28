@@ -54,6 +54,12 @@ add_executable(ode_tests
 target_link_libraries(ode_tests PRIVATE astro GTest::gtest_main)
 gtest_discover_tests(ode_tests)
 
+if(ASTRO_CSV)
+    add_executable(csv_tests io/csv/test_csv.cpp)
+    target_link_libraries(csv_tests PRIVATE astro_csv GTest::gtest_main)
+    gtest_discover_tests(csv_tests)
+endif()
+
 if(ASTRO_HDF5)
     add_executable(hdf5_tests
         io/hdf5/test_disk_space.cpp

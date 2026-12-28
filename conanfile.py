@@ -19,6 +19,8 @@ class Astro(ConanFile):
     }
 
     def requirements(self):
+        # ConanCenter stops at 5.3.0. The recipe in io/conan/csv-parser packages this release.
+        self.requires("vincentlaucsb-csv-parser/5.11.0")
         if self.options.with_tests:
             self.test_requires("gtest/1.17.0")
         if self.options.with_plots:
@@ -37,6 +39,7 @@ class Astro(ConanFile):
     def generate(self):
         toolchain = CMakeToolchain(self)
         toolchain.cache_variables["BUILD_TESTING"] = bool(self.options.with_tests)
+        toolchain.cache_variables["ASTRO_CSV"] = True
         toolchain.cache_variables["ASTRO_HDF5"] = bool(self.options.with_hdf5)
         toolchain.cache_variables["ASTRO_PLOT"] = bool(self.options.with_plots)
         toolchain.cache_variables["PLOTS_GUI"] = bool(self.options.with_plots)

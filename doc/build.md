@@ -9,14 +9,15 @@ build before you include it. A build produces the examples and the tests.
 | To run the CMake steps yourself or from an editor | [CMake](#cmake) |
 | One program without a build system | [GCC](#gcc) or another compiler directly |
 
-You need a C++23 compiler, CMake 3.23 or newer for the presets, and Conan 2 for tests, HDF5 and
+You need a C++23 compiler, CMake 3.23 or newer for the presets, and Conan 2 for tests, CSV, HDF5 and
 plots.
 
 ## Conan
 
-Core library, one example and the tests:
+Core library, CSV files, one example and the tests:
 
 ```sh
+conan create io/conan/csv-parser                   # once, installs csv-parser 5.11
 conan build . --build=missing
 ctest --preset conan-release --output-on-failure
 ./build/Release/astro_simulation
@@ -31,6 +32,9 @@ ctest --preset conan-release --output-on-failure
 ./build/Release/astro_figure_eight                 # opens a window
 ./build/Release/astro_export                       # writes output/binary.png
 ```
+
+ConanCenter has csv-parser only up to 5.3, so [the recipe here](../io/conan/csv-parser/conanfile.py)
+packages the newer release. One package serves every compiler, because it holds only a header.
 
 ### Options
 
@@ -96,6 +100,7 @@ The Conan options set these for you.
 | Switch | Enables | Needs |
 |---|---|---|
 | `BUILD_TESTING` | Tests | GoogleTest |
+| `ASTRO_CSV` | CSV files. Always on with Conan | csv-parser 5 |
 | `ASTRO_HDF5` | HDF5 storage | HighFive 3 and HDF5 |
 | `ASTRO_PLOT` | Plotting headers, without a window | nothing |
 | `PLOTS_GUI` | The window, image export and plotting examples. Set `ASTRO_PLOT` too | SDL3, Dear ImGui, ImPlot and the patched ImPlot3D |
@@ -160,6 +165,9 @@ image export need Clang on macOS.
 
 ## Problems
 
+- **Conan cannot find `vincentlaucsb-csv-parser/5.11.0`.** Run `conan create io/conan/csv-parser` once.
+- **`from_chars` is unavailable.** With Apple's standard library, CSV files need macOS 26 or newer as
+  the deployment target.
 - **A plotting program never finishes linking.** This happens with the macOS LLVM 20 toolchain. Use
   Clang 23, or the linker setting in the [plotting guide](plotting.md).
 - **A standard view such as `std::views::enumerate` is missing.** Clang 20 and Apple Clang 17 do not

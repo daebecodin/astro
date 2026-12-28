@@ -1,5 +1,5 @@
 /** @file
- * Short names for the Astro namespaces that the reports and HDF5 files use most.
+ * Short names for the Astro namespaces that the reports and file formats use most.
  * They are the same namespaces, so `io::nbody` and `astro::nbody` name the same types.
  */
 #pragma once

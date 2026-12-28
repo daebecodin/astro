@@ -9,6 +9,7 @@ Astro is a header-only C++23 library for gravitational N-body simulations, orbit
 - Dimensionally checked physical quantities and normalized unit systems
 - Cartesian and Keplerian initial conditions
 - Binary, planetary, and Solar System presets
+- Initial conditions from CSV files, with a unit for each column
 - Trajectory recording, with optional HDF5 files that can be reused and restarted
 - Orbital measurements and conservation diagnostics
 - Runtime and accuracy benchmarks across integrators
@@ -48,6 +49,29 @@ Read one body at one saved time by frame and particle ID.
 ```cpp
 const auto [position, velocity] = history[0, history.ids().front()];
 ```
+
+## Load particles from a CSV file
+
+Each line holds one particle, and each column can name its unit.
+
+```
+id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/s]
+0,Sun,1,695700,0,0,0,0,0,0
+1,Earth,3.003e-06,6371,1,0,0,0,29.78,0
+```
+
+`load` converts everything to the units you ask for. If something is wrong, the error names the line and the column.
+
+```cpp
+#include "io.h"
+
+const auto bodies = io::csv("solar_system.csv").load(units::astronomical);
+io::print(bodies);
+
+auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
+```
+
+`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit. The [file format](doc/architecture.md#csv-initial-conditions) lists all columns and units.
 
 ## Save, reuse and restart
 
@@ -148,6 +172,7 @@ clang++ -std=c++23 -O2 -I. examples/simulation.cpp -o build/simulation
 The tests and the optional parts also need CMake 3.23 or newer and Conan 2.
 
 ```sh
+conan create io/conan/csv-parser   # once, installs csv-parser 5.11
 conan build . --build=missing
 ctest --preset conan-release --output-on-failure
 ```

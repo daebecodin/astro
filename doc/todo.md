@@ -47,6 +47,8 @@ and its tests first, then HDF5, then the plotting GUI.
 - [ ] `long double` has the size of `double` on Windows and Apple silicon and is wider on x86-64
   Linux. Check the unit conversions and their tests there.
 - [ ] The patched ImPlot3D package must be created on every machine that builds the GUI.
+- [ ] The csv-parser package must be created on every machine that uses Conan. Delete the recipe once
+  ConanCenter has version 5.11.
 
 **Rules**
 

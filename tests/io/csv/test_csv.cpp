@@ -1,0 +1,283 @@
+/* Load and save particles as CSV files. */
+#include "astro.h"
+#include "io.h"
+#include "units/system/normalization.h"
+
+#include <filesystem>
+#include <fstream>
+#include <gtest/gtest.h>
+#include <limits>
+#include <random>
+#include <string>
+#include <vector>
+
+#if __has_include(<sys/resource.h>)
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
+/* Most tests use double. This builds loading and saving for float as well. */
+template astro::particle::particle_batch<float> io::csv::load<float>(astro::unit_system) const;
+template void io::csv::write<float>(const astro::particle::particle_batch<float> &, io::csv_options) const;
+
+namespace
+{
+using namespace astro;
+using particle::particle_batch;
+using particle::particle_id;
+
+class CsvTest : public ::testing::Test
+{
+  protected:
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() / ("astro-csv-" + std::to_string(std::random_device{}()) + ".csv");
+    const io::csv file{path};
+
+    void TearDown() override
+    {
+        std::filesystem::remove(path);
+    }
+
+    /** Load a file with this text. */
+    particle_batch<> load(const std::string &text, unit_system units = units::astronomical) const
+    {
+        std::ofstream(path, std::ios::binary) << text;
+        return file.load(units);
+    }
+
+    /** Load a file that must be refused, and return the message without the path. */
+    std::string problem(const std::string &text, unit_system units = units::astronomical) const
+    {
+        try
+        {
+            (void)load(text, units);
+        }
+        catch (const std::invalid_argument &error)
+        {
+            const std::string message = error.what();
+            const auto start = path.string() + ", ";
+            EXPECT_TRUE(message.starts_with(start)) << message;
+            return message.substr(start.size());
+        }
+        return "no error";
+    }
+
+    std::string contents() const
+    {
+        std::ifstream in(path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(in), {}};
+    }
+};
+
+template <class R> void expect_same(const particle_batch<R> &a, const particle_batch<R> &b)
+{
+    EXPECT_TRUE(std::ranges::equal(a.ids(), b.ids()));
+    EXPECT_TRUE(std::ranges::equal(a.names(), b.names()));
+    EXPECT_TRUE(std::ranges::equal(a.masses(), b.masses()));
+    EXPECT_TRUE(std::ranges::equal(a.radii(), b.radii()));
+    EXPECT_TRUE(a.initial_state().pos == b.initial_state().pos);
+    EXPECT_TRUE(a.initial_state().vel == b.initial_state().vel);
+}
+
+/** Numbers in a named unit must match the same tagged numbers in code. */
+TEST_F(CsvTest, ConvertsTheUnitOfEachColumn)
+{
+    const auto bodies = load("id,name,mass [Msun],radius [km],x [AU],y [km],z [ly],vx [km/s],vy [AU/day],vz [ m / s ]\n"
+                             "0,Sun,1,695700,0,0,0,0,0,0\n"
+                             "1,Earth,3.003e-06,6371,1,2e8,3e-5,29.78,0.017,-5\n");
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(bodies.units(), units::astronomical);
+    EXPECT_EQ(bodies.names()[1], "Earth");
+    EXPECT_EQ(bodies.masses()[1], 3.003e-06);
+    EXPECT_DOUBLE_EQ(bodies.radii()[1], units::astronomical.convert(kilometers(6371.0)));
+    const auto [x, y, z] = bodies.initial_state().pos.at(1);
+    EXPECT_EQ(x, 1);
+    EXPECT_DOUBLE_EQ(y, units::astronomical.convert(kilometers(2e8)));
+    EXPECT_DOUBLE_EQ(z, units::astronomical.convert(light_years(3e-5)));
+    const auto [vx, vy, vz] = bodies.initial_state().vel.at(1);
+    EXPECT_DOUBLE_EQ(vx, units::astronomical.convert(kilometers_per_second(29.78)));
+    EXPECT_DOUBLE_EQ(vy, units::astronomical.convert(au(0.017) / days(1.0)));
+    EXPECT_DOUBLE_EQ(vz, units::astronomical.convert(meters_per_second(-5.0)));
+
+    /* The batch goes straight into a simulation, without shifting the center of mass. */
+    auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
+    EXPECT_EQ(sim.state().pos.at(0), (vec3<double>{0, 0, 0}));
+    EXPECT_EQ(sim.run(days(2)).frame_count(), 3u);
+}
+
+/** Only mass, position and velocity are required. Plain numbers use the units given to load(). */
+TEST_F(CsvTest, ReadsPlainNumbersInBatchUnits)
+{
+    const std::string text = "vz,vy,vx,z,y,x,mass\n6,5,4,3,2,1,0.5\n\n  \n,,,,,,\n0,0,0,0,0,+1.5e1, 0 \r\n";
+    for (const auto &scales : {units::astronomical, units::si, units::normalized(2)})
+    {
+        const auto bodies = load(text, scales);
+        ASSERT_EQ(bodies.size(), 2u);
+        EXPECT_EQ(bodies.units(), scales);
+        EXPECT_EQ(bodies.ids()[1], particle_id{1});
+        EXPECT_EQ(bodies.names()[0], "");
+        EXPECT_EQ(bodies.radii()[0], 0);
+        EXPECT_EQ(bodies.masses()[0], .5);
+        EXPECT_EQ(bodies.initial_state().pos.at(0), (vec3<double>{1, 2, 3}));
+        EXPECT_EQ(bodies.initial_state().vel.at(0), (vec3<double>{4, 5, 6}));
+        EXPECT_EQ(bodies.initial_state().pos.at(1), (vec3<double>{15, 0, 0}));
+    }
+}
+
+/** A gm column must give the same mass as the `mu` of a body in code. */
+TEST_F(CsvTest, ReadsGmInsteadOfMass)
+{
+    const auto mass = [&](const std::string &label, const std::string &value, unit_system units) {
+        return load(label + ",x,y,z,vx,vy,vz\n" + value + ",0,0,0,0,0,0\n", units).masses()[0];
+    };
+    const auto expected = [](const gm_input &mu, unit_system units) {
+        particle_batch<> batch(units);
+        batch.add(particle::cartesian_body{{.name = "body", .mu = mu}});
+        return batch.masses()[0];
+    };
+    const auto earth = expected(kilometers_cubed_per_second_squared(398600.4418), units::astronomical);
+    for (const std::string label : {"gm [km3/s2]", "gm [km^3/s^2]", "gm [km³/s²]", "gm [km3 / s2]"})
+    {
+        EXPECT_DOUBLE_EQ(mass(label, "398600.4418", units::astronomical), earth) << label;
+    }
+    EXPECT_DOUBLE_EQ(mass("gm [m3/s2]", "398600441800000", units::astronomical), earth);
+    const auto sun = au(2.9591220828559e-4) * au(1.0) * au(1.0) / (days(1.0) * days(1.0));
+    EXPECT_DOUBLE_EQ(mass("gm [AU3/day2]", "2.9591220828559e-4", units::astronomical),
+                     expected(sun, units::astronomical));
+    EXPECT_DOUBLE_EQ(mass("gm", "39.5", units::astronomical), expected(39.5, units::astronomical));
+    EXPECT_EQ(mass("gm", "3", units::normalized(2)), 1.5);
+}
+
+/** Every message must lead to the place in the file. Lines count like in a text editor. */
+TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
+{
+    const std::string header = "id,name,mass,radius,x,y,z,vx,vy,vz\n";
+    const std::string sun = "0,Sun,1,0,0,0,0,0,0,0\n";
+    const std::vector<std::pair<std::string, std::string>> cases{
+        {header + sun + "1,Earth,1,0,abc,0,0,0,0,0\n", "line 3, column 'x': 'abc' is not a finite number"},
+        {header + sun + "\n\n1,Earth,1,0,0,0,0,0,0,\n", "line 5, column 'vz': '' is not a finite number"},
+        {header + "0,\"two\nlines\",1,0,0,0,0,0,0,0\n1,B,1,0,0,1e,0,0,0,0\n",
+         "line 4, column 'y': '1e' is not a finite number"},
+        {header + "0,Sun,1,0,nan,0,0,0,0,0\n", "line 2, column 'x': 'nan' is not a finite number"},
+        {header + "0,Sun,1,0,+-1,0,0,0,0,0\n", "line 2, column 'x': '+-1' is not a finite number"},
+        {header + "0,Sun,1,0,1e999,0,0,0,0,0\n", "line 2, column 'x': '1e999' is outside the range of the number type"},
+        {header + "0,Sun,-1,0,0,0,0,0,0,0\n", "line 2, column 'mass': The value must not be negative"},
+        {header + "0,Sun,1,-2,0,0,0,0,0,0\n", "line 2, column 'radius': The value must not be negative"},
+        {header + "-1,Sun,1,0,0,0,0,0,0,0\n", "line 2, column 'id': '-1' is not a whole number from 0"},
+        {header + sun + "1,B,1,0,0,0,0,0,0,0\n0,C,1,0,0,0,0,0,0,0\n",
+         "line 4, column 'id': ID 0 is already used in line 2"},
+        {header + sun + "1,Earth,1\n", "line 3: Found 3 fields for 10 columns"},
+        {header + sun + "1,Earth,1,0,0,0,0,0,0,0,0\n", "line 3: Found 11 fields for 10 columns"},
+        {"", "line 1: Expected either a 'mass' or a 'gm' column"},
+        {"mass,gm,x,y,z,vx,vy,vz\n", "line 1: Expected either a 'mass' or a 'gm' column"},
+        {"mass,x,y,z,vx,vy\n", "line 1: Missing column 'vz'"},
+        {"mass,x,y,z,vx,vy,vz,color\n", "line 1: Unknown column 'color'"},
+        {"mass,x [m],y,z,vx,vy,vz,x [km]\n", "line 1: Column 'x' appears twice"},
+        {"mass,x [au],y,z,vx,vy,vz\n", "line 1, column 'x [au]': Unknown unit 'au'. Use one of: m km AU pc kpc Mpc ly"},
+        {"mass,x [AU,y,z,vx,vy,vz\n", "line 1, column 'x [AU': The unit has no closing bracket"},
+        {"mass,x,y,z,vx [km],vy,vz\n", "line 1, column 'vx [km]': The unit 'km' is not a ratio such as km/s or km3/s2"},
+        {"gm [km/s2],x,y,z,vx,vy,vz\n", "line 1, column 'gm [km/s2]': 'km' lacks a power. Write the unit like km3/s2"},
+    };
+    for (const auto &[text, message] : cases)
+    {
+        EXPECT_EQ(problem(text), message) << text;
+    }
+    EXPECT_EQ(problem("mass,x [AU],y,z,vx,vy,vz\n", units::normalized()),
+              "line 1, column 'x [AU]': A unit needs a batch with physical units");
+}
+
+/** Numbers, names and gaps between the IDs must all survive a file, whatever the units. */
+template <class R> particle_batch<R> demanding_batch(unit_system units)
+{
+    using limits = std::numeric_limits<R>;
+    particle_batch<R> bodies(units);
+    bodies.add({"A, B", limits::max(), limits::denorm_min(), {R(.1), -R(1) / 3, 0}, {limits::min(), 1, 2}});
+    const auto erased = bodies.add({"erased", 1, 1, {}, {}});
+    /* The only positive float that changes if its text is read as a double first. */
+    constexpr float fragile = 7.038531e-26f;
+    bodies.add({"say \"hi\"", R(fragile), R(1e-10), {limits::lowest(), 1, 1}, {R(6.674e-11), 1, 1}});
+    bodies.add({"two\nlines", 0, 0, {1, 2, 3}, {4, 5, 6}});
+    bodies.add({"", 1, 1, {limits::epsilon(), 1, 1}, {}});
+    bodies.erase(erased);
+    return bodies;
+}
+
+template <class R> class CsvRoundTrip : public CsvTest
+{
+};
+using Reals = ::testing::Types<float, double>;
+TYPED_TEST_SUITE(CsvRoundTrip, Reals);
+
+TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
+{
+    const auto custom = units::normalized(au(2), solar_masses(3));
+    for (const auto &scales : {units::si, units::astronomical, units::galactic, units::normalized(2), custom})
+    {
+        const auto bodies = demanding_batch<TypeParam>(scales);
+        this->file.write(bodies, {.overwrite = true});
+        expect_same(this->file.template load<TypeParam>(scales), bodies);
+    }
+}
+
+TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
+{
+    particle_batch<> bodies(units::astronomical);
+    bodies.add({"Earth", 3e-6, 4.26e-5, {1, 0, 0}, {0, 6.28, 0}});
+    file.write(bodies);
+    EXPECT_EQ(contents(), "id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]\n"
+                          "0,Earth,3e-06,4.26e-05,1,0,0,0,6.28,0\n");
+    file.write(particle_batch<>(units::normalized()), {.overwrite = true});
+    EXPECT_EQ(contents(), "id,name,mass,radius,x,y,z,vx,vy,vz\n");
+    EXPECT_EQ(file.load(units::normalized()).size(), 0u);
+}
+
+/** Catch the error of a file operation. */
+std::error_code file_error(auto &&action)
+{
+    try
+    {
+        action();
+    }
+    catch (const std::filesystem::filesystem_error &error)
+    {
+        return error.code();
+    }
+    return {};
+}
+
+TEST_F(CsvTest, KeepsExistingFilesAndReportsMissingOnes)
+{
+    EXPECT_FALSE(file.exists());
+    EXPECT_EQ(file_error([&] { (void)file.load(units::si); }), std::errc::no_such_file_or_directory);
+    const auto bodies = presets::binary();
+    file.write(bodies);
+    EXPECT_TRUE(file.exists());
+    const auto saved = contents();
+    EXPECT_EQ(file_error([&] { file.write(particle_batch<>(units::si)); }), std::errc::file_exists);
+    EXPECT_EQ(contents(), saved);
+    const io::csv elsewhere(path / "folder.csv");
+    EXPECT_TRUE(file_error([&] { elsewhere.write(bodies); }));
+}
+
+#if __has_include(<sys/resource.h>)
+/** A limit on the size of new files stands in for a full disk. */
+TEST_F(CsvTest, RemovesAPartialFile)
+{
+    particle_batch<> bodies(units::si);
+    for (int i = 0; i < 2'000; ++i)
+    {
+        bodies.add({"body", 1, 1, {1. / 3, 1. / 3, 1. / 3}, {}});
+    }
+    rlimit before{};
+    getrlimit(RLIMIT_FSIZE, &before);
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    const rlimit small{50'000, before.rlim_max};
+    setrlimit(RLIMIT_FSIZE, &small);
+    const auto error = file_error([&] { file.write(bodies); });
+    setrlimit(RLIMIT_FSIZE, &before);
+    std::signal(SIGXFSZ, handler);
+    EXPECT_EQ(error, std::errc::file_too_large);
+    EXPECT_FALSE(file.exists());
+}
+#endif
+} // namespace

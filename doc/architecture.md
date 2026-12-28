@@ -152,7 +152,7 @@ simulation code, and the `check_units` target compiles them from a folder that h
 includes `<format>`, so `astro.h` leaves it out and `io.h` includes it. Equations and their
 typed wrappers live together in `core/physics/`. Particle initialization, system construction,
 integrators, recording, analysis and presets are separate modules under `core/`. Reports and
-optional HDF5 storage live in `io/`, solver comparisons in `benchmark/` and the standalone
+optional CSV and HDF5 files live in `io/`, solver comparisons in `benchmark/` and the standalone
 plotting library in `plot/`. Astro and the plotting library share the small helpers in
 `common/`, which use only the standard library. [core/settings.h](../core/settings.h) lists the
 numerical settings shared by several modules, such as rounding allowances and recording batch
@@ -660,13 +660,66 @@ the recorded start. Use `file.print_frame(0)` to inspect the first available sam
 when the start was omitted. Indexed loads use zero-based frame numbers. Subsets and
 position-only files cannot restart a simulation.
 
-## Future initial-condition files
+## CSV initial conditions
 
-- [ ] Add a loader such as `io::csv("solar_system.csv").load()` to construct a particle batch directly
-  from initial conditions. Define the CSV columns, units and reference frame.
-  Validate particle IDs, masses, positions and velocities before returning the batch.
-- [ ] Demonstrate inspecting the batch with `io::print(particles)` and passing it
-  directly to `astro::make_sim` without creating a trajectory file.
+Link `astro_csv` to enable `io::csv` in `io.h`. A CSV file holds one particle per line. The first
+line names the columns.
+
+```
+id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/s]
+0,Sun,1,695700,0,0,0,0,0,0
+1,Earth,3.003e-06,6371,1,0,0,0,29.78,0
+```
+
+```cpp
+const auto bodies = io::csv("solar_system.csv").load(units::astronomical);
+io::print(bodies);
+auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
+```
+
+| Call | What it does |
+|---|---|
+| `file.load(units)`, `file.load<float>(units)` | Read the particles into a batch with these units |
+| `file.write(bodies)` | Write a batch in its own units |
+| `file.exists()` | Check for the file |
+
+Units follow the rule of `particle_batch`. A column that names a unit is converted, and plain numbers
+already use the units passed to `load()`. A file with units therefore needs a batch with physical
+units.
+
+| Column | Units |
+|---|---|
+| `id`, `name` | none. Without `id`, the particles are numbered from zero |
+| `mass` | `kg`, `Mearth`, `Mjup`, `Msun` |
+| `gm`, instead of `mass` | a length cubed over a time squared, such as `km3/s2`, `km^3/s^2` or `km³/s²` |
+| `x`, `y`, `z` and `radius` | `m`, `km`, `AU`, `pc`, `kpc`, `Mpc`, `ly` |
+| `vx`, `vy`, `vz` | a length over a time in `s`, `min`, `h`, `day`, `yr`, `Myr` or `Gyr`, such as `km/s` |
+
+Columns can come in any order. `id`, `name` and `radius` may be missing. Positions and velocities are
+taken as written, without moving the center of mass. The batch orders its particles by ID.
+
+Spaces around a field are ignored, and lines without any text are skipped. A comma, quote or line
+break in a name needs quotes around the whole name, directly after the comma.
+
+Any other problem throws `std::invalid_argument`, and the message names the line and the column:
+`solar_system.csv, line 3, column 'x [AU]': 'abc' is not a finite number`. This covers missing,
+unknown and repeated columns, a wrong number of fields, numbers that are not finite or do not fit,
+negative masses and radii, and repeated IDs.
+
+`write()` stores the shortest text that gives the same number again, so loading the file with the same
+units returns exactly the same numbers. Names keep everything except spaces at their ends. Normalized
+and custom units have no symbol that a column could name. Those files hold plain numbers, and `load()`
+cannot notice if it gets other units.
+
+An existing file is refused unless `overwrite` is set. If a write fails, for example on a full disk, it
+throws `std::filesystem::filesystem_error` and removes the partial file. `overwrite` erases the previous
+file first, so a failed write loses it.
+
+A CSV file has no place for the epoch or the gravity settings. Use HDF5 to save and restart a run.
+
+The reader splits lines with [csv-parser](https://github.com/vincentlaucsb/csv-parser) and converts
+numbers with `std::from_chars`. The conversions of csv-parser itself change the last digits when they
+read a number, and keep only five decimals when they write one.
 
 ## Current ODE class layout
 
