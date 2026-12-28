@@ -367,6 +367,7 @@ TYPED_TEST(CsvRoundTrip, ReturnsTheSameTrajectory)
         {
             EXPECT_EQ(copy.units().length.meters, example.units.length.meters);
             EXPECT_EQ(copy.units().time.seconds, example.units.time.seconds);
+            EXPECT_EQ(analysis::differences(copy, history).position, std::vector<R>(history.frame_count()));
         }
         EXPECT_TRUE(std::ranges::equal(copy.ids(), history.ids()));
         ASSERT_EQ(copy.frame_count(), 11u);

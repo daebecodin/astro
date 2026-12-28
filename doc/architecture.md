@@ -759,9 +759,9 @@ A CSV file has no place for the epoch, the gravity or other settings of a run. A
 file therefore has no names or masses. Frames, paths, plots, distances and `physical(history)` work, but
 energies throw. Use HDF5 to analyze, continue or reuse a run.
 
-Two limits follow from this. `analysis::differences` also compares the mass units, so it accepts two CSV
-trajectories in the same units, but a run only if its masses are in kilograms. Writing a trajectory from a
-CSV file as HDF5 drops its units, because an HDF5 file keeps them with the run settings.
+`analysis::differences` compares a trajectory from a CSV file with a run in the same length and time
+units. The mass units may differ, because positions and velocities do not depend on them. Writing such a
+trajectory as HDF5 drops its units, because an HDF5 file keeps them with the run settings.
 
 The reader splits lines with [csv-parser](https://github.com/vincentlaucsb/csv-parser) and converts
 numbers with `std::from_chars`. The conversions of csv-parser itself change the last digits when they

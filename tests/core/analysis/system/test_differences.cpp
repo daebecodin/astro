@@ -3,10 +3,12 @@
 #include "core/simulation/simulation.h"
 #include "units/system/normalization.h"
 
+#include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace
@@ -57,14 +59,46 @@ TEST(SameUnits, RecordingsWithoutScalesMatchOnlyEachOther)
     EXPECT_FALSE(analysis::same_units(physical, plain));
 }
 
+/** Return why two recordings cannot be compared. Other units also change the times, which throws as well. */
+std::string refusal(const auto &first, const auto &second)
+{
+    try
+    {
+        (void)analysis::differences(first, second);
+    }
+    catch (const std::invalid_argument &error)
+    {
+        return error.what();
+    }
+    return "none";
+}
+
 TEST(Differences, RejectsRecordingsInDifferentUnits)
 {
     const auto astronomical = recording(units::astronomical);
     const auto [position, velocity] = analysis::differences(astronomical, recording(units::astronomical));
     EXPECT_EQ(position, std::vector<double>(3));
     EXPECT_EQ(velocity, std::vector<double>(3));
-    EXPECT_THROW((void)analysis::differences(astronomical, recording(units::si)), std::invalid_argument);
-    EXPECT_THROW((void)analysis::differences(astronomical, unscaled_recording()), std::invalid_argument);
+
+    /* A different length or time alone is enough, and so are plain numbers. */
+    const auto in_kilometers = recording(units::custom(kilometers(1), solar_masses(1), years(1)));
+    const auto in_days = recording(units::custom(au(1), solar_masses(1), days(1)));
+    for (const auto &other : {in_kilometers, in_days, unscaled_recording()})
+    {
+        EXPECT_EQ(refusal(astronomical, other), "Reference units differ");
+    }
+}
+
+/** Positions and velocities have no mass in their units, so the mass unit cannot make them differ. */
+TEST(Differences, IgnoresTheMassUnit)
+{
+    const auto in_solar_masses = recording(units::astronomical);
+    const auto in_kilograms = recording(units::custom(au(1), kilograms(1), years(1)));
+    ASSERT_FALSE(analysis::same_units(in_solar_masses, in_kilograms));
+    const auto [position, velocity] = analysis::differences(in_solar_masses, in_kilograms);
+    constexpr double rounding = 1e-14;
+    EXPECT_LT(std::ranges::max(position), rounding);
+    EXPECT_LT(std::ranges::max(velocity), rounding);
 }
 
 /** One frame with three particles at rest, except for one z position and one y velocity. */
