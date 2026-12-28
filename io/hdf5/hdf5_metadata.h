@@ -6,7 +6,9 @@
 #include "math/throw_if.h"
 #include <concepts>
 #include <cstdint>
+#include <ranges>
 #include <utility>
+#include <vector>
 
 namespace io::detail
 {
@@ -216,13 +218,7 @@ void write_particles(Group particles, const std::vector<nbody::recorded_particle
 {
     using body_type = nbody::recorded_particle<real>;
     const auto column = [&]<typename T>(const char *name, T body_type::*member) {
-        std::vector<T> values;
-        values.reserve(bodies.size());
-        for (const auto &body : bodies)
-        {
-            values.push_back(body.*member);
-        }
-        particles.createDataSet(name, values);
+        particles.createDataSet(name, bodies | std::views::transform(member) | std::ranges::to<std::vector<T>>());
     };
     column(field::name, &body_type::name);
     column(field::mass, &body_type::mass);

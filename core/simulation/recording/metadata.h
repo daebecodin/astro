@@ -6,6 +6,8 @@
 
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -225,14 +227,11 @@ auto make_adaptive_settings(const auto &solver) -> std::optional<adaptive_settin
 template <math::floating_point real>
 auto recorded_particles(const particle::particle_batch<real> &bodies, std::span<const particle::particle_id> ids)
 {
-    std::vector<recorded_particle<real>> result;
-    result.reserve(ids.size());
-    for (const auto id : ids)
-    {
+    const auto describe = [&bodies](particle::particle_id id) {
         const auto i = bodies.slot_for(id);
-        result.push_back({id, bodies.names()[i], bodies.masses()[i], bodies.radii()[i]});
-    }
-    return result;
+        return recorded_particle<real>{id, bodies.names()[i], bodies.masses()[i], bodies.radii()[i]};
+    };
+    return ids | std::views::transform(describe) | std::ranges::to<std::vector>();
 }
 
 inline std::optional<physical_scales> recording_scales(const unit_system &scales)

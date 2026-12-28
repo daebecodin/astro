@@ -4,6 +4,7 @@
 #include "core/simulation/trajectory/chunk.h"
 #include "units/system/output.h"
 
+#include <ranges>
 #include <vector>
 
 namespace astro::nbody
@@ -17,14 +18,9 @@ template <typename History> class physical_frame
 
     template <units::unit_type U, typename Field> auto materialize(const Field &field) const
     {
-        using point = decltype(units::restore<U>(scales_, field.at(0)));
-        std::vector<point> result;
-        result.reserve(history_.particle_count());
-        for (std::size_t i = 0; i < history_.particle_count(); ++i)
-        {
-            result.push_back(units::restore<U>(scales_, field.at(i)));
-        }
-        return result;
+        const auto restored = [&](std::size_t i) { return units::restore<U>(scales_, field.at(i)); };
+        return std::views::iota(0uz, history_.particle_count()) | std::views::transform(restored) |
+               std::ranges::to<std::vector>();
     }
 
     template <typename> friend class physical_trajectory;

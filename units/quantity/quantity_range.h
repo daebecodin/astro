@@ -12,16 +12,7 @@ namespace astro
 /** Explicitly materialize a lazy range. Lvalue inputs are borrowed by transformations. */
 template <std::ranges::input_range Range> [[nodiscard]] auto collect(Range &&range)
 {
-    std::vector<std::ranges::range_value_t<Range>> result;
-    if constexpr (std::ranges::sized_range<Range>)
-    {
-        result.reserve(std::ranges::size(range));
-    }
-    for (auto &&element : range)
-    {
-        result.emplace_back(element);
-    }
-    return result;
+    return std::forward<Range>(range) | std::ranges::to<std::vector>();
 }
 
 namespace detail

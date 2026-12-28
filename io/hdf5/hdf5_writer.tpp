@@ -5,6 +5,10 @@
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 
+#include <cstdint>
+#include <ranges>
+#include <vector>
+
 namespace io
 {
 template <math::floating_point real> void hdf5_writer<real>::initialize(std::span<const id_type> ids, bool velocities)
@@ -26,11 +30,10 @@ template <math::floating_point real> void hdf5_writer<real>::create_datasets(out
     auto [file, policy, datasets, capacity] = out.storage();
     auto &[times, positions, velocities] = datasets;
     file.createAttribute(schema::version_key, schema::version);
-    std::vector<std::uint64_t> values;
-    values.reserve(particle_count());
-    std::ranges::transform(ids(), std::back_inserter(values), &id_type::value);
     file.createGroup(schema::particles);
-    file.createDataSet(schema::ids, values);
+    /* Files always store 64-bit IDs, whatever the width of std::size_t. */
+    file.createDataSet(schema::ids, ids() | std::views::transform(&id_type::value) |
+                                        std::ranges::to<std::vector<std::uint64_t>>());
     const auto compression = policy.compression;
     times = detail::create_series<real>(file, schema::time, {capacity}, compression);
     auto axis = [&](const std::string &name) {

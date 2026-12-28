@@ -3,6 +3,8 @@
 #include "measurements.h"
 #include "math/throw_if.h"
 
+#include <ranges>
+
 namespace astro::analysis::detail
 {
 namespace mech = math::mech;
@@ -106,11 +108,8 @@ template <math::floating_point real> class recorded_system
                               std::ranges::equal(settings.particles, history.ids(), {}, id);
         throw_if(!complete, "System measurements require all particles");
 
-        masses_.reserve(settings.system_size);
-        for (const auto &particle : settings.particles)
-        {
-            masses_.push_back(particle.mass);
-        }
+        masses_ = settings.particles | std::views::transform(&nbody::recorded_particle<real>::mass) |
+                  std::ranges::to<std::vector>();
     }
 
     sample_view<real> at(std::size_t index) const

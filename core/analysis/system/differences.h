@@ -9,6 +9,9 @@
 #include "math/numeric/error.h"
 #include "math/throw_if.h"
 
+#include <ranges>
+#include <vector>
+
 namespace astro::analysis
 {
 /// Allow a small relative rounding error in the representation of the same epoch.
@@ -52,12 +55,8 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
     const auto ids = a.ids();
     throw_if(frames != b.frame_count() || ids.size() != b.particle_count(), "Reference dimensions differ");
     throw_if(!same_units(a, b), "Reference units differ");
-    std::vector<std::size_t> slots;
-    slots.reserve(ids.size());
-    for (const auto id : ids)
-    {
-        slots.push_back(nbody::detail::trajectory_access::slot_for(b, id));
-    }
+    const auto slot_in_b = [&b](auto id) { return nbody::detail::trajectory_access::slot_for(b, id); };
+    const auto slots = ids | std::views::transform(slot_in_b) | std::ranges::to<std::vector>();
 
     state_errors<R> result;
     auto &[positions, velocities] = result;

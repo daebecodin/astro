@@ -10,6 +10,7 @@
 #include "math/throw_if.h"
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 #include <span>
 #include <string>
 #include <tuple>
@@ -46,10 +47,10 @@ template <math::floating_point R> change_summary<R> changes_from_first(std::span
 inline bool dominated(double cost, double error, std::span<const double> runtimes, std::span<const double> errors)
 {
     throw_if(runtimes.size() != errors.size(), "Unpaired benchmark metrics");
-    for (std::size_t i = 0; i < runtimes.size(); ++i)
+    for (const auto &[other_cost, other_error] : std::views::zip(runtimes, errors))
     {
-        const bool no_worse = runtimes[i] <= cost && errors[i] <= error;
-        const bool better = runtimes[i] < cost || errors[i] < error;
+        const bool no_worse = other_cost <= cost && other_error <= error;
+        const bool better = other_cost < cost || other_error < error;
         if (no_worse && better)
         {
             return true;
