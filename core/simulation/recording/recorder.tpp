@@ -177,7 +177,7 @@ template <math::floating_point real> void recorder<real>::initialize(const syste
     const auto source = particles.ids();
     if (selected.empty())
     {
-        all_ids_.assign(source.begin(), source.end());
+        all_ids_.assign_range(source);
     }
     else
     {
@@ -189,12 +189,8 @@ template <math::floating_point real> void recorder<real>::initialize(const syste
 template <math::floating_point real>
 void recorder<real>::resolve_particles(const particle::particle_batch<real> &particles)
 {
-    slots_.clear();
-    slots_.reserve(options_.particles.size());
-    for (const auto id : options_.particles)
-    {
-        slots_.push_back(particles.slot_for(id));
-    }
+    slots_.assign_range(options_.particles |
+                        std::views::transform([&](auto id) { return particles.slot_for(id); }));
     selected_.resize(slots_.size());
 }
 

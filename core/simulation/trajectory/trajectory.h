@@ -191,8 +191,9 @@ template <math::floating_point real = double> class trajectory
     {
         detail::check_frame(index, frame_count_);
         const auto &chunk = chunks_[index / frames_per_chunk_];
-        const auto &field = velocity ? chunk.velocities : chunk.positions;
-        return chunk.grid(field, particle_count()).at(index % frames_per_chunk_, slot);
+        const auto &[x, y, z] = velocity ? chunk.velocities : chunk.positions;
+        const auto entry = index % frames_per_chunk_ * particle_count() + slot;
+        return {x[entry], y[entry], z[entry]};
     }
 
     [[nodiscard]] std::size_t slot_for(particle::particle_id id) const;

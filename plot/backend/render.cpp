@@ -11,7 +11,7 @@
 #include <implot.h>
 #include <implot3d.h>
 
-#include <cstdio>
+#include <format>
 #include <unordered_map>
 
 namespace plots
@@ -287,6 +287,26 @@ void draw_items(const figure &fig, detail::figure_cache &cache, detail::batch &s
     }
 }
 
+/// Draw the scale of the mapped colors, using the figure's number format.
+void draw_colorbar(const figure &fig, const std::string &label, limits range, ImVec2 size, ImPlotColormap map)
+{
+    const auto [lo, hi] = range;
+    const auto numbers = fig.color_format();
+    const auto [mode, digits] = numbers;
+    /* ImPlot takes a printf format, such as "%.3e". */
+    const auto format = std::format("%.{}{}", digits, numbers.specifier());
+    ImGui::PushID("colorbar");
+    if (fig.log_colors())
+    {
+        detail::log_bar(label, lo, hi, size, map, format.c_str());
+    }
+    else
+    {
+        ImPlot::ColormapScale(label.c_str(), lo, hi, size, format.c_str(), 0, map);
+    }
+    ImGui::PopID();
+}
+
 /// Submit a single pane and return its plot rectangle in screen coordinates.
 detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, detail::batch &scratch,
                              detail::linked_axes &links, ImVec2 size, double elapsed, const config &settings)
@@ -337,22 +357,8 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
         }
         if (bar)
         {
-            const auto [lo, hi] = *range;
             ImGui::SameLine();
-            ImGui::PushID("colorbar");
-            const auto numbers = fig.color_format();
-            const auto [mode, digits] = numbers;
-            char fmt[12];
-            std::snprintf(fmt, sizeof(fmt), "%%.%d%c", digits, numbers.specifier());
-            if (fig.log_colors())
-            {
-                detail::log_bar(label, lo, hi, {bar_width, height}, map, fmt);
-            }
-            else
-            {
-                ImPlot::ColormapScale(label.c_str(), lo, hi, {bar_width, height}, fmt, 0, map);
-            }
-            ImGui::PopID();
+            draw_colorbar(fig, label, *range, {bar_width, height}, map);
         }
     }
     ImGui::EndGroup();
@@ -424,18 +430,10 @@ void playback::initialize()
     }
 }
 
-/// Submit one frame to the active host context and optionally omit background fills.
-void playback::draw(bool transparent)
+/// Draw the play button and time slider when enabled, then move the clock by one frame.
+void playback::advance()
 {
-    ImGui::PushID(this);
-    detail::theme_scope theme(settings_, transparent);
-    ImGui::BeginDisabled(!settings_.interactive());
-    if (settings_.panel())
-    {
-        controls();
-    }
-    ImGui::PushID(static_cast<int>(generation_));
-    if (duration_ > 0 && settings_.controls())
+    if (settings_.controls())
     {
         if (ImGui::Button(playing_ ? "Pause" : "Play"))
         {
@@ -453,13 +451,27 @@ void playback::draw(bool transparent)
             playing_ = false;
         }
     }
-    if (duration_ > 0 && playing_)
+    if (playing_)
     {
         elapsed_ = std::min(duration_, elapsed_ + ImGui::GetIO().DeltaTime);
-        if (elapsed_ >= duration_)
-        {
-            playing_ = false;
-        }
+        playing_ = elapsed_ < duration_;
+    }
+}
+
+/// Submit one frame to the active host context and optionally omit background fills.
+void playback::draw(bool transparent)
+{
+    ImGui::PushID(this);
+    detail::theme_scope theme(settings_, transparent);
+    ImGui::BeginDisabled(!settings_.interactive());
+    if (settings_.panel())
+    {
+        controls();
+    }
+    ImGui::PushID(static_cast<int>(generation_));
+    if (duration_ > 0)
+    {
+        advance();
     }
 
     const auto origin = ImGui::GetCursorScreenPos();

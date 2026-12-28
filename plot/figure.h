@@ -1299,7 +1299,7 @@ class matrix : public detail::displayable<matrix>
         for (const auto &row : rows)
         {
             detail::throw_if(!row.size(), "Matrix rows cannot be empty");
-            figures_.insert(figures_.end(), row.begin(), row.end());
+            figures_.append_range(row);
             offsets_.push_back(figures_.size());
             columns_ = std::max(columns_, row.size());
         }

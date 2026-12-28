@@ -5,7 +5,6 @@
 #include "math/throw_if.h"
 
 #include <algorithm>
-#include <numeric>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
@@ -17,8 +16,7 @@ namespace detail
 /** Sort slot numbers so frame data stays in the caller's particle order. */
 inline std::vector<std::size_t> build_slot_index(std::span<const particle::particle_id> ids)
 {
-    std::vector<std::size_t> slots(ids.size());
-    std::iota(slots.begin(), slots.end(), 0uz);
+    auto slots = std::views::iota(0uz, ids.size()) | std::ranges::to<std::vector>();
     const auto id = [ids](std::size_t slot) { return ids[slot]; };
     std::ranges::sort(slots, {}, id);
     const bool duplicate = std::ranges::adjacent_find(slots, {}, id) != slots.end();
@@ -103,10 +101,10 @@ template <math::floating_point real> auto trajectory<real>::frame(std::size_t in
     const auto &chunk = chunks_[index / frames_per_chunk_];
     const auto &[times, pos, vel] = chunk;
     const auto local = index % frames_per_chunk_;
-    frame_type result{times[local], chunk.grid(pos, particle_count()).row(local), {}};
+    frame_type result{times[local], chunk.row(pos, local, particle_count()), {}};
     if (record_velocities_)
     {
-        result.velocities = chunk.grid(vel, particle_count()).row(local);
+        result.velocities = chunk.row(vel, local, particle_count());
     }
     return result;
 }

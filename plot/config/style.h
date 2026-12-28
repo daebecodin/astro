@@ -211,58 +211,25 @@ class style
     {
         const auto &[color, width, opacity, shape, radius, pattern, fill, edge, marker_width, marker_opacity, interval,
                      offset, hollow] = overrides;
-        if (color)
-        {
-            color_ = color;
-        }
-        if (width)
-        {
-            width_ = width;
-        }
-        if (opacity)
-        {
-            opacity_ = opacity;
-        }
-        if (shape)
-        {
-            shape_ = shape;
-        }
-        if (radius)
-        {
-            radius_ = radius;
-        }
-        if (pattern)
-        {
-            pattern_ = pattern;
-        }
-        if (fill)
-        {
-            fill_ = fill;
-        }
-        if (edge)
-        {
-            edge_ = edge;
-        }
-        if (marker_width)
-        {
-            marker_width_ = marker_width;
-        }
-        if (marker_opacity)
-        {
-            marker_opacity_ = marker_opacity;
-        }
-        if (interval)
-        {
-            interval_ = interval;
-        }
-        if (offset)
-        {
-            offset_ = offset;
-        }
-        if (hollow)
-        {
-            hollow_ = hollow;
-        }
+        const auto replace = [](auto &current, const auto &chosen) {
+            if (chosen)
+            {
+                current = chosen;
+            }
+        };
+        replace(color_, color);
+        replace(width_, width);
+        replace(opacity_, opacity);
+        replace(shape_, shape);
+        replace(radius_, radius);
+        replace(pattern_, pattern);
+        replace(fill_, fill);
+        replace(edge_, edge);
+        replace(marker_width_, marker_width);
+        replace(marker_opacity_, marker_opacity);
+        replace(interval_, interval);
+        replace(offset_, offset);
+        replace(hollow_, hollow);
     }
 
   private:

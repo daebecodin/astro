@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <mdspan>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -32,33 +31,12 @@ template <math::floating_point real> struct chunk_type
     vec3_soa<real> positions;
     vec3_soa<real> velocities;
 
-    /** A chunk is rectangular. Each axis has its own [frame, particle] buffer. */
-    using axis = std::mdspan<const real, std::dextents<std::size_t, 2>>;
-    struct coordinates
-    {
-        axis x, y, z;
-
-        [[nodiscard]] vec3<real> at(std::size_t frame, std::size_t slot) const
-        {
-            throw_if<std::out_of_range>(frame >= x.extent(0) || slot >= x.extent(1), "Unknown trajectory coordinate");
-            return {x[frame, slot], y[frame, slot], z[frame, slot]};
-        }
-
-        [[nodiscard]] vec3_soa_view<real> row(std::size_t frame) const
-        {
-            check_frame(frame, x.extent(0));
-            const auto slice = [frame](axis a) -> std::span<const real> {
-                return {a.data_handle() + frame * a.stride(0), a.extent(1)};
-            };
-            return {slice(x), slice(y), slice(z)};
-        }
-    };
-
-    [[nodiscard]] coordinates grid(const vec3_soa<real> &field, std::size_t particles) const
+    /** Borrow one frame of a field. Frames lie one after another, each with one entry per particle. */
+    [[nodiscard]] static vec3_soa_view<real> row(const vec3_soa<real> &field, std::size_t frame, std::size_t particles)
     {
         const auto &[x, y, z] = field;
-        const auto rows = times.size();
-        return {axis{x.data(), rows, particles}, axis{y.data(), rows, particles}, axis{z.data(), rows, particles}};
+        const auto slice = [&](std::span<const real> axis) { return axis.subspan(frame * particles, particles); };
+        return {slice(x), slice(y), slice(z)};
     }
 
     /** Budget one timestamp and three or six coordinates per particle per frame. */

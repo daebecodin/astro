@@ -4,7 +4,8 @@
 #include "core/physics/mechanics/mechanics.h"
 #include "math/throw_if.h"
 
-#include <numeric>
+#include <algorithm>
+#include <functional>
 
 namespace astro::particle
 {
@@ -29,7 +30,7 @@ std::vector<particle_id> particle_batch<real>::add(particle_id primary, const pa
     const auto &[pos, vel] = subsystem.initial_state();
     const auto source_center = math::mech::center_of_mass(masses, pos);
     const auto source_drift = math::mech::center_of_mass_velocity(masses, vel);
-    const auto total = std::accumulate(masses.begin(), masses.end(), real{});
+    const auto total = std::ranges::fold_left(masses, real{}, std::plus{});
     const auto [center, drift] = orbital_state(primary, scales.mass(total), orbit);
 
     return add_many(subsystem.size(), [&](auto i) {

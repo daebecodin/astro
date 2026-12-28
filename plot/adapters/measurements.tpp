@@ -105,23 +105,12 @@ series measurements<R>::drift(std::string name, std::string unit, auto project) 
 template <math::floating_point R>
 group measurements<R>::components(std::string name, std::string unit, auto project) const
 {
-    auto component = [&](std::string axis, auto select) {
-        return column(axis, unit, [&](const auto &frame) { return select(project(frame)); });
+    using vector = astro::vec3<R>;
+    const auto component = [&](std::string axis, R vector::*coordinate) {
+        return column(std::move(axis), unit, [&](const auto &frame) { return project(frame).*coordinate; });
     };
-    return group(name, {component(detail::axis_names[0],
-                                  [](auto v) {
-                                      const auto [x, y, z] = v;
-                                      return x;
-                                  }),
-                        component(detail::axis_names[1],
-                                  [](auto v) {
-                                      const auto [x, y, z] = v;
-                                      return y;
-                                  }),
-                        component(detail::axis_names[2], [](auto v) {
-                            const auto [x, y, z] = v;
-                            return z;
-                        })});
+    const auto &[x, y, z] = detail::axis_names;
+    return group(name, {component(x, &vector::x), component(y, &vector::y), component(z, &vector::z)});
 }
 
 /// Return the sum of one half mass times speed squared in the recorded frame.

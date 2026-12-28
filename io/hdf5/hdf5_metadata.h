@@ -261,9 +261,9 @@ template <math::floating_point real> auto read_particles(const Group &particles,
     const auto radii = column<real>(particles, field::radius, ids.size());
     std::vector<nbody::recorded_particle<real>> bodies;
     bodies.reserve(ids.size());
-    for (std::size_t i = 0; i < ids.size(); ++i)
+    for (auto &&[id, name, mass, radius] : std::views::zip(ids, names, masses, radii))
     {
-        bodies.push_back({ids[i], std::move(names[i]), masses[i], radii[i]});
+        bodies.push_back({id, std::move(name), mass, radius});
     }
     return bodies;
 }

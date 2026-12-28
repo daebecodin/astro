@@ -229,7 +229,7 @@ real gaussian(real mean, real sigma, generator &engine)
 template <math::floating_point real> constexpr real mean(std::span<const real> values)
 {
     detail::check_observations(values);
-    real sum{std::accumulate(values.begin(), values.end(), real{})};
+    const real sum = std::ranges::fold_left(values, real{}, std::plus{});
     return sum / static_cast<real>(values.size());
 }
 
@@ -238,7 +238,7 @@ template <math::floating_point real> constexpr real median(std::span<const real>
 {
     detail::check_observations(values);
     std::vector<real> sorted(values.begin(), values.end());
-    std::sort(sorted.begin(), sorted.end());
+    std::ranges::sort(sorted);
 
     std::size_t middle{sorted.size() / 2uz};
     if (detail::even_count(sorted.size()))
@@ -285,7 +285,10 @@ template <math::floating_point real, std::size_t N>
 constexpr std::array<real, N> quantiles(std::span<const real> values, const std::array<real, N> &ranks)
 {
     detail::check_observations(values);
-    std::ranges::for_each(ranks, [](real p) { detail::check_rank(p); });
+    for (const real p : ranks)
+    {
+        detail::check_rank(p);
+    }
 
     std::vector<real> sorted(values.begin(), values.end());
     std::ranges::sort(sorted);

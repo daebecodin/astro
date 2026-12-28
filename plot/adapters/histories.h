@@ -7,6 +7,7 @@
 #include "measurements.h"
 #include "core/analysis/system/differences.h"
 #include "namespaces.h"
+#include <algorithm>
 #include <format>
 #include <ranges>
 
@@ -82,7 +83,7 @@ template <class R = double> class comparison
         auto fig = figure::xy();
         for (const auto &run : runs_)
         {
-            const series values = std::invoke(project, run);
+            const series values = project(run);
             if (fig.lines().empty())
             {
                 fig.ylabel(values.name()).title(values.name());
@@ -269,7 +270,7 @@ template <class R = double> class comparison
     /// Check the legend namespace before adding a run.
     bool contains(std::string_view label) const
     {
-        return std::ranges::find(runs_, label, &entry::label) != runs_.end();
+        return std::ranges::contains(runs_, label, &entry::label);
     }
 };
 

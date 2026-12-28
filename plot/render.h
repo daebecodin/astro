@@ -90,6 +90,8 @@ class playback
     unsigned generation_{};
     /// Edit playback and pane settings in the built-in research interface.
     void controls();
+    /// Draw the playback controls and move the clock by one frame.
+    void advance();
     /// Prepare per-pane caches, shared navigation and legend membership.
     void initialize();
     std::vector<detail::figure_cache> figures_;

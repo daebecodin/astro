@@ -10,6 +10,7 @@
 #include "namespaces.h"
 #include <array>
 #include <format>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -238,12 +239,8 @@ template <> class comparison<void>
     group energy_error() const
     {
         (void)time();
-        std::vector<series> errors;
-        for (const auto &run : runs_)
-        {
-            errors.push_back(run.energy_error());
-        }
-        return group("Signed relative energy error", std::move(errors));
+        return group("Signed relative energy error",
+                     runs_ | std::views::transform(&bench_series::energy_error) | std::ranges::to<std::vector>());
     }
 };
 /// A benchmark owns projected trial data and supports wall-time plots.

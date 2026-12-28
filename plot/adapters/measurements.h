@@ -8,6 +8,7 @@
 #include "namespaces.h"
 #include "trajectory.h"
 
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -86,13 +87,9 @@ inline series numeric_column(std::string name, const auto &values, std::string u
     {
         throw std::invalid_argument("No recorded samples for " + name);
     }
-    std::vector<double> data;
-    data.reserve(values.size());
-    for (const auto &value : values)
-    {
-        data.push_back(trajectory::detail::coordinate(value));
-    }
-    return series(std::move(name), std::move(data), std::move(unit));
+    const auto plotted = [](const auto &value) { return trajectory::detail::coordinate(value); };
+    return series(std::move(name), values | std::views::transform(plotted) | std::ranges::to<std::vector>(),
+                  std::move(unit));
 }
 } // namespace detail
 

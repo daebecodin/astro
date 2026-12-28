@@ -18,7 +18,7 @@ template <math::floating_point real> void hdf5_writer<real>::initialize(std::spa
     astro::throw_if<std::logic_error>(particle_count(), "Writer already initialized");
     astro::throw_if(ids.empty(), "Empty particle selection");
     nbody::detail::build_slot_index(ids);
-    ids_.assign(ids.begin(), ids.end());
+    ids_.assign_range(ids);
     velocities_ = velocities;
     capacity = chunk_type::capacity(ids.size(), velocities);
     commit([&] { create_datasets(out); });

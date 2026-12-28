@@ -251,12 +251,8 @@ template <class Real> double coordinate(const std::optional<Real> &value)
 /// Convert recorded epochs once without retaining a reference to the source.
 inline series timeline(std::size_t count, const std::string &unit, auto epoch)
 {
-    std::vector<double> times;
-    times.reserve(count);
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        times.push_back(coordinate(epoch(i)));
-    }
+    const auto plotted = [&](std::size_t i) { return coordinate(epoch(i)); };
+    auto times = std::views::iota(0uz, count) | std::views::transform(plotted) | std::ranges::to<std::vector>();
     return series("Time", std::move(times), unit);
 }
 
@@ -295,6 +291,20 @@ template <std::size_t... axes> auto project_path(const auto &path, std::size_t c
     return columns;
 }
 
+/// Animate a figure on the recording's clock. In-memory paths carry no times, so the source must supply them.
+void add_timeline(auto &fig, const auto &source, const auto &path, const std::string &unit)
+{
+    if constexpr (requires { source.time(0); })
+    {
+        fig.timeline(timeline(source.frame_count(), unit, [&](auto i) { return source.time(i); }));
+    }
+    else if constexpr (!std::ranges::input_range<decltype(path)>)
+    {
+        const auto &[times, positions] = path;
+        fig.timeline(timeline(times.size(), unit, [&](auto i) { return times[i]; }));
+    }
+}
+
 /// Build equal-scale paths with stable particle colors and optional physical units.
 template <const units::length *Unit, std::size_t... axes, class Builder>
 Builder project(const recording auto &source, Builder fig, std::string_view prefix = {})
@@ -316,26 +326,15 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         const auto &path = source.path(body);
         if (fig.lines().empty())
         {
-            if constexpr (requires { source.time(0); })
-            {
-                fig.timeline(timeline(n, time_unit, [&](auto i) { return source.time(i); }));
-            }
-            else if constexpr (!std::ranges::input_range<decltype(path)>)
-            {
-                const auto &[times, positions] = path;
-                fig.timeline(timeline(times.size(), time_unit, [&](auto i) { return times[i]; }));
-            }
+            add_timeline(fig, source, path, time_unit);
         }
         auto columns = project_path<axes...>(path, n);
         if constexpr (Unit != nullptr)
         {
             const auto scales = physical_units(source);
-            for (auto &column : columns)
+            for (auto &value : columns | std::views::join)
             {
-                for (auto &value : column)
-                {
-                    value = scales.template restore<*Unit>(value).value();
-                }
+                value = scales.template restore<*Unit>(value).value();
             }
         }
         /* Each column is finished here, so the series below take the buffers instead of copying them. */

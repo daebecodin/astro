@@ -10,6 +10,48 @@
 
 namespace plots::detail
 {
+namespace
+{
+/** Corners evenly spaced around a circle. Angles are in radians and grow clockwise on the screen. */
+struct outline
+{
+    static constexpr float quarter = std::numbers::pi_v<float> / 2;
+
+    int corners;
+    float angle{-quarter}; /**< Direction of the first corner. The default points up. */
+    float scale{1};        /**< Circle radius relative to the marker radius. */
+};
+
+/// Describe the markers drawn as a filled polygon. The others have no outline.
+constexpr std::optional<outline> polygon(marker shape)
+{
+    constexpr float quarter = outline::quarter;
+    switch (shape)
+    {
+    case marker::square:
+        return outline{4, quarter / 2, 1.414f}; /* √2 makes the half side equal the radius. */
+    case marker::diamond:
+        return outline{4};
+    case marker::up:
+        return outline{3};
+    case marker::down:
+        return outline{3, quarter};
+    case marker::left:
+        return outline{3, 2 * quarter};
+    case marker::right:
+        return outline{3, 0};
+    case marker::star:
+        return outline{10};
+    case marker::pentagon:
+        return outline{5};
+    case marker::hexagon:
+        return outline{6};
+    default:
+        return std::nullopt;
+    }
+}
+} // namespace
+
 /** Shared geometry for 2D plot symbols and legend samples. */
 void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &appearance, ImU32 color, float radius)
 {
@@ -26,87 +68,62 @@ void draw_symbol(ImDrawList &list, ImVec2 center, marker shape, const style &app
     const auto fill = appearance.is_hollow() ? 0u : paint(appearance.marker_fill());
     const float width = appearance.marker_width().value_or(line_width(appearance));
     const auto bar = [&](float dx, float dy) { list.AddLine({x - dx, y - dy}, {x + dx, y + dy}, edge, width); };
-    constexpr float pi = std::numbers::pi_v<float>;
     constexpr float diagonal = .707f;  /* 1/√2, so a cross reaches the same radius as a plus. */
     constexpr float star_inner = .42f; /* Inner corners of a star relative to its points. */
-    int count = 0;
-    float angle = -pi / 2;
+    if (const auto corners = polygon(shape))
+    {
+        const auto &[count, angle, scale] = *corners;
+        std::array<ImVec2, 10> points;
+        for (int i = 0; i < count; ++i)
+        {
+            const float theta = angle + 2 * std::numbers::pi_v<float> * i / count;
+            const float r = shape == marker::star && i % 2 ? star_inner * radius : scale * radius;
+            points[i] = on_circle(center, r, theta);
+        }
+        if (shape == marker::star)
+        {
+            list.AddConcavePolyFilled(points.data(), count, fill);
+        }
+        else
+        {
+            list.AddConvexPolyFilled(points.data(), count, fill);
+        }
+        list.AddPolyline(points.data(), count, edge, width, ImDrawFlags_Closed);
+        return;
+    }
+    const auto upright = [&] {
+        bar(0, radius);
+        bar(radius, 0);
+    };
+    const auto diagonals = [&] {
+        bar(radius * diagonal, radius * diagonal);
+        bar(radius * diagonal, -radius * diagonal);
+    };
     switch (shape)
     {
-    case marker::none:
-        return;
     case marker::circle:
         list.AddCircleFilled(center, radius, fill);
         list.AddCircle(center, radius, edge, 0, width);
-        return;
+        break;
     case marker::vertical:
         bar(0, radius);
-        return;
+        break;
     case marker::horizontal:
         bar(radius, 0);
-        return;
+        break;
     case marker::plus:
-    case marker::asterisk:
-        bar(0, radius);
-        bar(radius, 0);
-        if (shape == marker::plus)
-        {
-            return;
-        }
-        [[fallthrough]];
+        upright();
+        break;
     case marker::cross:
-        bar(radius * diagonal, radius * diagonal);
-        bar(radius * diagonal, -radius * diagonal);
-        return;
-    case marker::square:
-        count = 4;
-        angle = pi / 4;
-        radius *= 1.414f; /* √2 makes the half side equal the radius. */
+        diagonals();
         break;
-    case marker::diamond:
-        count = 4;
+    case marker::asterisk:
+        upright();
+        diagonals();
         break;
-    case marker::up:
-        count = 3;
-        break;
-    case marker::down:
-        count = 3;
-        angle = pi / 2;
-        break;
-    case marker::left:
-        count = 3;
-        angle = pi;
-        break;
-    case marker::right:
-        count = 3;
-        angle = 0;
-        break;
-    case marker::star:
-        count = 10;
-        break;
-    case marker::pentagon:
-        count = 5;
-        break;
-    case marker::hexagon:
-        count = 6;
+    default:
         break;
     }
-    std::array<ImVec2, 10> points;
-    for (int i = 0; i < count; ++i)
-    {
-        const float theta = angle + 2 * pi * i / count;
-        const float r = shape == marker::star && i % 2 ? star_inner * radius : radius;
-        points[i] = on_circle(center, r, theta);
-    }
-    if (shape == marker::star)
-    {
-        list.AddConcavePolyFilled(points.data(), count, fill);
-    }
-    else
-    {
-        list.AddConvexPolyFilled(points.data(), count, fill);
-    }
-    list.AddPolyline(points.data(), count, edge, width, ImDrawFlags_Closed);
 }
 
 namespace

@@ -20,6 +20,13 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Give each function one job. Aim for 5–8 lines of logic when practical. Prefer
   non-member, non-friend helpers when public access suffices. Keep declarations
   in `.h` files and move longer template definitions into matching `.tpp` files.
+- Use a newer C++ feature, or any library feature, only where it makes the code
+  easier to read and costs nothing at run time. A plain loop is right when it is
+  just as clear. Measure before changing code that runs for every step, frame or
+  sample.
+- Build a list with `| std::ranges::to<std::vector>()` when each element comes from
+  one input element. Fill a container from a whole range with `assign_range` or
+  `append_range`. Keep a loop when it fills several lists or can stop early.
 - Default to structured bindings when reading or updating multiple fields of
   the same object, including grouped results and records reached through pointers.
   Bind once per scope and use the bound names consistently. Direct access is
@@ -172,9 +179,9 @@ Paths, diagnostic columns, named unit conversions, `value` and `si` over ranges 
 Keep the source alive and unmoved while borrowing it. Obtain a new view after replacing
 the source or changing its metadata. A path keeps its original frame count. Use
 `collect` for an independent vector. Frame `positions()` and `velocities()` materialize
-owned arrays in recorded ID order. Each trajectory chunk uses three read-only
-`std::mdspan` views per coordinate field indexed by local frame and particle slot.
-Chunks remain separate allocations. The trajectory does not flatten them.
+owned arrays in recorded ID order. Each trajectory chunk stores its frames one after
+another, so a particle's entry is `frame * particle_count + slot`. Chunks remain
+separate allocations. The trajectory does not flatten them.
 
 ## Physical units and gravity settings
 
