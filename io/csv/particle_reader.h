@@ -6,6 +6,7 @@
 #include "columns.h"
 #include "core/particle/particle_batch.h"
 #include "csv_reader.h"
+#include "file_units.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include "number_columns.h"
@@ -21,9 +22,10 @@
 
 namespace io::detail
 {
-/** Where a file keeps each property of a particle. */
+/** Where a file keeps each property of a particle, and the units that the numbers get. */
 template <math::floating_point R> struct particle_columns
 {
+    astro::unit_system units;
     std::optional<std::size_t> id;
     std::optional<std::size_t> name;
     number_column<R> mass;
@@ -55,13 +57,16 @@ template <math::floating_point R>
     return result;
 }
 
-/** Find every column in the first line. */
+/** Find every column in the first line. If `units` is empty, those of the file are used. */
 template <math::floating_point R>
-[[nodiscard]] particle_columns<R> find_particle_columns(const csv_reader &file, const astro::unit_system &batch)
+[[nodiscard]] particle_columns<R> find_particle_columns(const csv_reader &file,
+                                                        const std::optional<astro::unit_system> &units)
 {
     check_labels(file, csv_schema::particle_columns);
+    const auto batch = units ? *units : particle_units(file);
     const auto length = [&](std::size_t index) { return make_column<R>(file, index, batch, length_conversion); };
-    return {.id = file.find(csv_schema::id),
+    return {.units = batch,
+            .id = file.find(csv_schema::id),
             .name = file.find(csv_schema::name),
             .mass = mass_column<R>(file, batch),
             .radius = file.find(csv_schema::radius).transform(length),
@@ -88,10 +93,10 @@ template <math::floating_point R>
 /** Load all particles of a file. The batch orders them by ID. */
 template <math::floating_point R>
 [[nodiscard]] particle::particle_batch<R> load_particles(const std::filesystem::path &path,
-                                                         const astro::unit_system &batch)
+                                                         const std::optional<astro::unit_system> &units)
 {
     csv_reader file(path);
-    const auto columns = find_particle_columns<R>(file, batch);
+    const auto columns = find_particle_columns<R>(file, units);
     std::vector<particle::particle_id> ids;
     std::vector<particle::particle<R>> bodies;
     std::unordered_map<std::size_t, std::size_t> id_lines;
@@ -106,6 +111,7 @@ template <math::floating_point R>
         ids.push_back(id);
         bodies.push_back(read_particle(file, columns));
     }
-    return particle::particle_batch<R>::restore(batch, ids, [&](std::size_t i) { return std::move(bodies[i]); });
+    const auto body_at = [&](std::size_t i) { return std::move(bodies[i]); };
+    return particle::particle_batch<R>::restore(columns.units, ids, body_at);
 }
 } // namespace io::detail

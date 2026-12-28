@@ -32,14 +32,14 @@ template <math::floating_point real = double> class trajectory
 
     [[nodiscard]] bool has_physical_units() const noexcept
     {
-        return metadata_ && metadata_->settings && metadata_->settings->references.has_value();
+        return scales().has_value();
     }
 
     /** Restore numerical reference scales. Original display labels live in metadata. */
     [[nodiscard]] unit_system units() const
     {
         throw_if(!has_physical_units(), "Missing trajectory reference scales");
-        return metadata_->settings->references->system();
+        return scales()->system();
     }
 
     [[nodiscard]] real mass(particle::particle_id id) const
@@ -165,6 +165,11 @@ template <math::floating_point real = double> class trajectory
     friend struct detail::trajectory_access;
     friend physical_view;
 
+    /** A recorded run keeps its scales in the settings. A CSV file has none, but can name its units. */
+    [[nodiscard]] const std::optional<physical_scales> &scales() const noexcept
+    {
+        return metadata_ && metadata_->settings ? metadata_->settings->references : scales_;
+    }
     const recorded_particle<real> &body(particle::particle_id id) const
     {
         const auto slot = slot_for(id);
@@ -180,6 +185,7 @@ template <math::floating_point real = double> class trajectory
     diagnostic_history<real> diagnostics_;
     diagnostic_options manual_diagnostics_{};
     std::optional<run_metadata<real>> metadata_;
+    std::optional<physical_scales> scales_;
     std::vector<chunk_type> chunks_;
     std::vector<particle::particle_id> ids_;
     std::vector<std::size_t> slots_by_id_;
@@ -225,6 +231,13 @@ struct detail::trajectory_access
         {
             history.manual_diagnostics_ = options;
         }
+    }
+
+    /** Set the scales of a trajectory without run settings. */
+    template <math::floating_point real>
+    static void set_scales(trajectory<real> &history, const std::optional<physical_scales> &scales)
+    {
+        history.scales_ = scales;
     }
 
     template <math::floating_point real> static void append(trajectory<real> &history, chunk_type<real> &&chunk)

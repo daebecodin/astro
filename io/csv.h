@@ -11,6 +11,7 @@
 #include "io/namespaces.h"
 
 #include <filesystem>
+#include <optional>
 #include <ostream>
 #include <utility>
 
@@ -36,6 +37,7 @@ namespace io
  *
  *     const auto history = sim.run(years(1));
  *     io::csv("orbit.csv").write(history);
+ *     const auto copy = io::csv("orbit.csv").read();
  *
  * Creating the object does not touch the disk. Existing files are never replaced unless
  * `overwrite` is set.
@@ -56,44 +58,50 @@ class csv
     }
 
     /**
-     * Read one particle per line into a batch with these units.
+     * Read one particle per line.
      *
      * - The first line names the columns, in any order. Mass, position and velocity are required.
      *   Without an `id` column, the particles are numbered from zero.
-     * - A column can name its unit, as in `x [AU]`. Without one, its numbers use `units`.
-     * - A `gm` column with G times the mass can replace the `mass` column.
+     * - Without `units`, the batch uses those of `mass`, `x` and `vx`. Every column then has to name
+     *   its unit, as in `x [AU]`, and the velocity needs the same length as the position. Otherwise
+     *   this throws, because G depends on the units and a guess could change the physics.
+     * - With `units`, the batch uses these. Columns that name a unit are converted, and plain numbers
+     *   already use them.
+     * - A `gm` column with G times the mass can replace the `mass` column. It needs `units`.
      * - Positions and velocities are taken as written, without moving the center of mass.
      *
      * A problem in the file throws std::invalid_argument. The message names the line and the column.
      */
     template <math::floating_point R = double>
-    [[nodiscard]] particle::particle_batch<R> load(astro::unit_system units) const
+    [[nodiscard]] particle::particle_batch<R> load(std::optional<astro::unit_system> units = {}) const
     {
         return detail::load_particles<R>(path_, units);
     }
 
     /**
-     * Read a trajectory with one line per particle and time, converted to these units.
+     * Read a trajectory with one line per particle and time, in the units of the file.
      *
      * - Every time needs the same particles, in any order, and the times must increase.
      * - `time` and the position are required. The velocity is optional, but only as a whole.
      * - Without an `id` column, the particles of each time are numbered from zero.
-     * - Units and errors work as in load().
+     * - The units are those of `time` and `x`. Other columns are converted to them. The file has to
+     *   name all of its units or none, and without any the numbers stay plain.
      *
-     * A CSV file has no run settings, and without them a trajectory has no names, masses or units.
-     * Frames, paths, plots and distances still work. Energies and physical(history) do not, so save
-     * the run as HDF5 for those.
+     * The trajectory knows its units, so physical(history) converts times, positions and velocities.
+     * Names and masses belong to the run settings, which a CSV file does not have. Energies therefore
+     * throw, so save the run as HDF5 for those.
      */
-    template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read(astro::unit_system units) const
+    template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read() const
     {
-        return detail::load_trajectory<R>(path_, units);
+        return detail::load_trajectory<R>(path_);
     }
 
     /**
      * Write one particle per line, in the units of the batch.
      *
-     * Loading the file with the same units returns exactly the same numbers. A unit without a common
-     * symbol, such as a normalized one, is not named in the file and cannot be checked later.
+     * The file names these units, and load() then returns exactly the same batch. If one of them has no
+     * common symbol, as in a normalized system, the file holds plain numbers instead. Pass the same
+     * units to load() in that case, because nothing can check them.
      *
      * A failed write throws std::filesystem::filesystem_error and leaves no partial file. With
      * `overwrite`, the previous file is erased first, so it is lost in that case.
@@ -107,8 +115,9 @@ class csv
     /**
      * Write one line per particle and saved time, in the units of the recording.
      *
-     * Names and velocities are written if they were recorded. Masses, diagnostics and run settings
-     * are not, so use HDF5 to continue or reuse a run. Files and errors work as above.
+     * The units are named as above. Names and velocities are written if they were recorded. Masses,
+     * diagnostics and run settings are not, so use HDF5 to continue or reuse a run. Files and errors
+     * work as above.
      */
     template <math::floating_point R> void write(const nbody::trajectory<R> &history, csv_options options = {}) const
     {

@@ -6,6 +6,7 @@
 #include "columns.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "csv_reader.h"
+#include "file_units.h"
 #include "io/namespaces.h"
 #include "number_columns.h"
 
@@ -21,10 +22,11 @@
 
 namespace io::detail
 {
-/** Where a file keeps each part of a trajectory. */
+/** Where a file keeps each part of a trajectory, and the units that the numbers get. */
 template <math::floating_point R> struct trajectory_columns
 {
-    number_column<R> time;
+    astro::unit_system units;
+    std::size_t time; /**< Its unit is always the one of the trajectory, so it needs no conversion. */
     std::optional<std::size_t> id;
     std::optional<std::size_t> name;
     axis_columns<R> position;
@@ -32,19 +34,20 @@ template <math::floating_point R> struct trajectory_columns
 };
 
 /** Find every column in the first line. One velocity column requires the other two. */
-template <math::floating_point R>
-[[nodiscard]] trajectory_columns<R> find_trajectory_columns(const csv_reader &file, const astro::unit_system &batch)
+template <math::floating_point R> [[nodiscard]] trajectory_columns<R> find_trajectory_columns(const csv_reader &file)
 {
     check_labels(file, csv_schema::trajectory_columns);
+    const auto units = trajectory_units(file);
     const auto exists = [&](std::string_view name) { return file.find(name).has_value(); };
-    trajectory_columns<R> result{.time = make_column<R>(file, file.require(csv_schema::time), batch, time_conversion),
+    trajectory_columns<R> result{.units = units,
+                                 .time = file.require(csv_schema::time),
                                  .id = file.find(csv_schema::id),
                                  .name = file.find(csv_schema::name),
-                                 .position = make_axes<R>(file, csv_schema::position, batch, length_conversion),
+                                 .position = make_axes<R>(file, csv_schema::position, units, length_conversion),
                                  .velocity = {}};
     if (std::ranges::any_of(csv_schema::velocity, exists))
     {
-        result.velocity = make_axes<R>(file, csv_schema::velocity, batch, velocity_conversion);
+        result.velocity = make_axes<R>(file, csv_schema::velocity, units, velocity_conversion);
     }
     return result;
 }
@@ -75,7 +78,7 @@ template <math::floating_point R> class frame_reader
 
     [[nodiscard]] R read_time() const
     {
-        return read_number(file_, columns_.time);
+        return read_plain_number<R>(file_, columns_.time);
     }
 
     void add_particle(particle::particle_id id, std::string_view name)
@@ -149,7 +152,7 @@ template <math::floating_point R> class frame_reader
     void read_frame()
     {
         time_ = read_time();
-        time_text_ = file_.text(columns_.time.index);
+        time_text_ = file_.text(columns_.time);
         std::ranges::fill(lines_, 0uz);
         for (std::size_t i = 0; more_lines_ && read_time() == time_; ++i)
         {
@@ -161,8 +164,8 @@ template <math::floating_point R> class frame_reader
 
   public:
     /** Open a file and read its first time. */
-    frame_reader(const std::filesystem::path &path, const astro::unit_system &batch)
-        : file_(path), columns_(find_trajectory_columns<R>(file_, batch)), more_lines_(file_.next())
+    explicit frame_reader(const std::filesystem::path &path)
+        : file_(path), columns_(find_trajectory_columns<R>(file_)), more_lines_(file_.next())
     {
         if (!more_lines_)
         {
@@ -180,6 +183,11 @@ template <math::floating_point R> class frame_reader
     [[nodiscard]] bool has_velocities() const
     {
         return columns_.velocity.has_value();
+    }
+
+    [[nodiscard]] const astro::unit_system &units() const
+    {
+        return columns_.units;
     }
 
     [[nodiscard]] R time() const
@@ -202,7 +210,7 @@ template <math::floating_point R> class frame_reader
         }
         if (read_time() <= time_)
         {
-            file_.fail("The times must increase. Sort the lines by time", columns_.time.index);
+            file_.fail("The times must increase. Sort the lines by time", columns_.time);
         }
         read_frame();
         return true;
@@ -210,11 +218,11 @@ template <math::floating_point R> class frame_reader
 };
 
 /** Load all times of a file. */
-template <math::floating_point R>
-[[nodiscard]] nbody::trajectory<R> load_trajectory(const std::filesystem::path &path, const astro::unit_system &batch)
+template <math::floating_point R> [[nodiscard]] nbody::trajectory<R> load_trajectory(const std::filesystem::path &path)
 {
-    frame_reader<R> frames(path, batch);
+    frame_reader<R> frames(path);
     nbody::trajectory<R> history(frames.ids(), frames.has_velocities());
+    nbody::detail::trajectory_access::set_scales(history, nbody::detail::recording_scales(frames.units()));
     do
     {
         history.append(frames.time(), frames.state());

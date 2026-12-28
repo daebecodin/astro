@@ -94,8 +94,14 @@ template <math::floating_point R>
     return {read_number(file, x), read_number(file, y), read_number(file, z)};
 }
 
+/** Read a number in the current line that needs no conversion. */
+template <math::arithmetic T> [[nodiscard]] T read_plain_number(const csv_reader &file, std::size_t column)
+{
+    return file.in_column(column, [&] { return parse_number<T>(file.text(column)); });
+}
+
 [[nodiscard]] inline particle::particle_id read_id(const csv_reader &file, std::size_t column)
 {
-    return {file.in_column(column, [&] { return parse_number<std::size_t>(file.text(column)); })};
+    return {read_plain_number<std::size_t>(file, column)};
 }
 } // namespace io::detail

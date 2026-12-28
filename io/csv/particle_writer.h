@@ -15,10 +15,11 @@
 
 namespace io::detail
 {
-/** Label the columns in the order of write_rows(), with the units of the batch. */
+/** Label the columns in the order of write_rows(), with the units of the batch if all have a symbol. */
 [[nodiscard]] inline std::vector<std::string> particle_labels(const astro::unit_system &batch)
 {
-    const auto [length, mass, time, velocity] = symbols_of(batch);
+    const auto symbols = symbols_of(batch);
+    const auto [length, mass, time, velocity] = symbols.mass.empty() ? unit_symbols{} : symbols;
     std::vector labels{std::string(csv_schema::id), std::string(csv_schema::name), column_label(csv_schema::mass, mass),
                        column_label(csv_schema::radius, length)};
     append_axes(labels, csv_schema::position, length);

@@ -17,7 +17,7 @@
 #endif
 
 /* Most tests use double. This builds loading and saving for float as well. */
-template astro::particle::particle_batch<float> io::csv::load<float>(astro::unit_system) const;
+template astro::particle::particle_batch<float> io::csv::load<float>(std::optional<astro::unit_system>) const;
 template void io::csv::write<float>(const astro::particle::particle_batch<float> &, io::csv_options) const;
 
 namespace
@@ -39,7 +39,7 @@ class CsvTest : public ::testing::Test
     }
 
     /** Load particles from a file with this text. */
-    particle_batch<> load(const std::string &text, unit_system units = units::astronomical) const
+    particle_batch<> load(const std::string &text, std::optional<unit_system> units = units::astronomical) const
     {
         std::ofstream(path, std::ios::binary) << text;
         return file.load(units);
@@ -49,7 +49,7 @@ class CsvTest : public ::testing::Test
     nbody::trajectory<> read(const std::string &text) const
     {
         std::ofstream(path, std::ios::binary) << text;
-        return file.read(units::astronomical);
+        return file.read();
     }
 
     /** Return the message for a file that must be refused, without the path. */
@@ -110,6 +110,37 @@ TEST_F(CsvTest, ConvertsTheUnitOfEachColumn)
     auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
     EXPECT_EQ(sim.state().pos.at(0), (vec3<double>{0, 0, 0}));
     EXPECT_EQ(sim.run(days(2)).frame_count(), 3u);
+}
+
+/** Without a choice, the first column of each kind decides. The result is the same as choosing its unit. */
+TEST_F(CsvTest, UsesTheUnitsOfTheFile)
+{
+    const std::string body = "\n1,6371,1,2e8,3,4,5,6e3\n";
+    const std::string header = "mass [Mearth],radius [km],x [AU],y [km],z [AU],vx [AU/day],vy [AU/day],vz [km/s]";
+    const auto bodies = load(header + body, std::nullopt);
+    const unit_system expected{units::au, units::earth_mass, units::day};
+    EXPECT_EQ(bodies.units(), expected);
+    expect_same(bodies, load(header + body, expected));
+    EXPECT_EQ(bodies.initial_state().vel.at(0).x, 4);
+
+    /* G depends on every unit, so nothing is guessed if the file leaves one of them open. */
+    const std::string hint = ". Choose the units, as in load(units::astronomical)";
+    const std::vector<std::pair<std::string, std::string>> cases{
+        {"mass,x,y,z,vx,vy,vz\n", "line 1, column 'mass': The column names no unit" + hint},
+        {"id,mass [kg],x [m],y [m],z,vx [m/s],vy [m/s],vz [m/s]\n",
+         "line 1, column 'z': The column names no unit" + hint},
+        {"mass [Msun],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/s]\n",
+         "line 1, column 'vx [km/s]': The velocity uses another length than 'x [AU]'" + hint},
+        {"gm [km3/s2],x [km],y [km],z [km],vx [km/s],vy [km/s],vz [km/s]\n",
+         "line 1, column 'gm [km3/s2]': A gm column leaves the mass unit open" + hint},
+        {"x [m],y [m],z [m],vx [m/s],vy [m/s],vz [m/s]\n", "line 1: Missing column 'mass'"},
+        {"mass [kg],x [m],y [m],z [m],vx [m],vy [m/s],vz [m/s]\n",
+         "line 1, column 'vx [m]': The unit 'm' is not a ratio such as km/s or km3/s2"},
+    };
+    for (const auto &[text, message] : cases)
+    {
+        EXPECT_EQ(problem([&] { return load(text, std::nullopt); }), message) << text;
+    }
 }
 
 /** Only mass, position and velocity are required. Plain numbers use the units given to load(). */
@@ -196,8 +227,10 @@ TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
     const std::string pair = "time,id,name,x,y,z\n0,0,Sun,0,0,0\n0,1,Earth,1,0,0\n";
     const std::vector<std::pair<std::string, std::string>> trajectories{
         {"id,x,y,z\n0,0,0,0\n", "line 1: Missing column 'time'"},
-        {"time [days],x,y,z\n",
+        {"time [days],x [m],y [m],z [m]\n",
          "line 1, column 'time [days]': Unknown unit 'days'. Use one of: s min h day yr Myr Gyr"},
+        {"id,time,x [AU],y [AU],z [AU]\n",
+         "line 1, column 'time': The column names no unit, but 'x [AU]' does. Name all units or none"},
         {"time,x,y,z,vy\n", "line 1: Missing column 'vx'"},
         {"time,x,y,z,mass\n", "line 1: Unknown column 'mass'"},
         {"time,x,y,z\n", "line 1: The file has no samples"},
@@ -215,31 +248,43 @@ TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
     }
 }
 
-/** Samples may come in any order within a time. The first time decides the order of the particles. */
+/**
+ * Samples may come in any order within a time. The first time decides the order of the particles, and
+ * the columns `time` and `x` decide the units.
+ */
 TEST_F(CsvTest, ReadsATrajectory)
 {
-    const auto history = read("name,id,time [day],x [km],y [AU],z,vx [km/s],vy,vz\n"
+    const auto history = read("name,id,time [day],y [km],x [AU],z [AU],vx [km/s],vy [AU/day],vz [AU/yr]\n"
                               "Earth,7,0,149597870.7,0,0,0,6,0\n"
                               "Sun,3,0,0,0,0,0,0,0\n"
                               "\n"
                               "Sun,3,365.25,1,2,3,0,0,0\n"
-                              "Earth,7,365.25,0,1,0,29.78,5,4\n");
+                              "Earth,7,365.25,0,1,0,29.78,5,365.25\n");
     EXPECT_TRUE(std::ranges::equal(history.ids(), std::vector{particle_id{7}, particle_id{3}}));
     ASSERT_EQ(history.frame_count(), 2u);
     EXPECT_EQ(history.time(0), 0);
-    EXPECT_DOUBLE_EQ(history.time(1), 1);
-    EXPECT_DOUBLE_EQ(history.position(0, particle_id{7}).x, 1);
-    EXPECT_EQ(history.position(1, particle_id{7}), (vec3<double>{0, 1, 0}));
-    EXPECT_DOUBLE_EQ(history.position(1, particle_id{3}).x, units::astronomical.convert(kilometers(1.0)));
+    EXPECT_EQ(history.time(1), 365.25);
+    EXPECT_DOUBLE_EQ(history.position(0, particle_id{7}).y, 1);
+    EXPECT_EQ(history.position(1, particle_id{7}), (vec3<double>{1, 0, 0}));
     const auto [vx, vy, vz] = history.velocity(1, particle_id{7});
-    EXPECT_DOUBLE_EQ(vx, units::astronomical.convert(kilometers_per_second(29.78)));
+    const unit_system expected{.length = units::au, .time = units::day};
+    EXPECT_DOUBLE_EQ(vx, expected.convert(kilometers_per_second(29.78)));
     EXPECT_EQ(vy, 5);
-    EXPECT_EQ(vz, 4);
+    EXPECT_DOUBLE_EQ(vz, 1);
+
+    /* The trajectory knows these units, but the file has no masses for energies. */
+    const auto data = physical(history);
+    EXPECT_DOUBLE_EQ(years(data.time(1)).value(), 1);
+    EXPECT_DOUBLE_EQ(kilometers(data.position(0, particle_id{7}).y).value(), 149597870.7);
+    EXPECT_DOUBLE_EQ(kilometers_per_second(data.velocity(1, particle_id{7}).x).value(), 29.78);
+    EXPECT_THROW((void)data.mass(particle_id{7}), std::invalid_argument);
+    EXPECT_THROW((void)analyze(history).total_energy(), std::invalid_argument);
 
     /* A plain file needs only times and positions. It gives a trajectory without names and units. */
     const std::string plain = "time,id,x,y,z\n0,0,1,2,3\n0,1,4,5,6\n0.5,0,7,8,9\n0.5,1,0,0,0\n";
     const auto positions = read("z,y,x,time\n3,2,1,0\n6,5,4,0\n9,8,7,0.5\n0,0,0,0.5\n");
     EXPECT_FALSE(positions.has_velocities());
+    EXPECT_FALSE(positions.has_physical_units());
     file.write(positions, {.overwrite = true});
     EXPECT_EQ(contents(), plain);
 }
@@ -266,38 +311,63 @@ template <class R> class CsvRoundTrip : public CsvTest
 using Reals = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(CsvRoundTrip, Reals);
 
-/** Units with a symbol, without one, and a mix: 1 AU has a symbol, but the time unit that fits it does not. */
-const std::vector<unit_system> all_kinds_of_units{units::si,
-                                                  units::astronomical,
-                                                  units::galactic,
-                                                  units::normalized(2),
-                                                  units::normalized(au(2), solar_masses(3)),
-                                                  units::normalized(au(1), solar_masses(1))};
+/** Units, and which files can name them. A file needs a symbol for each unit that it uses. */
+struct unit_example
+{
+    unit_system units;
+    bool in_particles;  /**< Mass, length and time have a symbol. */
+    bool in_trajectory; /**< Length and time have one. */
+};
+const std::vector<unit_example> all_kinds_of_units{
+    {units::si, true, true},
+    {units::astronomical, true, true},
+    {units::galactic, true, true},
+    {units::custom(au(1), solar_masses(2), years(1)), false, true},
+    {units::normalized(au(1), solar_masses(1)), false, false}, /* The time that fits has no symbol. */
+    {units::normalized(au(2), solar_masses(3)), false, false},
+    {units::normalized(units::values::G), false, false}, /* The numbers of SI, but without its units. */
+};
 
 TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
 {
-    for (const auto &scales : all_kinds_of_units)
+    for (const auto &example : all_kinds_of_units)
     {
-        const auto bodies = demanding_batch<TypeParam>(scales);
+        const auto bodies = demanding_batch<TypeParam>(example.units);
         this->file.write(bodies, {.overwrite = true});
-        expect_same(this->file.template load<TypeParam>(scales), bodies);
+        expect_same(this->file.template load<TypeParam>(example.units), bodies);
+        if (example.in_particles)
+        {
+            const auto copy = this->file.template load<TypeParam>();
+            EXPECT_EQ(copy.units(), example.units);
+            expect_same(copy, bodies);
+        }
+        else
+        {
+            EXPECT_THROW((void)this->file.load(), std::invalid_argument);
+        }
     }
 }
 
 TYPED_TEST(CsvRoundTrip, ReturnsTheSameTrajectory)
 {
     using R = TypeParam;
-    for (const auto &scales : all_kinds_of_units)
+    for (const auto &example : all_kinds_of_units)
     {
-        particle_batch<R> bodies(scales);
+        particle_batch<R> bodies(example.units);
         bodies.add({"A, B", 1, 0, {R(.1), 0, 0}, {0, R(.3), 0}});
         bodies.add({"C", 1, 0, {-R(1) / 3, 0, 0}, {0, -R(.7), R(1e-7)}});
         bodies.add({"not recorded", 0, 0, {5, 5, 5}, {}});
         auto sim = make_sim<ode::ode_leapfrog<R>>(bodies, R(.01));
         const auto history = sim.run(R(.1), {.particles = {particle_id{1}, particle_id{0}}});
         this->file.write(history, {.overwrite = true});
-        const auto copy = this->file.template read<R>(scales);
+        const auto copy = this->file.template read<R>();
 
+        ASSERT_EQ(copy.has_physical_units(), example.in_trajectory);
+        if (example.in_trajectory)
+        {
+            EXPECT_EQ(copy.units().length.meters, example.units.length.meters);
+            EXPECT_EQ(copy.units().time.seconds, example.units.time.seconds);
+        }
         EXPECT_TRUE(std::ranges::equal(copy.ids(), history.ids()));
         ASSERT_EQ(copy.frame_count(), 11u);
         for (std::size_t frame = 0; frame < copy.frame_count(); ++frame)
@@ -319,9 +389,14 @@ TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
     file.write(bodies);
     EXPECT_EQ(contents(), "id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]\n"
                           "0,Earth,3e-06,4.26e-05,1,0,0,0,6.28,0\n");
-    file.write(particle_batch<>(units::normalized()), {.overwrite = true});
-    EXPECT_EQ(contents(), "id,name,mass,radius,x,y,z,vx,vy,vz\n");
-    EXPECT_EQ(file.load(units::normalized()).size(), 0u);
+
+    /* One unit without a symbol leaves every column plain. Nobody could tell what its numbers mean. */
+    for (const auto &scales : {units::normalized(), units::custom(au(1), solar_masses(2), years(1))})
+    {
+        file.write(particle_batch<>(scales), {.overwrite = true});
+        EXPECT_EQ(contents(), "id,name,mass,radius,x,y,z,vx,vy,vz\n");
+        EXPECT_EQ(file.load(scales).size(), 0u);
+    }
 
     /* Particles without mass move in a straight line, so the text of their trajectory is known. */
     particle_batch<> probes(units::astronomical);
@@ -353,7 +428,7 @@ std::error_code file_error(auto &&action)
 TEST_F(CsvTest, KeepsExistingFilesAndReportsMissingOnes)
 {
     EXPECT_FALSE(file.exists());
-    EXPECT_EQ(file_error([&] { (void)file.load(units::si); }), std::errc::no_such_file_or_directory);
+    EXPECT_EQ(file_error([&] { (void)file.load(); }), std::errc::no_such_file_or_directory);
     const auto bodies = presets::binary();
     file.write(bodies);
     EXPECT_TRUE(file.exists());

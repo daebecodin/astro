@@ -4,7 +4,6 @@
 #pragma once
 
 #include "io/namespaces.h"
-#include "math/numeric/numerical.h"
 #include "math/throw_if.h"
 #include "units/system/unit_system.h"
 
@@ -108,24 +107,33 @@ template <class Unit, std::size_t N>
     return match == known.end() ? std::string_view{} : match->symbol;
 }
 
-/** The units that the columns of a file can name. A unit without a known symbol stays empty. */
+/** The symbols of the units that a file uses. An empty one is not written. */
 struct unit_symbols
 {
     std::string_view length, mass, time;
     std::string velocity;
 };
 
-/** Find the symbols of a unit system. Plain numerical units have no physical scale, and so no symbols. */
+/**
+ * Find the symbols of a unit system. If the length or the time has none, all of them stay empty.
+ *
+ * A file names all of its units or none. With only some of them, nobody could tell what the other
+ * numbers mean. The mass can still be empty, because a trajectory does not need it.
+ */
 [[nodiscard]] inline unit_symbols symbols_of(const astro::unit_system &units)
 {
+    /* Plain numerical units have no physical scale. Their scale of 1 would look like a meter. */
     if (!units.has_physical_scale())
     {
         return {};
     }
     const auto length = symbol_of(units.length, length_units);
     const auto time = symbol_of(units.time, time_units);
-    const bool named = !length.empty() && !time.empty();
-    return {length, symbol_of(units.mass, mass_units), time, named ? std::format("{}/{}", length, time) : ""};
+    if (length.empty() || time.empty())
+    {
+        return {};
+    }
+    return {length, symbol_of(units.mass, mass_units), time, std::format("{}/{}", length, time)};
 }
 
 /** Split a ratio such as "km/s" at its slash. */
@@ -137,6 +145,13 @@ struct unit_symbols
         throw std::invalid_argument(std::format("The unit '{}' is not a ratio such as km/s or km3/s2", unit));
     }
     return {trimmed(unit.substr(0, slash)), trimmed(unit.substr(slash + 1))};
+}
+
+/** The length and the time in a velocity unit such as "km/s". */
+[[nodiscard]] inline std::pair<units::length, units::time> velocity_units(std::string_view unit)
+{
+    const auto [length, time] = split_ratio(unit);
+    return {find_unit(length, length_units), find_unit(time, time_units)};
 }
 
 /* Spellings of a power. The caret comes first, because "^3" also ends with "3". */
@@ -180,21 +195,11 @@ inline constexpr std::array<std::string_view, 3> squared{"^2", "²", "2"};
 [[nodiscard]] inline astro::coordinate_conversion velocity_conversion(std::string_view unit,
                                                                       const astro::unit_system &batch)
 {
-    const auto [length, time] = split_ratio(unit);
+    const auto [length, time] = velocity_units(unit);
     auto column = batch;
-    column.length = find_unit(length, length_units);
-    column.time = find_unit(time, time_units);
+    column.length = length;
+    column.time = time;
     return column.conversion_to(batch).velocity;
-}
-
-/**
- * Convert a time. The factor is exactly one between equal units, so those times stay unchanged.
- * unit_system converts lengths, masses and velocities, but has no conversion for times.
- */
-[[nodiscard]] inline auto time_conversion(std::string_view unit, const astro::unit_system &batch)
-{
-    const auto factor = find_unit(unit, time_units).seconds / batch.time.seconds;
-    return [factor](auto time) { return astro::numeric::checked_cast<decltype(time)>(time * factor); };
 }
 
 /**

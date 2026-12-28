@@ -675,8 +675,9 @@ first line names the columns.
 
 | Call | What it does |
 |---|---|
-| `file.load(units)`, `file.load<float>(units)` | Read particles into a batch with these units |
-| `file.read(units)`, `file.read<float>(units)` | Read a trajectory, converted to these units |
+| `file.load()`, `file.load<float>()` | Read particles in the units of the file |
+| `file.load(units)` | Read particles into a batch with these units |
+| `file.read()`, `file.read<float>()` | Read a trajectory in the units of the file |
 | `file.write(bodies)`, `file.write(history)` | Write a batch or a trajectory in its own units |
 | `file.exists()` | Check for the file |
 
@@ -705,12 +706,20 @@ time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 ```cpp
 const auto history = sim.run(years(1));
 io::csv("orbit.csv").write(history);
-const auto copy = io::csv("orbit.csv").read(units::astronomical);
+const auto copy = io::csv("orbit.csv").read();
 ```
 
-Units follow the rule of `particle_batch`. A column that names a unit is converted, and plain numbers
-already use the units passed to `load()` or `read()`. A file with units therefore needs physical units
-there.
+The file decides the units, so nobody has to repeat them:
+
+- `read()` uses the units of `time` and `x`, and converts the other columns to them. `history.units()`
+  and `physical(history)` know them too. The file has no masses, so the mass unit there is always the
+  kilogram. A trajectory names all of its units or none. Without any, its numbers stay plain.
+- `load()` uses the units of `mass` and `x` and the time in `vx`. Every column has to name its unit, and
+  the velocity needs the same length as the position. If the file leaves a unit open, as with AU and
+  km/s above, it throws. G depends on the units, so a guess could change the physics.
+- `load(units)` works for every file. It follows the rule of `particle_batch`: a column that names a
+  unit is converted, and plain numbers already use the units of the batch. A file with units therefore
+  needs a batch with physical units.
 
 | Column | Units |
 |---|---|
@@ -737,18 +746,22 @@ Any other problem throws `std::invalid_argument`, and the message names the line
 unknown and repeated columns, a wrong number of fields, numbers that are not finite or do not fit,
 negative masses and radii, repeated IDs, and particles that are missing at some time.
 
-`write()` stores the shortest text that gives the same number again, so reading the file with the same
-units returns exactly the same numbers. Names keep everything except spaces at their ends. A unit
-without a common symbol, such as a normalized one, is not named in the file. Its columns hold plain
-numbers, and nothing can notice if they are read with other units.
+`write()` stores the shortest text that gives the same number again, so reading the file returns exactly
+the same numbers in the same units. Names keep everything except spaces at their ends. If one of the
+units has no common symbol, as in most normalized systems, the file names none of them and holds plain
+numbers. Nothing can then notice if `load(units)` gets other units.
 
 An existing file is refused unless `overwrite` is set. If a write fails, for example on a full disk, it
 throws `std::filesystem::filesystem_error` and removes the partial file. `overwrite` erases the previous
 file first, so a failed write loses it.
 
 A CSV file has no place for the epoch, the gravity or other settings of a run. A trajectory from a CSV
-file therefore has no names, masses or units. Frames, paths, plots and distances work, but energies and
-`physical(history)` throw. Use HDF5 to analyze, continue or reuse a run.
+file therefore has no names or masses. Frames, paths, plots, distances and `physical(history)` work, but
+energies throw. Use HDF5 to analyze, continue or reuse a run.
+
+Two limits follow from this. `analysis::differences` also compares the mass units, so it accepts two CSV
+trajectories in the same units, but a run only if its masses are in kilograms. Writing a trajectory from a
+CSV file as HDF5 drops its units, because an HDF5 file keeps them with the run settings.
 
 The reader splits lines with [csv-parser](https://github.com/vincentlaucsb/csv-parser) and converts
 numbers with `std::from_chars`. The conversions of csv-parser itself change the last digits when they

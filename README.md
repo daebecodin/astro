@@ -60,7 +60,7 @@ id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/
 1,Earth,3.003e-06,6371,1,0,0,0,29.78,0
 ```
 
-`load` converts everything to the units you ask for. If something is wrong, the error names the line and the column.
+This file mixes AU and km/s, so `load` asks which units the particles should use, and converts everything to them. If something is wrong, the error names the line and the column.
 
 ```cpp
 #include "io.h"
@@ -71,7 +71,7 @@ io::print(bodies);
 auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
 ```
 
-`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit.
+`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit. That file has one set of units, so `load()` reads it without asking.
 
 A trajectory is written the same way, with one line per particle and saved time. Spreadsheets and pandas can open it directly.
 
@@ -84,7 +84,7 @@ io::csv("orbit.csv").write(history);
 time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 ```
 
-`io::csv("orbit.csv").read(units::astronomical)` reads it back for plots and distances. Energies need masses, which only HDF5 files keep. The [file format](doc/architecture.md#csv-files) lists all columns and units.
+`io::csv("orbit.csv").read()` reads it back in the units of the file, for plots, distances and `physical(history)`. Energies need masses, which only HDF5 files keep. The [file format](doc/architecture.md#csv-files) lists all columns and units.
 
 ## Save, reuse and restart
 
