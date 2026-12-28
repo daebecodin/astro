@@ -461,7 +461,7 @@ TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
     const real target = 0.3;
     const auto last_time = [&](std::optional<ode::endpoint> endpoint = {}) {
         nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
-        io::record(this->path, sim, 0.3, {.endpoint = endpoint}, {.overwrite = true});
+        io::hdf5(this->path).record(sim, 0.3, {.endpoint = endpoint}, {.overwrite = true});
         const io::hdf5_reader<real> file(this->path);
         EXPECT_EQ(file.metadata()->end_time, sim.time());
         return file.frame(file.frame_count() - 1).time;
@@ -474,7 +474,7 @@ TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
 
     std::filesystem::remove(this->path);
     const nbody::method<ode::ode_leapfrog<real>> method(0.125);
-    const auto history = io::hdf5(this->path).record(this->system(), method, 0.3);
+    const auto history = io::hdf5(this->path).load_or_run(this->system(), method, 0.3);
     EXPECT_EQ(history.time(history.frame_count() - 1), target);
 }
 
@@ -484,7 +484,7 @@ TYPED_TEST(WriterTest, StreamedRecordingsSaveVelocitiesByDefault)
     using real = TypeParam;
     const auto saves_velocities = [&](const nbody::run_options &options) {
         nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
-        io::record(this->path, sim, 0.25, options, {.overwrite = true});
+        io::hdf5(this->path).record(sim, 0.25, options, {.overwrite = true});
         return io::hdf5_reader<real>(this->path).metadata()->settings->velocities;
     };
     EXPECT_TRUE(saves_velocities({}));
@@ -496,10 +496,10 @@ TYPED_TEST(WriterTest, InvalidEndpointKeepsTheExistingRecording)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_dopri54<real>(0.125));
-    io::record(this->path, sim, 1, {}, {.overwrite = true});
+    io::hdf5(this->path).record(sim, 1, {}, {.overwrite = true});
     const auto frames = io::hdf5_reader<real>(this->path).frame_count();
     const nbody::run_options nearest{.endpoint = ode::endpoint::fixed_step_nearest};
-    EXPECT_THROW(io::record(this->path, sim, 1, nearest, {.overwrite = true}), std::invalid_argument);
+    EXPECT_THROW(io::hdf5(this->path).record(sim, 1, nearest, {.overwrite = true}), std::invalid_argument);
     EXPECT_EQ(sim.time(), 1);
     EXPECT_EQ(io::hdf5_reader<real>(this->path).frame_count(), frames);
 }

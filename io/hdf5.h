@@ -1,5 +1,5 @@
 /** @file
- * Read, write and stream trajectory files with internally managed HDF5 handles.
+ * Save, reuse and restart simulations with HDF5 files.
  */
 #pragma once
 
@@ -16,112 +16,63 @@
 
 namespace io
 {
-/// Restore an owning trajectory and available metadata from an HDF5 file.
-template <math::floating_point R = double> [[nodiscard]] auto read(const std::filesystem::path &path)
-{
-    return hdf5_reader<R>(path).read();
-}
-
-/// Persist a complete trajectory and close the HDF5 file before returning.
-template <math::floating_point R>
-void write(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options = {})
-{
-    hdf5_writer<R> file(path, options);
-    file.write(history);
-    file.close();
-}
-
 /**
- * Stream the next simulation interval directly to an HDF5 file.
+ * One HDF5 file, identified by its path.
  *
- * The simulation advances from its current time, and frames go to disk instead of memory. The
- * recording ends at the requested time by default, matching io::hdf5::record(), so the last
- * step of a fixed solver may be shorter. Set `sampling.endpoint` to fixed_step_nearest to keep
- * every step equal. Adaptive solvers accept only the exact policy.
+ *     const io::hdf5 file("binary.h5");
+ *     const auto history = file.load_or_run(stars, fixed::leapfrog(days(1)), years(2));
  *
- * Invalid durations and policies throw before the file is opened. This matters with
- * overwrite = true, because opening the file erases its previous contents.
+ * Creating the object does not touch the disk. Each call opens the file and closes it again
+ * before returning. Existing files are never replaced unless `overwrite` is set.
  */
-template <math::floating_point R, class Solver>
-void record(const std::filesystem::path &path, nbody::simulation<R, Solver> &sim, astro::time_input duration,
-            nbody::run_options sampling = {}, hdf5_options options = {})
-{
-    const auto span = sim.system().time_value(duration);
-    ode::detail::target_time(sim.time(), span);
-    const auto endpoint = std::exchange(sampling.endpoint, {}).value_or(ode::endpoint::exact);
-    /* Validate the policy now. sim.record() would reject it only after the file was erased. */
-    nbody::detail::resolve_endpoint<R, Solver>(endpoint);
-    nbody::recorder<R> capture(std::move(sampling));
-    hdf5_writer<R> file(path, options);
-    sim.record(duration, capture, file, endpoint);
-    file.close();
-}
-
-/// Inspect the first epoch without requiring a complete restartable state.
-inline void initial(const std::filesystem::path &path, format fmt = {})
-{
-    const hdf5_reader<> file(path);
-    astro::throw_if(!file.frame_count(), "No recorded frames");
-    detail::print_frame(file, 0, fmt, true);
-}
-
-/// Inspect a zero-based frame directly from disk.
-inline void frame(const std::filesystem::path &path, std::size_t index, format fmt = {})
-{
-    detail::print_frame(hdf5_reader<>(path), index, fmt);
-}
-
-/** Own a path and open HDF5 handles only for the duration of each operation. */
 class hdf5
 {
     std::filesystem::path path_;
 
   public:
-    /// Bind a filename without creating or opening it.
     explicit hdf5(std::filesystem::path path) : path_(std::move(path))
     {
     }
 
-    /// Check the filesystem at the time of the call.
+    /** Check whether the file exists at the time of the call. */
     [[nodiscard]] bool exists() const
     {
         return std::filesystem::exists(path_);
     }
 
-    /// Restore the complete trajectory.
+    /** Read the complete trajectory and its run settings into memory. */
     template <math::floating_point R = double> [[nodiscard]] auto read() const
     {
-        return io::read<R>(path_);
+        return hdf5_reader<R>(path_).read();
     }
 
-    /// Load the original state or a specific saved epoch.
-    template <math::floating_point R = double> [[nodiscard]] auto load(
-        std::optional<std::size_t> index = {}) const
+    /**
+     * Load one complete state, ready for make_sim().
+     *
+     * Without an index this is the start of the run, which must be in the file. An index
+     * selects a saved frame, counted from zero.
+     */
+    template <math::floating_point R = double>
+    [[nodiscard]] auto load(std::optional<std::size_t> index = {}) const
     {
-        return io::load<R>(path_, index);
+        return detail::load_state<R>(path_, index);
     }
 
-    /// Write particles, initial conditions or a trajectory. Overwriting is opt-in.
+    /** Save particles, initial conditions or a trajectory. */
     void write(const auto &data, hdf5_options options = {}) const
     {
-        io::write(path_, data, options);
+        detail::write_file(path_, data, options);
     }
 
-    /// Print the verified initial frame.
-    void initial(format fmt = {}) const
-    {
-        io::initial(path_, fmt);
-    }
-
-    /// Print a zero-based saved frame.
-    void frame(std::size_t index, format fmt = {}) const
-    {
-        io::frame(path_, index, fmt);
-    }
-
-    /// Reuse a matching recording or integrate once and create a new file exclusively.
+    /**
+     * Return the saved run if the file exists. Otherwise integrate once and save it.
+     *
+     * An existing file must match the system, the solver settings and the duration. If it does
+     * not, this throws and leaves the file unchanged. A new run ends exactly at the requested
+     * time and saves every accepted step. A failed run leaves no file behind.
+     */
     template <class Source, class Solver>
-    [[nodiscard]] auto record(Source &&source, nbody::method<Solver> method, astro::time_input duration) const
+    [[nodiscard]] auto load_or_run(Source &&source, nbody::method<Solver> method, astro::time_input duration) const
     {
         auto sim = nbody::make_sim(std::forward<Source>(source), method);
         const auto target = ode::detail::target_time(sim.time(), sim.system().time_value(duration));
@@ -134,6 +85,46 @@ class hdf5
         auto history = sim.run(duration);
         detail::write_new(path_, history);
         return history;
+    }
+
+    /**
+     * Advance a simulation and write its frames straight to disk, for runs too large for memory.
+     *
+     *     file.record(sim, years(1'000), {.save = every(days(10))});
+     *
+     * The simulation continues from its current time and ends exactly at the requested one. Set
+     * `sampling.endpoint` to fixed_step_nearest to keep every step of a fixed solver equal.
+     * Adaptive solvers accept only the exact endpoint.
+     *
+     * Invalid durations and endpoints throw before the file is opened. This matters with
+     * `overwrite = true`, because opening the file erases its previous contents.
+     */
+    template <math::floating_point R, class Solver>
+    void record(nbody::simulation<R, Solver> &sim, astro::time_input duration, nbody::run_options sampling = {},
+                hdf5_options options = {}) const
+    {
+        ode::detail::target_time(sim.time(), sim.system().time_value(duration));
+        const auto endpoint = std::exchange(sampling.endpoint, {}).value_or(ode::endpoint::exact);
+        /* Validate the endpoint now. sim.record() would reject it only after the file was erased. */
+        nbody::detail::resolve_endpoint<R, Solver>(endpoint);
+        nbody::recorder<R> capture(std::move(sampling));
+        hdf5_writer<R> file(path_, options);
+        sim.record(duration, capture, file, endpoint);
+        file.close();
+    }
+
+    /** Print the first frame, after checking that it is the start of the run. */
+    void print_initial(format fmt = {}) const
+    {
+        const hdf5_reader<> file(path_);
+        astro::throw_if(!file.frame_count(), "No recorded frames");
+        detail::print_frame(file, 0, fmt, true);
+    }
+
+    /** Print one saved frame, counted from zero. */
+    void print_frame(std::size_t index, format fmt = {}) const
+    {
+        detail::print_frame(hdf5_reader<>(path_), index, fmt);
     }
 };
 } // namespace io

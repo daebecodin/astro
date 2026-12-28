@@ -1,5 +1,5 @@
 /** @file
- * One set of recording options for run(), run_steps(), recorder and io::record().
+ * One set of recording options for run(), run_steps(), recorder and io::hdf5::record().
  */
 #pragma once
 

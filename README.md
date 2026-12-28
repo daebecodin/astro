@@ -49,13 +49,13 @@ const auto [position, velocity] = history[0, history.ids().front()];
 
 ## Save, reuse and restart
 
-`io::hdf5` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged.
+`load_or_run` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged.
 
 ```cpp
 #include "io.h"
 
 const io::hdf5 file("binary.h5");
-const auto reference = file.record(stars, fixed::leapfrog(days(1)), years(2));
+const auto reference = file.load_or_run(stars, fixed::leapfrog(days(1)), years(2));
 
 auto precise = make_sim(file, adaptive::dopri54(days(1)));
 const auto comparison = precise.run(years(2), {.save = every(days(10))});

@@ -11,8 +11,8 @@ int main()
     using namespace astro;
 
     const io::hdf5 file("binary.h5");
-    const auto reference = file.record(presets::binary(), fixed::leapfrog(.01), 20);
-    file.initial();
+    const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
+    file.print_initial();
 
     auto dopri = make_sim(file, adaptive::dopri54(.01, {
 

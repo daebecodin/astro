@@ -95,6 +95,15 @@ auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solv
     return history;
 }
 
+/// Save a complete trajectory and close the file before returning.
+template <class R>
+void write_file(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options)
+{
+    hdf5_writer<R> file(path, options);
+    file.write(history);
+    file.close();
+}
+
 /**
  * Verify that a new file can be created before starting a long run.
  *

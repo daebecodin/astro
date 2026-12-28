@@ -178,7 +178,7 @@ TEST_F(FileProjection, PhysicalReader)
     auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
                                   units::astronomical);
     auto sim = make_sim<fixed::leapfrog>(std::move(binary), hours(1));
-    io::write(file, sim.run(hours(2)));
+    io::hdf5(file).write(sim.run(hours(2)));
     const io::hdf5_reader<> reader(file);
     const auto fig = plots::trajectory::xy<units::kilometer>(reader);
     const auto &[name, x, y, z] = *fig.lines()[1];
@@ -189,14 +189,15 @@ TEST_F(FileProjection, PhysicalReader)
 TEST_F(FileProjection, FileConvenience)
 {
     auto sim = astro::make_sim<astro::fixed::rk4>(astro::presets::binary(), .01);
-    io::write(file.string(), sim.run(.1));
-    const auto history = io::read(file);
+    const io::hdf5 saved_run(file.string());
+    saved_run.write(sim.run(.1));
+    const auto history = saved_run.read();
     const plots::measurements saved{io::hdf5_reader<>(file)};
     EXPECT_EQ(saved.total_energy().front(), -.125);
     EXPECT_THROW((void)plots::trajectory::xy<units::au>(history), std::invalid_argument);
     EXPECT_EQ(history.frame_count(), 11u);
-    io::record(file, sim, .1, {.save_velocities = true}, {.overwrite = true});
-    EXPECT_EQ(io::read(file).time(0), history.time(10));
+    saved_run.record(sim, .1, {}, {.overwrite = true});
+    EXPECT_EQ(saved_run.read().time(0), history.time(10));
 }
 #endif
 

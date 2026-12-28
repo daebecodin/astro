@@ -358,7 +358,7 @@ because a shortened step in every part of a run hurts methods that reuse earlier
 Adams–Bashforth. Pass `endpoint::exact` as the last argument to change that.
 
 [run_options](../core/simulation/recording/run_options.h) holds the settings for `sim.run()`,
-`sim.run_steps()`, `recorder` and `io::record()`.
+`sim.run_steps()`, `recorder` and `io::hdf5::record()`.
 
 | `run_options` field | Default | Behavior |
 |---|---|---|
@@ -557,29 +557,38 @@ This is a design constraint for future I/O. The current build integration introd
 
 ## HDF5 initial conditions and restarts
 
-Link `astro_hdf5` to enable the file overloads in `io.h`. Paths accept
+Link `astro_hdf5` to enable `io::hdf5` in `io.h`. Paths accept
 `std::filesystem::path` and compatible strings. The library manages file handles.
 
-The `io::hdf5` wrapper owns a path. Construction performs no file I/O.
-Use `file.exists()` for an explicit check or let `file.record()` handle reuse.
+`io::hdf5` stands for one file. Creating the object does not touch the disk.
+
+| Call | What it does |
+|---|---|
+| `file.load_or_run(source, method, duration)` | Return the saved run, or integrate once and save it |
+| `file.record(sim, duration, options)` | Advance a simulation and write its frames straight to disk |
+| `file.write(data)` | Save particles, initial conditions or a trajectory |
+| `file.read()` | Read the whole trajectory |
+| `file.load()`, `file.load(5)` | Load the start or one saved frame for a restart |
+| `file.print_initial()`, `file.print_frame(5)` | Print the start or one saved frame |
+| `file.exists()` | Check for the file |
 
 ```cpp
 using namespace astro;
 const io::hdf5 file("binary.h5");
-const auto reference = file.record(presets::binary(), fixed::leapfrog(.01), 20);
-file.initial();
+const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
+file.print_initial();
 auto dp = make_sim(file, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
 const auto history = dp.run(20, {.save = every(.01)});
 auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 ```
 
-`file.record(source, method, duration)` accepts a batch, shared system or initial
+`file.load_or_run(source, method, duration)` accepts a batch, shared system or initial
 conditions. If the path is missing, it integrates to the requested endpoint with
 the exact endpoint policy and saves every accepted step with velocities. It returns
-the complete trajectory in memory. For large runs, use the streaming
-`io::record(path, sim, duration, sampling)` overload. It also ends at the requested
-time by default. Set `endpoint` in the sampling options to keep full steps:
-`io::record(path, sim, duration, {.endpoint = endpoint::fixed_step_nearest})`.
+the complete trajectory in memory. For large runs, use
+`file.record(sim, duration, options)`. It also ends at the requested time by default.
+Set `endpoint` in the options to keep full steps:
+`file.record(sim, duration, {.endpoint = endpoint::fixed_step_nearest})`.
 
 For an existing file, the wrapper checks the system, particle order and initial
 state, units, gravity, solver settings, recording cadence and time bounds. It
@@ -591,24 +600,21 @@ raises an exception and remains untouched.
 For a new recording, the wrapper checks that the file can be created before it
 integrates. If writing fails, it removes the partial file and rethrows the error.
 
-Use `file.write(data)`, `file.read()`, `file.load()`, `file.initial()` and
-`file.frame(index)` for the corresponding path-based operations below.
-
 Writing a batch uses epoch zero and default gravity. Write `initial_conditions` to
 supply an epoch and gravity options. Both forms store a single frame with the method
 label `initial_conditions` and zero steps. Files are protected against overwrite by default.
-`io::read` returns the full trajectory. `io::load` reads one complete state including
+`file.read()` returns the full trajectory. `file.load()` reads one complete state including
 IDs, masses, velocities and gravity. A restart creates a fresh solver at the selected
 epoch. It does not restore internal step or controller history.
 
-`io::initial(path)` and unindexed `io::load(path)` verify the first timestamp against
-the recorded start. Use `io::frame(path, 0)` to inspect the first available sample even
+`file.print_initial()` and `file.load()` without an index verify the first timestamp against
+the recorded start. Use `file.print_frame(0)` to inspect the first available sample even
 when the start was omitted. Indexed loads use zero-based frame numbers. Subsets and
 position-only files cannot restart a simulation.
 
 ## Future initial-condition files
 
-- [ ] Add `io::load("solar_system.csv")` to construct a particle batch directly
+- [ ] Add a loader such as `io::csv("solar_system.csv").load()` to construct a particle batch directly
   from initial conditions. Define the CSV columns, units and reference frame.
   Validate particle IDs, masses, positions and velocities before returning the batch.
 - [ ] Demonstrate inspecting the batch with `io::print(particles)` and passing it

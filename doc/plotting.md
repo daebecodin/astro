@@ -875,14 +875,15 @@ timestamps. `.tooltip(series)` adds one extra value per sample to the overlay.
 ```cpp
 #include "io/hdf5.h"
 
-io::write("binary.h5", run);
-auto restored = io::read("binary.h5");
-io::record("next.h5", sim, 20, {.save=astro::every(.05)});
+const io::hdf5 file("binary.h5");
+file.write(run);
+auto restored = file.read();
+io::hdf5("next.h5").record(sim, 20, {.save=astro::every(.05)});
 plots::save(dashboard, "conservation.png", "output", {.width=1920, .height=1080});
 ```
 
 HDF5 accepts filesystem paths, strings and literals. Output defaults to refusing
-overwrites. Direct recording advances the supplied simulation. A full read
+overwrites. `file.record()` advances the supplied simulation. A full read
 restores recorded metadata. `plots::measurements(reader)` owns a full read and can
 outlive the HDF5 reader. Typed length projections can read each path directly.
 PNG export uses an SDL software surface without a
@@ -901,7 +902,7 @@ With `ASTRO_PLOT` and `PLOTS_GUI` enabled, build the following [examples](../exa
 - `astro_viewer` shows an inclined binary with a shared XY and XYZ playback clock.
 - `astro_hdf5_viewer` requires `ASTRO_HDF5`. It writes a binary trajectory to
   `binary.h5` on the first run. The [HDF5 example](../examples/hdf5.cpp) uses
-  `file.record(...)` to reuse a matching Leapfrog trajectory and `make_sim(file, method)`
+  `file.load_or_run(...)` to reuse a matching Leapfrog trajectory and `make_sim(file, method)`
   to start DOPRI54 from its initial state. The dashboard compares orbits and energy errors.
 - `astro_figure_eight` compares Leapfrog and DOPRI54 over two million years
   with a shared reporting configuration and a 1,000-year sampling interval.

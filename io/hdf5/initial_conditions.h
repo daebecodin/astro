@@ -19,9 +19,7 @@
 #include <optional>
 #include <utility>
 
-namespace io
-{
-namespace detail
+namespace io::detail
 {
 /// Write a single Cartesian state using the trajectory layout with no fictitious solve.
 template <class R>
@@ -72,29 +70,26 @@ inline astro::unit_system restart_units(const nbody::physical_scales &refs, cons
     }
     return scales;
 }
-} // namespace detail
 
 /// Save initial particles at epoch zero with the default gravity configuration.
 template <class R>
-void write(const std::filesystem::path &path, const particle::particle_batch<R> &bodies,
-           hdf5_options options = {})
+void write_file(const std::filesystem::path &path, const particle::particle_batch<R> &bodies, hdf5_options options)
 {
-    detail::write_state(path, bodies, 0, {}, options);
+    write_state(path, bodies, 0, {}, options);
 }
 
 /// Save the full restart state, including epoch and gravitational configuration.
 template <class R>
-void write(const std::filesystem::path &path, const nbody::initial_conditions<R> &state,
-           hdf5_options options = {})
+void write_file(const std::filesystem::path &path, const nbody::initial_conditions<R> &state, hdf5_options options)
 {
     const auto &[bodies, epoch, gravity] = state;
-    detail::write_state(path, bodies, epoch, gravity, options);
+    write_state(path, bodies, epoch, gravity, options);
 }
 
 /// Read only the selected frame. Omitting the index requires the original epoch.
-template <math::floating_point R = double>
-[[nodiscard]] nbody::initial_conditions<R> load(const std::filesystem::path &path,
-                                                std::optional<std::size_t> index = {})
+template <math::floating_point R>
+[[nodiscard]] nbody::initial_conditions<R> load_state(const std::filesystem::path &path,
+                                                      std::optional<std::size_t> index)
 {
     const hdf5_reader<R> file(path);
     const auto &metadata = file.metadata();
@@ -107,10 +102,10 @@ template <math::floating_point R = double>
     const auto &[time, positions, speeds] = file.frame(index.value_or(0));
     if (!index)
     {
-        detail::check_initial(file, time);
+        check_initial(file, time);
     }
     const auto &[G, softening, solver, opening] = gravity;
-    const auto scales = refs ? detail::restart_units(*refs, labels) : units::normalized(G);
+    const auto scales = refs ? restart_units(*refs, labels) : units::normalized(G);
     auto bodies = particle::particle_batch<R>::restore(scales, ids, [&](std::size_t i) {
         const auto &[id, label, mass, radius] = particles.at(i);
         astro::throw_if(id != ids[i], "Inconsistent particle order");
@@ -118,4 +113,4 @@ template <math::floating_point R = double>
     });
     return {std::move(bodies), time, {softening, solver, opening}};
 }
-} // namespace io
+} // namespace io::detail
