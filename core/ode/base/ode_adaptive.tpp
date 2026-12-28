@@ -139,6 +139,7 @@ void ode_adaptive<Integrator, real>::solve(ode_function<real> auto &function, re
         }
         accepted();
     }
+    check_post_solve(*this);
 }
 
 template <typename Integrator, math::floating_point real, ode_function<real> Function>

@@ -116,7 +116,7 @@ template <math::floating_point real> void check_sol_integrity(const state<real> 
         const bool valid_vel = numeric::finite(velocities.at(i));
         if (!valid_pos || !valid_vel)
         {
-            throw std::runtime_error("Position and Velocity storage invalid");
+            throw std::runtime_error("Solution has a NaN or infinite position or velocity");
         }
     }
 }

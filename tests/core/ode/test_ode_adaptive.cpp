@@ -342,6 +342,19 @@ TEST_F(AdaptiveStepRules, InvalidStartsFailBeforeAnyEvaluation)
     EXPECT_EQ(solver.results.size(), 1u);
 }
 
+/* The scripted error estimate misses the bad value, so only the check after the loop can see it. */
+TEST_F(AdaptiveStepRules, SolveRejectsANonFiniteFinalState)
+{
+    const auto broken = [this](double t, const ode::state<double> &state, ode::derivative<double> &out) {
+        system(t, state, out);
+        out.dvdt.x[0] = std::numeric_limits<double>::infinity();
+    };
+    initialize();
+    solver.results = {{0, 0.25}};
+    EXPECT_THROW(solver.solve(broken, 0.25), std::runtime_error);
+    EXPECT_EQ(solver.get_nstep(), 1u);
+}
+
 TEST_F(AdaptiveStepRules, ExplicitStepUsesRequestedFirstAttempt)
 {
     initialize();

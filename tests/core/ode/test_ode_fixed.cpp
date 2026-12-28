@@ -1,4 +1,5 @@
 /* Verify fixed-step timing, endpoint selection and evaluation accounting. */
+#include "core/ode/fixed/ode_euler.h"
 #include "test_integrator.h"
 #include "test_system.h"
 
@@ -153,7 +154,7 @@ TEST_F(FixedStepRules, InvalidTimesFailBeforeAnyEvaluation)
     EXPECT_EQ(solver.get_neval(), 0u);
 }
 
-/* Periodic checks run inside a step. A solve checks the state before its first step. */
+/* Periodic checks run inside a step. With them off, the next solve reports a state that step() left broken. */
 TEST_F(FixedStepRules, IntegrityChecksFollowTheConfiguredInterval)
 {
     initial.pos.z[0] = std::numeric_limits<double>::infinity();
@@ -167,6 +168,23 @@ TEST_F(FixedStepRules, IntegrityChecksFollowTheConfiguredInterval)
     solver.set_icheck(0);
     EXPECT_NO_THROW(solver.step(system));
     EXPECT_THROW(solver.solve_steps(system, 1), std::runtime_error);
+}
+
+/* The force fails on the last step, long before the next periodic check or with those checks off. */
+TEST_F(FixedStepRules, SolveRejectsANonFiniteFinalState)
+{
+    const auto fails_late = [this](double t, const ode::state<double> &state, ode::derivative<double> &out) {
+        system(t, state, out);
+        out.dvdt.x[0] = t < 0.5 ? 0 : std::numeric_limits<double>::quiet_NaN();
+    };
+    ode::ode_euler<double> euler(0.25);
+    euler.initialize(0, initial);
+    EXPECT_THROW(euler.solve_steps(fails_late, 3), std::runtime_error);
+
+    euler.reset(0, initial);
+    euler.set_icheck(0);
+    EXPECT_THROW(euler.solve(fails_late, 0.75), std::runtime_error);
+    EXPECT_EQ(euler.get_nstep(), 3u);
 }
 
 TYPED_TEST(OdeFixedTest, ExactEndpointRemovesAccumulatedRoundoff)

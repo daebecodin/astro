@@ -55,12 +55,11 @@ template <math::floating_point R, class Solver> double timed_solve(nbody::simula
     return elapsed.count();
 }
 
-/** Require a run that reached its end time with finite values. */
+/** Require a run that reached its end time. The solve itself rejects NaN and infinite values. */
 template <math::floating_point R, class Solver>
 void check_finished(const nbody::simulation<R, Solver> &sim, R duration, const char *message)
 {
     throw_if<std::runtime_error>(!ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration), message);
-    ode::check_sol_integrity(sim.state());
 }
 
 /** Record how much wall time had passed when each saved frame was accepted. */

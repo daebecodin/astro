@@ -69,13 +69,32 @@ template <typename Integrator, math::floating_point real>
     return interval != 0 && solver.get_nstep() % interval == 0;
 }
 
-/** Validate the starting state and timestep even when periodic checks are off. */
+/**
+ * Validate the timestep, and the initial state before its first step.
+ *
+ * Later states come from the solver, which scans each one that a solve returns. Scanning it here
+ * as well would slow down a series of short solves.
+ */
 template <typename Integrator, math::floating_point real> void check_pre_solve(const ode_base<Integrator, real> &solver)
 {
     check_initialized(solver.is_initialized());
     throw_if<std::logic_error>(!valid_timestep(solver.get_dt()), "Invalid value for dt");
 
-    /* Always check the starting state, even when periodic checks are disabled. */
+    if (numeric::zero(solver.get_nstep()))
+    {
+        check_sol_integrity(solver.get_sol());
+    }
+}
+
+/**
+ * Validate the state that a solve returns, even when periodic checks are off.
+ *
+ * Periodic checks miss the steps after the last full interval. Without this scan, a force that
+ * fails there would return NaN without an error.
+ */
+template <typename Integrator, math::floating_point real>
+void check_post_solve(const ode_base<Integrator, real> &solver)
+{
     check_sol_integrity(solver.get_sol());
 }
 
@@ -94,6 +113,7 @@ void ode_base<Integrator, real>::solve_steps(ode_function<real> auto &function, 
         integrator().step(function);
         accepted();
     }
+    check_post_solve(*this);
 }
 
 template <typename Integrator, math::floating_point real, ode_function<real> Function>

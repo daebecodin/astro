@@ -72,6 +72,7 @@ void ode_fixed<Integrator, real>::solve(ode_function<real> auto &function, real 
         }
         accepted();
     }
+    check_post_solve(*this);
 }
 
 template <typename Integrator, math::floating_point real>

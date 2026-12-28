@@ -16,6 +16,8 @@ namespace astro::ode
 {
 /**
  * Each solver owns its state, clock and counters. CRTP dispatches to the concrete integrator.
+ *
+ * A solve throws instead of returning a NaN or infinite position or velocity.
  */
 template <typename Integrator, math::floating_point real = double> class ode_base
 {
@@ -117,7 +119,7 @@ template <typename Integrator, math::floating_point real = double> class ode_bas
         dt_ = dt;
     }
 
-    /** Zero disables periodic checks. Pre-solve validation still runs. */
+    /** Zero disables periodic checks. The checks before and after a solve still run. */
     void set_icheck(std::size_t icheck) noexcept
     {
         icheck_ = icheck;
