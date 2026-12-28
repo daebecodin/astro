@@ -38,6 +38,16 @@ astro::vec3_soa<real> coordinates(const axis_datasets &axes, std::size_t offset,
     return data;
 }
 
+/** Without a run summary, a file must not contain any of the settings that belong to one. */
+inline void check_no_settings(const File &file)
+{
+    const auto particles = file.getGroup(schema::particles);
+    const bool groups = file.exist(schema::solver) || file.exist(schema::recording) || file.exist(schema::gravity) ||
+                        file.exist(schema::units);
+    const bool columns = particles.exist(field::name) || particles.exist(field::mass) || particles.exist(field::radius);
+    astro::throw_if(groups || columns, "Incomplete trajectory metadata");
+}
+
 /** Read the run summary and settings. Trajectories saved without a run have neither. */
 template <math::floating_point real>
 std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::span<const id_type> ids,
@@ -45,11 +55,7 @@ std::optional<nbody::run_metadata<real>> read_metadata(const File &file, std::sp
 {
     if (!file.exist(schema::statistics))
     {
-        for (auto key : {schema::solver, schema::recording, schema::gravity, schema::units, "particles/name",
-                         "particles/mass", "particles/radius"})
-        {
-            astro::throw_if(file.exist(key), "Incomplete trajectory metadata");
-        }
+        check_no_settings(file);
         return std::nullopt;
     }
     nbody::run_metadata<real> run{};

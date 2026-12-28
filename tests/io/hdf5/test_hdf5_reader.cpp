@@ -527,6 +527,17 @@ TEST_F(ReaderRules, RejectsMalformedDimensionsAndSchema)
         stored.getAttribute("schema_version").write(42u);
     }
     EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
+
+    /* Settings without the run summary they belong to. */
+    for (const auto *setting :
+         {"solver", "recording", "gravity", "units", "particles/name", "particles/mass", "particles/radius"})
+    {
+        std::filesystem::remove(file);
+        manual(2);
+        EXPECT_FALSE(io::hdf5_reader<double>(file).metadata());
+        HighFive::File(file.string(), HighFive::File::ReadWrite).createGroup(setting);
+        EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument) << setting;
+    }
 }
 
 TEST_F(ReaderRules, RejectsDuplicateTimesAndIds)

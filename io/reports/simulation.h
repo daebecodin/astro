@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../format.h"
+#include "core/simulation/recording/estimates.h"
 #include "core/simulation/simulation.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
@@ -30,58 +31,6 @@ inline clock_units display_clock(const auto &run, std::optional<units::time> req
             std::string(requested->symbol)};
 }
 
-/**
- * Round n = (target - start) / dt to the whole number of steps that an endpoint policy takes.
- *
- *   exact, fixed_step_after   ceil(n)
- *   fixed_step_before         floor(n)
- *   fixed_step_nearest        round(n), keeping the earlier step on a tie
- */
-template <class R> R round_steps(R steps, ode::endpoint endpoint)
-{
-    using enum ode::endpoint;
-    switch (endpoint)
-    {
-    case exact:
-    case fixed_step_after:
-        return std::ceil(steps);
-    case fixed_step_before:
-        return std::floor(steps);
-    case fixed_step_nearest:
-        break;
-    }
-    /* Match the solver, which keeps the earlier time on a tie. */
-    const R before = std::floor(steps);
-    return steps - before > R{0.5} ? before + 1 : before;
-}
-
-/**
- * Predict how many fixed steps a run takes. See round_steps() for the endpoint policies.
- *
- * Division can turn 300 steps into 300.0000001, so a whole number of steps is accepted first
- * using the solver's own roundoff rule. The check needs at least one step because an oversized
- * dt would otherwise report zero.
- *
- * This remains an estimate. Roundoff accumulated over a long run can change the result by one
- * for the full-step policies.
- */
-template <class R> R estimated_steps(R start, R target, R dt, ode::endpoint endpoint)
-{
-    const R steps = (target - start) / dt;
-    const R whole = std::round(steps);
-    if (whole > 0 && ode::detail::solve_done(start + whole * dt, dt, target))
-    {
-        return whole;
-    }
-    return round_steps(steps, endpoint);
-}
-
-/** Predict the saved frames of an evenly sampled run that keeps its first and last state. */
-template <class R> R estimated_frames(R start, R target, R interval)
-{
-    return 1 + std::ceil((target - start) / interval);
-}
-
 /// Print the time range and first step, then the tolerances or the expected number of steps.
 inline void solver_settings(const format &fmt, const auto &run, auto target, const clock_units &clock,
                             std::optional<ode::endpoint> endpoint)
@@ -100,7 +49,8 @@ inline void solver_settings(const format &fmt, const auto &run, auto target, con
         return;
     }
     const auto policy = endpoint.value_or(ode::endpoint::exact);
-    std::println(out, "Estimated steps     {:.0f}", estimated_steps(start, target, settings.initial_dt, policy));
+    std::println(out, "Estimated steps     {:.0f}",
+                 nbody::detail::estimated_steps(start, target, settings.initial_dt, policy));
 }
 
 /// Print how often frames are saved and whether they hold velocities.
@@ -115,7 +65,8 @@ inline void sampling_settings(const format &fmt, const auto &run, auto target, c
         std::println(out, "Output interval     {} {}", fmt.number(*interval * factor), time);
         if (initial && final)
         {
-            std::println(out, "Estimated frames    {:.0f}", estimated_frames(run.start_time, target, *interval));
+            std::println(out, "Estimated frames    {:.0f}",
+                         nbody::detail::estimated_frames(run.start_time, target, *interval));
         }
     }
     else if (!times.empty())
