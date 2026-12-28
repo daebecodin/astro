@@ -104,8 +104,7 @@ See the [plotting guide](plotting.md) to build `plot/` without the rest of the p
 
 ## GCC
 
-GCC 16 passes the core, HDF5 and benchmark tests on macOS, except one with a
-[known cause](todo.md#support-windows-and-more-compilers).
+GCC 16 passes the core, HDF5 and benchmark tests on macOS.
 
 On a Mac, plain `gcc` and `g++` are Apple Clang. Install GCC with `brew install gcc` and call it by
 its version:

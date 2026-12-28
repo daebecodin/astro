@@ -29,9 +29,9 @@ template <typename Evaluate> struct orbital_function
 inline constexpr detail::orbital_function relative_position{[](const auto &pair) { return pair.position(); }};
 inline constexpr detail::orbital_function relative_velocity{[](const auto &pair) { return pair.velocity(); }};
 inline constexpr detail::orbital_function distance{
-    [](const auto &pair) { return math::vec::magnitude(pair.position()); }};
+    [](const auto &pair) { return math::vec::detail::nan_safe_magnitude(pair.position()); }};
 inline constexpr detail::orbital_function relative_speed{
-    [](const auto &pair) { return math::vec::magnitude(pair.velocity()); }};
+    [](const auto &pair) { return math::vec::detail::nan_safe_magnitude(pair.velocity()); }};
 inline constexpr detail::orbital_function radial_velocity{
     [](const auto &pair) { return math::orbit::radial_velocity(pair.position(), pair.velocity()); }};
 

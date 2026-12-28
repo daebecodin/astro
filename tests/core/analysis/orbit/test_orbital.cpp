@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <limits>
 #include <numbers>
 
@@ -139,6 +140,17 @@ TEST(Orbital, PositionOnlyAndMissingMetadata)
     raw.append(0, sim.state());
     EXPECT_EQ(analysis::relative_speed(raw, 0, a, b), analysis::relative_speed(sim, a, b));
     EXPECT_THROW((void)analysis::orbital_period(raw, a, b), std::invalid_argument);
+
+    /* A broken frame must not look like two bodies in one place and at relative rest. */
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    ode::state<double> broken;
+    broken.resize(raw.particle_count());
+    auto &[positions, velocities] = broken;
+    positions.y[1] = nan;
+    velocities.z[1] = nan;
+    raw.append(1, broken);
+    EXPECT_TRUE(std::isnan(analysis::distance(raw, 1, a, b)));
+    EXPECT_TRUE(std::isnan(analysis::relative_speed(raw, 1, a, b)));
 }
 
 TEST(Orbital, RecordOnlyEarthAndMoonFromSolarSystem)

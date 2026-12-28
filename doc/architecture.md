@@ -798,6 +798,8 @@ The solver classes live in [ode/](../core/ode/ode.h).
 
 - [vec.h](../math/vector/vec.h) provides `add_scaled(start, direction, scale)` and
   `weighted_sum(a, p, b, q)`. Each component stays one fused expression.
+- Measure recorded vectors with `vec::detail::nan_safe_magnitude(v)`, which keeps a NaN visible.
+  Solvers use the faster `vec::magnitude(v)`, because they check every coordinate themselves.
 - [coordinates.h](../math/vector/coordinates.h) provides the concepts `soa` and `vector_of<real>`.
   When a function has the same body for `vec2` and `vec3`, write it once with the template parameter
   `vector_of<real> Vector`. Keep two overloads when the bodies name the components.

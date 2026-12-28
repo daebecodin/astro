@@ -161,7 +161,7 @@ add_subdirectory(astro)
 target_link_libraries(my_app PRIVATE astro)
 ```
 
-All tests pass on macOS with Clang 23, Clang 20 and Apple Clang 17. GCC 16 builds everything except the plot window, and one test fails there for a [known reason](doc/todo.md#support-windows-and-more-compilers). Linux and Windows are not tested yet.
+All tests pass on macOS with Clang 23, Clang 20 and Apple Clang 17. GCC 16 passes them too, but cannot build the plot window. Linux and Windows are not tested yet.
 
 The [build guide](doc/build.md) covers CMake without Conan, GCC and the example programs.
 

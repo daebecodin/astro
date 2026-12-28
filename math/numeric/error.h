@@ -5,6 +5,7 @@
 #include "math/throw_if.h"
 
 #include "math/vector/vec.h"
+#include "math/vector/vec_arithmetic.h"
 #include "numerical.h"
 
 #include <algorithm>
@@ -20,10 +21,10 @@ template <math::floating_point real> constexpr real absolute_error(real value, r
     return numeric::absolute_value(value - reference);
 }
 
-/** Euclidean distance between the two vectors. */
+/** Euclidean distance between the two vectors, or NaN if either one has a NaN. */
 template <math::floating_point real> constexpr real absolute_error(const vec3<real> &value, const vec3<real> &reference)
 {
-    return vec::distance(value, reference);
+    return vec::detail::nan_safe_magnitude(value - reference);
 }
 
 /** Both tolerances must be finite and nonnegative, with at least one positive. */

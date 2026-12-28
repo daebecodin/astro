@@ -239,12 +239,31 @@ template <math::floating_point real> constexpr real magnitude(const vec2<real> &
     return magnitude(x, y);
 }
 
-/** Spatial Euclidean length. */
+/** Spatial Euclidean length. With GCC's standard library, a NaN beside two zeros gives 0. */
 template <math::floating_point real> constexpr real magnitude(const vec3<real> &v)
 {
     const auto &[x, y, z] = v;
     return magnitude(x, y, z);
 }
+
+namespace detail
+{
+/**
+ * Length of a measured vector, which is NaN when a component is NaN.
+ *
+ * GCC's std::hypot(x, y, z) returns 0 for a NaN beside two zeros. A broken recording would then look
+ * like a perfect match, or like two bodies in one place. The square of a zero length is 0 as well,
+ * but it keeps the NaN.
+ *
+ * Solvers call magnitude() instead. They check every coordinate themselves, and this check makes
+ * some of them about 1% slower.
+ */
+template <math::floating_point real> constexpr real nan_safe_magnitude(const vec3<real> &v)
+{
+    const real length = magnitude(v);
+    return numeric::zero(length) ? squared_magnitude(v) : length;
+}
+} // namespace detail
 
 /** Unit direction of a nonzero planar vector. */
 template <math::floating_point real> constexpr vec2<real> normalize(const vec2<real> &v)

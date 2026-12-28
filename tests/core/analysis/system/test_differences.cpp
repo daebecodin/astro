@@ -67,14 +67,14 @@ TEST(Differences, RejectsRecordingsInDifferentUnits)
     EXPECT_THROW((void)analysis::differences(astronomical, unscaled_recording()), std::invalid_argument);
 }
 
-/** One frame with three particles at rest, except for one x position and one y velocity. */
+/** One frame with three particles at rest, except for one z position and one y velocity. */
 auto single_frame(std::size_t particle, double position, double velocity)
 {
     const std::vector<particle::particle_id> ids{{0}, {1}, {2}};
     ode::state<double> state;
     state.resize(ids.size());
     auto &[positions, velocities] = state;
-    positions.x[particle] = position;
+    positions.z[particle] = position;
     velocities.y[particle] = velocity;
     nbody::trajectory<double> history(ids, true);
     history.append(0, state);
