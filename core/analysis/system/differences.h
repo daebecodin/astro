@@ -9,6 +9,7 @@
 #include "math/numeric/error.h"
 #include "math/throw_if.h"
 
+#include <cmath>
 #include <ranges>
 #include <vector>
 
@@ -41,7 +42,24 @@ template <math::floating_point R>
     return !physical || first.units() == second.units();
 }
 
-/** Per-epoch maxima of Euclidean differences in the common coordinate system. */
+namespace detail
+{
+/**
+ * Return the larger of two errors, or NaN if either one is NaN.
+ *
+ * std::max(0, NaN) returns 0, because every comparison with NaN is false. A broken recording
+ * would then look like a perfect match.
+ */
+template <math::floating_point R> [[nodiscard]] constexpr R larger_error(R largest, R next) noexcept
+{
+    return next > largest || std::isnan(next) ? next : largest;
+}
+} // namespace detail
+
+/**
+ * Per-epoch maxima of Euclidean differences in the common coordinate system.
+ * An epoch with a NaN coordinate in either recording has a NaN maximum.
+ */
 template <math::floating_point R> struct state_errors
 {
     std::vector<R> position, velocity;
@@ -72,10 +90,11 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
         throw_if(!same_epoch(ta, tb), "Reference sample times differ");
         for (const auto &[j, slot] : astro::detail::enumerate(slots))
         {
-            positions[i] = std::max(positions[i], math::error::absolute_error(pa.at(j), pb.at(slot)));
+            positions[i] = detail::larger_error(positions[i], math::error::absolute_error(pa.at(j), pb.at(slot)));
             if (va && vb)
             {
-                velocities[i] = std::max(velocities[i], math::error::absolute_error(va->at(j), vb->at(slot)));
+                const auto error = math::error::absolute_error(va->at(j), vb->at(slot));
+                velocities[i] = detail::larger_error(velocities[i], error);
             }
         }
     }

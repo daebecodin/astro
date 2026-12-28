@@ -8,6 +8,8 @@
 #include "io/hdf5/hdf5_writer.h"
 #include "units/system/normalization.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <limits>
 #include <random>
@@ -630,6 +632,44 @@ TYPED_TEST(ReaderTest, RejectsDuplicateTimesAndIds)
     EXPECT_THROW((void)io::hdf5_reader<TypeParam>(this->file), std::invalid_argument);
 }
 } // namespace
+
+/** A damaged file can hold any ID. Loading it once needed 8 bytes for every number below the ID. */
+TEST(InitialState, LoadsVeryLargeParticleIds)
+{
+    using namespace astro;
+    const auto path =
+        std::filesystem::temp_directory_path() / ("astro-large-id-" + std::to_string(std::random_device{}()) + ".h5");
+    const io::hdf5 file(path);
+    file.write(presets::binary());
+    constexpr std::uint64_t large = std::uint64_t{1} << 62;
+    HighFive::File(path.string(), HighFive::File::ReadWrite)
+        .getDataSet("particles/id")
+        .write(std::vector<std::uint64_t>{0, large});
+    const auto bodies = file.load().particles;
+    EXPECT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(bodies.slot_for({large}), 1u);
+    std::filesystem::remove(path);
+}
+
+/** A recording keeps the selected order. The system it came from stored the same particles by ID. */
+TEST(InitialState, RestartRestoresTheOrderOfTheSystem)
+{
+    using namespace astro;
+    const auto path =
+        std::filesystem::temp_directory_path() / ("astro-order-" + std::to_string(std::random_device{}()) + ".h5");
+    const io::hdf5 file(path);
+    const auto bodies = presets::binary();
+    const auto ids = bodies.ids();
+    auto sim = make_sim(bodies, fixed::leapfrog(.01));
+    file.write(sim.run(.1, {.particles = {ids[1], ids[0]}}));
+    const auto loaded = file.load().particles;
+    EXPECT_TRUE(std::ranges::equal(loaded.ids(), ids));
+    EXPECT_TRUE(std::ranges::equal(loaded.names(), bodies.names()));
+    const auto &[positions, velocities] = loaded.initial_state();
+    EXPECT_EQ(positions, bodies.initial_state().pos);
+    EXPECT_EQ(velocities, bodies.initial_state().vel);
+    std::filesystem::remove(path);
+}
 
 TEST(InitialState, RoundTripAndSelectedRestart)
 {

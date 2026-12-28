@@ -39,6 +39,17 @@ TEST(Gravity, AccelerationRoundsAfterInverseSquare)
     EXPECT_EQ(math::grav::accel_mag(m, vec3<float>{r, 0, 0}), expected);
 }
 
+/** Release builds must reject these too, so the check cannot be an assertion. */
+TEST(Gravity, AccelerationNeedsPositiveDistance)
+{
+    for (const double r : {0., -2., std::numeric_limits<double>::quiet_NaN()})
+    {
+        EXPECT_THROW((void)math::grav::accel_mag(1., r), std::domain_error);
+    }
+    EXPECT_THROW((void)math::grav::accel_mag(1., vec2<double>{}), std::domain_error);
+    EXPECT_THROW((void)math::grav::accel_mag(1., vec3<double>{}), std::domain_error);
+}
+
 template <typename real> class GravityTest : public ::testing::Test
 {
   protected:

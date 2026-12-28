@@ -3,8 +3,11 @@
 #include "core/simulation/simulation.h"
 #include "units/system/normalization.h"
 
+#include <cmath>
 #include <gtest/gtest.h>
+#include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
@@ -62,5 +65,43 @@ TEST(Differences, RejectsRecordingsInDifferentUnits)
     EXPECT_EQ(velocity, std::vector<double>(3));
     EXPECT_THROW((void)analysis::differences(astronomical, recording(units::si)), std::invalid_argument);
     EXPECT_THROW((void)analysis::differences(astronomical, unscaled_recording()), std::invalid_argument);
+}
+
+/** One frame with three particles at rest, except for one x position and one y velocity. */
+auto single_frame(std::size_t particle, double position, double velocity)
+{
+    const std::vector<particle::particle_id> ids{{0}, {1}, {2}};
+    ode::state<double> state;
+    state.resize(ids.size());
+    auto &[positions, velocities] = state;
+    positions.x[particle] = position;
+    velocities.y[particle] = velocity;
+    nbody::trajectory<double> history(ids, true);
+    history.append(0, state);
+    return history;
+}
+
+/** The later particles match exactly, which must not hide the broken one. */
+TEST(Differences, NanInAnyParticleMakesTheFrameNan)
+{
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto good = single_frame(0, 1, 1);
+    for (const std::size_t particle : {0u, 1u, 2u})
+    {
+        const auto broken = single_frame(particle, nan, nan);
+        for (const auto &[position, velocity] :
+             {analysis::differences(broken, good), analysis::differences(good, broken)})
+        {
+            EXPECT_TRUE(std::isnan(position.at(0)));
+            EXPECT_TRUE(std::isnan(velocity.at(0)));
+        }
+    }
+}
+
+TEST(Differences, ReportsTheLargestParticleError)
+{
+    const auto [position, velocity] = analysis::differences(single_frame(0, 1, -2), single_frame(1, 4, 5));
+    EXPECT_EQ(position, std::vector<double>{4});
+    EXPECT_EQ(velocity, std::vector<double>{5});
 }
 } // namespace

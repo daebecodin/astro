@@ -4,7 +4,6 @@
 #include "core/cleanup.h"
 #include "core/ode/base/ode_state.h"
 #include "core/physics/orbit/physical_elements.h"
-#include "core/range_views.h"
 #include "particle_id.h"
 #include "particle_input.h"
 #include "particle_validation.h"
@@ -132,24 +131,14 @@ template <math::floating_point real = double> class particle_batch
     /** Reserve space for n active particles without changing the size. */
     void reserve(std::size_t n);
 
-    /// Restore a saved batch with stable IDs, including gaps from erased bodies.
-    static particle_batch restore(astro::unit_system units, std::span<const particle_id> ids, auto body_at)
-    {
-        particle_batch result(units);
-        result.reserve(ids.size());
-        for (const auto &[i, id] : astro::detail::enumerate(ids))
-        {
-            const auto [key] = id;
-            throw_if<std::length_error>(key >= result.slots_.max_size(), "Particle ID exceeds slot capacity");
-            if (key >= result.slots_.size()) result.slots_.resize(key + 1, invalid_slot);
-            throw_if(result.slots_[key] != invalid_slot, "Duplicate particle ID");
-            const auto body = body_at(i);
-            throw_if(!valid_particle(body), "Invalid saved particle");
-            result.append(id, body);
-            result.slots_[key] = i;
-        }
-        return result;
-    }
+    /**
+     * Restore a saved batch with its original IDs, including the gaps left by erased bodies.
+     *
+     * `body_at(i)` returns the particle that belongs to `ids[i]`. The IDs can come in any order,
+     * because a recording keeps the order in which its particles were selected. The restored batch
+     * always stores them by increasing ID, like the batch they were first added to.
+     */
+    static particle_batch restore(astro::unit_system units, std::span<const particle_id> ids, auto body_at);
 
     /** Unknown or erased IDs throw std::out_of_range. */
     [[nodiscard]] std::size_t slot_for(particle_id id) const;
@@ -214,9 +203,6 @@ template <math::floating_point real = double> class particle_batch
     /* Insertion and rollback keep every particle field at the same length. */
     auto insert_group(auto insert);
     std::vector<particle_id> add_many(std::size_t count, auto insert);
-    void insert_at(particle_id id, const particle<real> &body, std::size_t slot);
-    void invalidate(particle_id id, std::size_t slot);
-    void reserve_ids(std::size_t extra);
     void append(particle_id id, const particle<real> &body);
     void truncate(std::size_t slot);
     void erase_fields(std::size_t slot);
@@ -224,18 +210,21 @@ template <math::floating_point real = double> class particle_batch
     /** Return the active slot, or std::nullopt for an unknown or erased ID. */
     [[nodiscard]] std::optional<std::size_t> find_slot(particle_id id) const noexcept;
 
-    /* For each active slot i, slots_[ids_[i].value] == i. Erased IDs have no active slot. */
-    std::vector<particle_id> ids_; /**< Active IDs indexed by storage slot. */
+    /**
+     * Active IDs indexed by storage slot, always in increasing order. New particles get the next
+     * higher ID and erasing one keeps the order, so a binary search finds the slot of an ID.
+     */
+    std::vector<particle_id> ids_;
     std::vector<std::string> names_;
     std::vector<real> masses_;
     std::vector<real> radii_;
     ode::state<real> initial_state_;
 
-    /** Indexed by ID. Its length gives the next ID to issue. */
-    std::vector<std::size_t> slots_;
+    /** The next ID to issue. It only grows, so the ID of an erased particle is never used again. */
+    std::size_t next_id_{};
 
-    /** Mark an erased ID without shifting later IDs. */
-    static constexpr std::size_t invalid_slot = std::numeric_limits<std::size_t>::max();
+    /** Every ID is below this limit, which leaves room for the next one. */
+    static constexpr std::size_t id_limit = std::numeric_limits<std::size_t>::max();
 };
 
 /** Return true when the batch has no active particles. */

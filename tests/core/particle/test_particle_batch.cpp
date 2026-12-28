@@ -4,6 +4,8 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -180,5 +182,41 @@ TYPED_TEST(ParticleBatchTest, EmptyingAndReservingDoNotRecycleIds)
     EXPECT_EQ(next.value, 2u);
     EXPECT_EQ(batch.slot_for(next), 0u);
     EXPECT_FALSE(batch.erase(first));
+}
+
+/** Restore massless particles named after their position in `ids`. */
+template <typename real> auto restore(const std::vector<particle::particle_id> &ids)
+{
+    return particle::particle_batch<real>::restore(units::si, ids, [](std::size_t i) {
+        return particle::particle<real>{std::to_string(i)};
+    });
+}
+
+TYPED_TEST(ParticleBatchTest, RestoredParticlesAreStoredByIncreasingId)
+{
+    auto batch = restore<TypeParam>({{7}, {2}, {5}});
+    ASSERT_EQ(batch.size(), 3u);
+    EXPECT_EQ(batch.names()[batch.slot_for({7})], "0");
+    EXPECT_EQ(batch.names()[batch.slot_for({2})], "1");
+    EXPECT_EQ(batch.names()[batch.slot_for({5})], "2");
+    EXPECT_EQ(batch.slot_for({2}), 0u);
+    EXPECT_THROW((void)batch.slot_for({3}), std::out_of_range);
+    EXPECT_EQ(batch.add(this->body).value, 8u);
+}
+
+/** Memory must depend on the number of particles and never on the size of an ID. */
+TYPED_TEST(ParticleBatchTest, LargestRestoredIdLeavesNoIdToIssue)
+{
+    constexpr auto limit = std::numeric_limits<std::size_t>::max();
+    auto batch = restore<TypeParam>({{0}, {limit - 1}});
+    EXPECT_EQ(batch.slot_for({limit - 1}), 1u);
+    EXPECT_THROW(batch.add(this->body), std::length_error);
+    EXPECT_EQ(batch.size(), 2u);
+    EXPECT_THROW((void)restore<TypeParam>({{limit}}), std::length_error);
+}
+
+TYPED_TEST(ParticleBatchTest, RestoreRejectsDuplicateIds)
+{
+    EXPECT_THROW((void)restore<TypeParam>({{4}, {1}, {4}}), std::invalid_argument);
 }
 } // namespace

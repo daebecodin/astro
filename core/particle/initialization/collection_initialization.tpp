@@ -5,14 +5,14 @@
 
 namespace astro::particle
 {
-/** Active slots and issued IDs can differ after erasure. Restore both on failure. */
+/** Insert several particles together. A failure removes them again and takes back their IDs. */
 template <math::floating_point real> auto particle_batch<real>::insert_group(auto insert)
 {
     const auto count = size();
-    const auto issued = slots_.size();
+    const auto next_id = next_id_;
     return astro::detail::cleanup_on_failure(insert, [&] {
         truncate(count);
-        slots_.resize(issued);
+        next_id_ = next_id;
     });
 }
 

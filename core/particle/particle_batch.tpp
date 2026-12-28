@@ -3,19 +3,14 @@
 
 #include "particle_batch.h"
 #include "math/throw_if.h"
+
+#include <algorithm>
+#include <ranges>
 #include <stdexcept>
 
 namespace astro::particle
 {
-/** Check the remaining capacity before adding extra to avoid unsigned overflow. */
-template <math::floating_point real> void particle_batch<real>::reserve_ids(std::size_t extra)
-{
-    throw_if<std::length_error>(extra > slots_.max_size() - slots_.size(), "Particle ID capacity exceeded");
-
-    slots_.reserve(slots_.size() + extra);
-}
-
-/** Append to the same slot in every field. The caller updates the ID lookup last. */
+/** Append to the same slot in every field. The ID must be higher than all stored ones. */
 template <math::floating_point real> void particle_batch<real>::append(particle_id id, const particle<real> &body)
 {
     const auto &[name, mass, radius, position, velocity] = body;
@@ -49,16 +44,8 @@ template <math::floating_point real> void particle_batch<real>::erase_fields(std
     erase_at(ids_, names_, masses_, radii_, x, y, z, vx, vy, vz);
 }
 
-/** Only the difference between requested and active counts needs fresh IDs. */
 template <math::floating_point real> void particle_batch<real>::reserve(std::size_t n)
 {
-    if (n <= size())
-    {
-        return;
-    }
-
-    /* Erased IDs still occupy entries in the lookup table. */
-    reserve_ids(n - size());
     ids_.reserve(n);
     names_.reserve(n);
     masses_.reserve(n);
@@ -66,54 +53,52 @@ template <math::floating_point real> void particle_batch<real>::reserve(std::siz
     initial_state_.reserve(n);
 }
 
-/** Publish the ID only once its name, physical properties and coordinates are in place. */
-template <math::floating_point real>
-void particle_batch<real>::insert_at(particle_id id, const particle<real> &body, std::size_t slot)
-{
-    const auto append_body = [&] {
-        append(id, body);
-        slots_.push_back(slot);
-    };
-    /* Undo partial appends. The ID mapping is appended last. */
-    astro::detail::cleanup_on_failure(append_body, [&] { truncate(slot); });
-}
-
-/** Retire the erased ID and repair the reverse lookup for the shifted suffix. */
-template <math::floating_point real> void particle_batch<real>::invalidate(particle_id id, std::size_t slot)
-{
-    slots_[id.value] = invalid_slot;
-    for (std::size_t i = slot; i < size(); ++i)
-    {
-        slots_[ids_[i].value] = i;
-    }
-}
-
-/** Use the number of IDs ever issued so an erased ID can never refer to a new particle. */
+/** Issue the ID only once the particle is stored. A failure leaves the batch as it was. */
 template <math::floating_point real> particle_id particle_batch<real>::add(const particle<real> &body)
 {
     throw_if(!valid_particle(body), "Invalid particle properties");
+    throw_if<std::length_error>(next_id_ == id_limit, "Particle ID capacity exceeded");
 
-    const particle_id id{slots_.size()};
-    insert_at(id, body, size());
+    const particle_id id{next_id_};
+    /* Every field grows separately, so a failed allocation can leave some of them one longer. */
+    astro::detail::cleanup_on_failure([&] { append(id, body); }, [&, count = size()] { truncate(count); });
+    ++next_id_;
     return id;
 }
 
-/** An out-of-range ID was never issued here. An invalid slot means the ID was erased. */
+/** Visit the bodies by increasing ID, which also brings duplicate IDs next to each other. */
+template <math::floating_point real>
+particle_batch<real> particle_batch<real>::restore(astro::unit_system units, std::span<const particle_id> ids,
+                                                   auto body_at)
+{
+    auto order = std::views::iota(0uz, ids.size()) | std::ranges::to<std::vector>();
+    std::ranges::sort(order, {}, [ids](std::size_t i) { return ids[i]; });
+
+    particle_batch result(units);
+    result.reserve(ids.size());
+    for (const auto i : order)
+    {
+        const auto id = ids[i];
+        throw_if<std::length_error>(id.value == id_limit, "Particle ID is too large");
+        throw_if(!result.ids_.empty() && result.ids_.back() == id, "Duplicate particle ID");
+        const auto body = body_at(i);
+        throw_if(!valid_particle(body), "Invalid saved particle");
+        result.append(id, body);
+        result.next_id_ = id.value + 1;
+    }
+    return result;
+}
+
+/** Search the sorted IDs. An erased ID, or one that was never issued, has no slot. */
 template <math::floating_point real>
 std::optional<std::size_t> particle_batch<real>::find_slot(particle_id id) const noexcept
 {
-    if (id.value >= slots_.size())
+    const auto match = std::ranges::lower_bound(ids_, id);
+    if (match == ids_.end() || *match != id)
     {
         return std::nullopt;
     }
-
-    const auto slot = slots_[id.value];
-    if (slot == invalid_slot)
-    {
-        return std::nullopt;
-    }
-
-    return slot;
+    return static_cast<std::size_t>(match - ids_.begin());
 }
 
 /** Require a live particle for operations that cannot return an empty result. */
@@ -134,19 +119,14 @@ template <math::floating_point real> std::optional<std::size_t> particle_batch<r
         return std::nullopt;
     }
 
-    const auto slot = *result;
-    erase_fields(slot);
-
-    invalidate(id, slot);
+    erase_fields(*result);
     if (primary_ == id)
     {
         primary_.reset();
     }
-
-    return slot;
+    return result;
 }
 
-/** Count active particles even if the ID table still contains retired entries. */
 template <math::floating_point real> bool is_empty(const particle_batch<real> &batch) noexcept
 {
     return batch.size() == 0;

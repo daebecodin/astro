@@ -11,7 +11,6 @@
 #include "math/numeric/numerical.h"
 #include "math/vector/vec.h"
 
-#include <cassert>
 #include <cmath>
 #include <span>
 #include <stdexcept>
@@ -21,12 +20,10 @@ namespace astro::math::grav
 {
 namespace detail
 {
-template <floating_point real> constexpr void check_separation(real r_epsilon)
+/** Reject zero, negative and NaN distances. The formulas below divide by the separation. */
+template <floating_point real> constexpr void check_separation(real separation)
 {
-    if (!numeric::positive(r_epsilon))
-    {
-        throw std::domain_error("Softened distance must be positive");
-    }
+    throw_if<std::domain_error>(!numeric::positive(separation), "Separation must be positive");
 }
 } // namespace detail
 
@@ -36,10 +33,10 @@ inline constexpr double G = astro::detail::constant_values::G;
 /** Keep the SI constant at its original precision or the wider simulation precision. */
 template <math::floating_point real> using constant_type = std::common_type_t<real, double>;
 
-/** Point-mass acceleration magnitude, Gm / r² for r > 0. */
+/** Point-mass acceleration magnitude, Gm / r². Throws std::domain_error unless r > 0. */
 template <math::floating_point real> [[nodiscard]] constexpr real accel_mag(real m, real r, constant_type<real> g = G)
 {
-    assert(numeric::positive(r));
+    detail::check_separation(r);
     real inv_r_squared = numeric::inv_square(r);
     return static_cast<real>(g * m * inv_r_squared);
 }

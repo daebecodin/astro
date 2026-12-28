@@ -611,8 +611,9 @@ Writing a batch uses epoch zero and default gravity. Write `initial_conditions` 
 supply an epoch and gravity options. Both forms store a single frame with the method
 label `initial_conditions` and zero steps. Files are protected against overwrite by default.
 `file.read()` returns the full trajectory. `file.load()` reads one complete state including
-IDs, masses, velocities and gravity. A restart creates a fresh solver at the selected
-epoch. It does not restore internal step or controller history.
+IDs, masses, velocities and gravity. The particles are stored by increasing ID, as in the
+original system, even if the recording selected them in another order. A restart creates a
+fresh solver at the selected epoch. It does not restore internal step or controller history.
 
 `file.print_initial()` and `file.load()` without an index verify the first timestamp against
 the recorded start. Use `file.print_frame(0)` to inspect the first available sample even
