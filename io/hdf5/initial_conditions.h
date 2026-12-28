@@ -37,7 +37,7 @@ void write_state(const std::filesystem::path &path, const particle::particle_bat
     const auto time = astro::resolve<R>(epoch, scales);
     const auto settings = std::make_shared<const nbody::run_settings<R>>(
         nbody::run_settings<R>{.name = "Initial conditions",
-                               .method = "initial_conditions",
+                               .method = std::string(nbody::initial_state_method),
                                .initial_dt = 0,
                                .gravity = nbody::detail::resolve_config(bodies, gravity),
                                .units = nbody::detail::recording_units(bodies.units(), {}),

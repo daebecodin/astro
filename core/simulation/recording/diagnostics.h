@@ -26,18 +26,12 @@ template <math::floating_point real> struct diagnostic_history
 
     void reserve(std::size_t size, const diagnostic_options &options)
     {
-        if (options.timesteps)
-        {
-            timesteps.reserve(size);
-        }
-        if (options.evaluations)
-        {
-            evaluations.reserve(size);
-        }
-        if (options.rejections)
-        {
-            rejections.reserve(size);
-        }
+        detail::visit_columns(*this, options, [size](bool selected, auto &column) {
+            if (selected)
+            {
+                column.reserve(size);
+            }
+        });
         times.reserve(size);
     }
 
@@ -60,18 +54,15 @@ template <math::floating_point real> struct diagnostic_history
         detail::check_diagnostic_counts(counts, last_counts(), options);
 
         const auto append_columns = [&] {
-            if (options.timesteps)
-            {
-                timesteps.push_back(dt);
-            }
-            if (options.evaluations)
-            {
-                evaluations.push_back(counts.evaluations);
-            }
-            if (options.rejections)
-            {
-                rejections.push_back(counts.rejected);
-            }
+            const auto append_selected = [](bool selected, auto &column, auto value) {
+                if (selected)
+                {
+                    column.push_back(value);
+                }
+            };
+            append_selected(options.timesteps, timesteps, dt);
+            append_selected(options.evaluations, evaluations, counts.evaluations);
+            append_selected(options.rejections, rejections, counts.rejected);
             times.push_back(time);
         };
         /* An allocation can fail after some columns grew. Unused columns stay empty. */

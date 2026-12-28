@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -69,6 +70,9 @@ struct physical_scales
     /** Compare the stored reference values exactly. Display labels are not part of the scales. */
     constexpr bool operator==(const physical_scales &) const = default;
 };
+
+/** Method label of a file that holds one starting state instead of an integration. Part of the file format. */
+inline constexpr std::string_view initial_state_method = "initial_conditions";
 
 /** Immutable settings shared by a recorder and its output without retaining the system. */
 template <math::floating_point real> struct run_settings
@@ -167,6 +171,22 @@ template <math::floating_point real> struct run_metadata
 
 namespace detail
 {
+/**
+ * Visit the optional diagnostic columns together with the option that selects each one.
+ *
+ *     visit_columns(history, options, [](bool selected, auto &column) { ... });
+ *
+ * Times are not visited, because every diagnostic history has them.
+ */
+constexpr void visit_columns(auto &history, const diagnostic_options &options, auto &&visit)
+{
+    auto &[times, timesteps, evaluations, rejections] = history;
+    const auto &[every, use_timesteps, use_evaluations, use_rejections] = options;
+    visit(use_timesteps, timesteps);
+    visit(use_evaluations, evaluations);
+    visit(use_rejections, rejections);
+}
+
 inline run_counts solver_counts(const auto &solver)
 {
     run_counts counts{solver.get_nstep(), 0, solver.get_neval()};

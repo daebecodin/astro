@@ -11,6 +11,20 @@ namespace
 using namespace astro;
 using Id = particle::particle_id;
 
+/** Return the error message of a call, or an empty string if it succeeds. */
+std::string error_of(auto &&call)
+{
+    try
+    {
+        call();
+    }
+    catch (const std::invalid_argument &error)
+    {
+        return error.what();
+    }
+    return {};
+}
+
 /** An append-only consumer needs no dependency on trajectory storage. */
 template <math::floating_point real> struct Sink
 {
@@ -160,6 +174,67 @@ TYPED_TEST(RecorderTest, RunDescriptionsCompareEveryField)
 template <class Settings>
 concept lends_from_temporary = requires { Settings{}.solver(); };
 static_assert(!lends_from_temporary<nbody::run_settings<double>>);
+
+/// Each part of a run description is checked and reports its own problem.
+TYPED_TEST(RecorderTest, InvalidRunDescriptionsNameTheProblem)
+{
+    using settings_type = nbody::run_settings<TypeParam>;
+    auto sim = nbody::make_sim(this->system, nbody::method<ode::ode_dopri54<TypeParam>>(TypeParam(.1)));
+    const auto history = sim.run(TypeParam(.2));
+    const settings_type valid = *history.metadata()->settings;
+    const auto error_after = [&valid](auto change) {
+        settings_type settings = valid;
+        change(settings);
+        return error_of([&] { nbody::detail::check_settings(settings); });
+    };
+    static constexpr auto infinity = std::numeric_limits<TypeParam>::infinity();
+    ASSERT_TRUE(valid.adaptive);
+    EXPECT_EQ(error_after([](auto &) {}), "");
+    EXPECT_EQ(error_after([](auto &s) { s.gravity.G = 0; }), "Invalid recorded system");
+    EXPECT_EQ(error_after([](auto &s) { s.system_size = 0; }), "Invalid recorded system");
+    EXPECT_EQ(error_after([](auto &s) { s.particles[0].mass = -1; }), "Invalid recorded particle");
+    EXPECT_EQ(error_after([](auto &s) { s.save_every = 0; }), "Recording intervals must be positive and finite");
+    EXPECT_EQ(error_after([](auto &s) { s.save_interval = infinity; }),
+              "Recording intervals must be positive and finite");
+    EXPECT_EQ(error_after([](auto &s) { s.save_every = 2, s.save_interval = 1; }), "Select one recording cadence");
+    EXPECT_EQ(error_after([](auto &s) { s.save_times = {1}, s.save_interval = 1; }), "Select one recording cadence");
+    EXPECT_EQ(error_after([](auto &s) { s.save_times = {2, 1}; }), "Trajectory times must be finite and increasing");
+    EXPECT_EQ(error_after([](auto &s) { s.initial_dt = 0; }), "Timestep must be positive and finite");
+    EXPECT_EQ(error_after([](auto &s) { s.adaptive->min_dt = s.initial_dt * 2; }),
+              "Recorded timestep outside adaptive bounds");
+
+    /* A saved starting state must not claim to have a solver. */
+    const auto initial_state = [](auto &s) {
+        s.method = nbody::initial_state_method;
+        s.initial_dt = 0;
+        s.adaptive.reset();
+        s.velocities = s.initial = true;
+    };
+    EXPECT_EQ(error_after(initial_state), "");
+    EXPECT_EQ(error_after([&](auto &s) { initial_state(s), s.initial_dt = 1; }), "Invalid initial state metadata");
+    EXPECT_EQ(error_after([&](auto &s) { initial_state(s), s.velocities = false; }), "Invalid initial state metadata");
+}
+
+/// Only the selected diagnostic columns are filled, for every combination of columns.
+TYPED_TEST(RecorderTest, DiagnosticsFillOnlySelectedColumns)
+{
+    for (const auto &[steps, evaluations, rejections] :
+         {std::tuple{true, false, false}, {false, true, false}, {false, false, true}, {true, false, true}})
+    {
+        const nbody::diagnostic_options options{1, steps, evaluations, rejections};
+        nbody::diagnostic_history<TypeParam> history;
+        history.append(1, TypeParam(.5), {.accepted = 1, .rejected = 2, .evaluations = 3}, options);
+        EXPECT_EQ(history.times, std::vector<TypeParam>{1});
+        EXPECT_EQ(history.timesteps, std::vector<TypeParam>(steps, TypeParam(.5)));
+        EXPECT_EQ(history.evaluations, std::vector<std::size_t>(evaluations, 3));
+        EXPECT_EQ(history.rejections, std::vector<std::size_t>(rejections, 2));
+
+        auto uneven = options;
+        uneven.timesteps = !steps;
+        EXPECT_EQ(error_of([&] { nbody::detail::check_diagnostic_columns(history, uneven); }),
+                  "Diagnostic columns differ from recording settings");
+    }
+}
 
 TYPED_TEST(RecorderTest, SelectedParticlesKeepRequestedOrderAndVelocities)
 {
