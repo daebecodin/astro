@@ -10,6 +10,25 @@
 
 namespace common
 {
+namespace detail
+{
+/**
+ * Create and throw the error in a function of its own.
+ *
+ * Creating an exception takes a lot of machine code. Inside a hot loop, that code gets in the way
+ * of the compiler even if the check never fails. `noinline` keeps it out of the caller, and `cold`
+ * tells the compiler that this call is unlikely. Compilers that do not know these attributes ignore
+ * them.
+ *
+ * Integrators run several checks per step, so time them before changing this function. The effect
+ * shows with very few bodies, where a step takes less than a microsecond.
+ */
+template <class Error> [[noreturn, gnu::noinline, gnu::cold]] constexpr void raise(const char *message)
+{
+    throw Error(message);
+}
+} // namespace detail
+
 /**
  * Throw `Error` with `message` if `failed` is true.
  *
@@ -23,6 +42,7 @@ namespace common
  *   costs nothing. Keep an `if` when the text has to be built, as with std::format, or when it is
  *   only valid after the failure.
  * - An std::optional does not convert to bool here. Write `value.has_value()` or `!value`.
+ * - A check that passes costs one comparison, so it can be used inside a hot loop.
  * - It works during constant evaluation, where a failure is a compile error.
  */
 template <std::derived_from<std::exception> Error = std::invalid_argument>
@@ -31,7 +51,7 @@ constexpr void throw_if(bool failed, const char *message)
 {
     if (failed)
     {
-        throw Error(message);
+        detail::raise<Error>(message);
     }
 }
 } // namespace common
