@@ -154,12 +154,14 @@ Choose SI, astronomical, galactic, normalized, or custom units. Plain numbers us
 | Adams–Bashforth | Vern98 |
 | WHFast | GR15 |
 
-Choose a method from `fixed` or `adaptive` and give it a timestep. Adaptive methods start with that step and also accept tolerances. Vern98 is a good first choice for smooth orbits, and GR15 for very high accuracy.
+Choose a method from `fixed` or `adaptive` and give it a timestep `dt`. Adaptive methods start with that step and also accept tolerances. Vern98 is a good first choice for smooth orbits, and GR15 for very high accuracy.
 
 ```cpp
-auto stepped = make_sim(stars, fixed::rk4(days(1)));
-auto adjusted = make_sim(stars, adaptive::gr15(days(1), {.rtol = 1e-10}));
+auto stepped = make_sim(stars, fixed::rk4({.dt = days(1)}));
+auto adjusted = make_sim(stars, adaptive::gr15({.dt = days(1), .rtol = 1e-10}));
 ```
+
+If the step is the only setting, `fixed::rk4(days(1))` means the same.
 
 ## Several threads
 

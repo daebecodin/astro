@@ -158,6 +158,14 @@ TEST(Api, NormalizedUsesNumericTimesOnly)
 }
 } // namespace
 
+/** Every method needs a first step, and only adaptive ones accept error controls. */
+template <class Method>
+concept starts_without_a_step = requires { Method({.rtol = 1e-10}); };
+template <class Method>
+concept accepts_tolerances = requires { Method({.dt = 1, .rtol = 1e-10}); };
+static_assert(accepts_tolerances<astro::adaptive::dopri54> && !starts_without_a_step<astro::adaptive::dopri54>);
+static_assert(!accepts_tolerances<astro::fixed::leapfrog>);
+
 TEST(Api, ConfiguredMethodsResolvePhysicalStepsAndEpoch)
 {
     using namespace astro;
@@ -166,16 +174,28 @@ TEST(Api, ConfiguredMethodsResolvePhysicalStepsAndEpoch)
     bodies.add({"A", 1, 0, {-.5, 0, 0}, {0, -.5, 0}});
     bodies.add({"B", 1, 0, {.5, 0, 0}, {0, .5, 0}});
     const initial_conditions initial{std::move(bodies), years(100)};
-    auto lf = make_sim(initial, fixed::leapfrog(years(100)));
-    auto dp =
-        make_sim(initial, adaptive::dopri54(years(100),
-                                            {.rtol = 1e-10, .atol = 1e-12, .max_dt = years(500), .max_retries = 12}));
-    EXPECT_DOUBLE_EQ(lf.time(), .001);
-    EXPECT_DOUBLE_EQ(lf.timestep(), .001);
-    EXPECT_DOUBLE_EQ(dp.solver().get_rtol(), 1e-10);
-    EXPECT_DOUBLE_EQ(dp.solver().get_atol(), 1e-12);
-    EXPECT_DOUBLE_EQ(dp.solver().get_dt_max(), .005);
-    EXPECT_EQ(dp.solver().get_max_retries(), 12u);
-    EXPECT_FALSE(dp.run(years(500), {.save_velocities = false}).has_velocities());
-    EXPECT_TRUE(lf.run(years(500)).has_velocities());
+
+    for (const auto &method : {fixed::leapfrog(years(100)), fixed::leapfrog({.dt = years(100)})})
+    {
+        auto lf = make_sim(initial, method);
+        EXPECT_DOUBLE_EQ(lf.time(), .001);
+        EXPECT_DOUBLE_EQ(lf.timestep(), .001);
+        EXPECT_TRUE(lf.run(years(500)).has_velocities());
+    }
+
+    const adaptive::dopri54 separate_step(
+        years(100), {.rtol = 1e-10, .atol = 1e-12, .min_dt = years(1), .max_dt = years(500), .max_retries = 12});
+    const adaptive::dopri54 all_named(
+        {.dt = years(100), .rtol = 1e-10, .atol = 1e-12, .min_dt = years(1), .max_dt = years(500), .max_retries = 12});
+    for (const auto &method : {separate_step, all_named})
+    {
+        auto dp = make_sim(initial, method);
+        EXPECT_DOUBLE_EQ(dp.timestep(), .001);
+        EXPECT_DOUBLE_EQ(dp.solver().get_rtol(), 1e-10);
+        EXPECT_DOUBLE_EQ(dp.solver().get_atol(), 1e-12);
+        EXPECT_DOUBLE_EQ(dp.solver().get_dt_min(), .00001);
+        EXPECT_DOUBLE_EQ(dp.solver().get_dt_max(), .005);
+        EXPECT_EQ(dp.solver().get_max_retries(), 12u);
+        EXPECT_FALSE(dp.run(years(500), {.save_velocities = false}).has_velocities());
+    }
 }

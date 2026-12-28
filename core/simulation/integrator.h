@@ -17,6 +17,24 @@ struct adaptive_options
     std::optional<std::size_t> max_retries{};
 };
 
+/**
+ * Every setting of a fixed method by name, as in `fixed::leapfrog({.dt = days(1)})`.
+ * The step has no default, because a good one depends on the system. Without it the call does not compile.
+ */
+struct fixed_setup
+{
+    time_input dt;
+};
+
+/** Every setting of an adaptive method by name. Only the first step `dt` is required. */
+struct adaptive_setup
+{
+    time_input dt;
+    std::optional<double> rtol{}, atol{};
+    std::optional<time_input> min_dt{}, max_dt{};
+    std::optional<std::size_t> max_retries{};
+};
+
 namespace nbody
 {
 /** A reusable method specification has no evolving solution or controller state. */
@@ -41,6 +59,20 @@ template <class Solver> class method
     constexpr method(time_input step, adaptive_options options)
         requires adaptive
         : step_(step), options_(options)
+    {
+    }
+
+    /// Name the step, as in `fixed::rk4({.dt = days(1)})`.
+    constexpr explicit method(fixed_setup setup)
+        requires(!adaptive)
+        : method(setup.dt)
+    {
+    }
+
+    /// Name the first step and any error controls, as in `adaptive::gr15({.dt = days(1), .rtol = 1e-10})`.
+    constexpr explicit method(adaptive_setup setup)
+        requires adaptive
+        : method(setup.dt, {setup.rtol, setup.atol, setup.min_dt, setup.max_dt, setup.max_retries})
     {
     }
 

@@ -18,7 +18,7 @@ int main()
 
     const auto system = make_system(bodies);
     auto leapfrog = make_sim(system, fixed::leapfrog(years(100)));
-    auto dopri = make_sim(system, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
+    auto dopri = make_sim(system, adaptive::dopri54({.dt = years(100), .rtol = 1e-10, .atol = 1e-12}));
 
     const run_options options{.save = every(years(1'000))};
     const io::console report{.time = units::year};

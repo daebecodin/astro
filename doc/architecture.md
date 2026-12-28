@@ -354,13 +354,18 @@ or shares the immutable source from `make_system`. Each simulation has its own s
 
 ```cpp
 using namespace astro;
-auto sim = make_sim(bodies, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
+auto sim = make_sim(bodies, adaptive::dopri54({.dt = years(100), .rtol = 1e-10, .atol = 1e-12}));
 const io::console report{.time = units::year};
 const auto history = sim.report(report).run(megayears(2), {
     .save = every(years(1'000))
 });
 io::print(history, 0);
 ```
+
+Every setting of an integrator has a name. Fixed methods only take `.dt`, and adaptive ones also
+`.rtol`, `.atol`, `.min_dt`, `.max_dt` and `.max_retries`, in this order. `.dt` is always required,
+because a good step depends on the system. The step can also stand on its own, as in
+`fixed::leapfrog(days(1))` or `adaptive::dopri54(days(1), {.rtol = 1e-10})`.
 
 The example assumes a batch with physical scales. See [the figure-eight example](../examples/figure_eight.cpp).
 `sim.run(duration)` is silent. `sim.report(io::console{}).run(duration)` prints
@@ -626,7 +631,7 @@ using namespace astro;
 const io::hdf5 file("binary.h5");
 const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
 io::print(file.load());
-auto dp = make_sim(file.load(), adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
+auto dp = make_sim(file.load(), adaptive::dopri54({.dt = .01, .rtol = 1e-10, .atol = 1e-12}));
 const auto history = dp.run(20, {.save = every(.01)});
 auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 ```

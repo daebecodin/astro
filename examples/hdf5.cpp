@@ -14,8 +14,9 @@ int main()
     const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
     io::print(file.load());
 
-    auto dopri = make_sim(file.load(), adaptive::dopri54(.01, {
+    auto dopri = make_sim(file.load(), adaptive::dopri54({
 
+        .dt = .01,
         .rtol = 1e-10,
         .atol = 1e-12
     }));
