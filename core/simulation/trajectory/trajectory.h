@@ -27,30 +27,8 @@ struct trajectory_access;
 template <math::floating_point real = double> class trajectory
 {
   public:
+    /** The view that physical(history) returns. */
     using physical_view = physical_trajectory<trajectory>;
-
-    [[nodiscard]] physical_view physical() const &
-    {
-        throw_if(!has_physical_units(), "Physical access requires reference scales");
-        return physical_view{*this};
-    }
-    physical_view physical() const && = delete;
-
-    [[nodiscard]] std::optional<physical_view> try_physical() const &
-    {
-        if (!has_physical_units())
-        {
-            return std::nullopt;
-        }
-        return physical();
-    }
-    auto try_physical() const && = delete;
-
-    [[nodiscard]] auto analysis() const &
-    {
-        return astro::analysis::analysis_view<trajectory>{*this};
-    }
-    auto analysis() const && = delete;
 
     [[nodiscard]] bool has_physical_units() const noexcept
     {

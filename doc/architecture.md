@@ -157,10 +157,10 @@ Inside a macro such as `EXPECT_EQ`, wrap the subscript in parentheses, because t
 preprocessor reads its comma as an argument separator.
 
 `physical(sim)` borrows the evolving solution. `physical(history)` borrows recorded
-frames. The member spelling is `.physical()`. Use `has_physical_units()` or
-`try_physical()` if physical references may be missing. Numerical access stays available
-for all frames. `analyze(source)` and `source.analysis()` provide physical analysis
-through `astro.h` or `core/analysis/analysis.h`.
+frames. Use `has_physical_units()` or `try_physical(source)` if physical references may be
+missing. Numerical access stays available for all frames. `analyze(source)` provides
+physical analysis through `astro.h` or `core/analysis/analysis.h`. All three functions
+borrow their argument, so passing a temporary does not compile.
 
 Each unit, such as `days` or `au`, is one object of type
 [unit_factory](../units/quantity/unit_factory.h). It takes a number, a quantity to convert

@@ -1,68 +1,56 @@
 #pragma once
 
+#include "physical_bodies.h"
 #include "physical_diagnostics.h"
 #include "physical_frame.h"
 
 namespace astro::nbody
 {
 /** Borrow the trajectory. Lazy ranges capture the source and scales independently of this view. */
-template <typename History> class physical_trajectory
+template <typename History> class physical_trajectory : public physical_bodies<History>
 {
-    const History &history_;
-    unit_system scales_;
-    friend History;
-    explicit physical_trajectory(const History &history) : history_(history), scales_(history.units())
-    {
-    }
+    using bodies = physical_bodies<History>;
+    using bodies::scales_;
+    using bodies::source_;
 
     template <units::unit_type U, typename Get> auto samples(Get get) const
     {
-        return std::views::iota(0uz, history_.frame_count()) |
-               std::views::transform([source = &history_, scales = scales_, get](std::size_t i) {
+        return std::views::iota(0uz, source_.frame_count()) |
+               std::views::transform([source = &source_, scales = scales_, get](std::size_t i) {
                    return units::restore<U>(scales, get(*source, i));
                });
     }
 
   public:
+    using bodies::bodies;
+
     [[nodiscard]] auto ids() const
     {
-        return history_.ids();
+        return source_.ids();
     }
     [[nodiscard]] auto frame_count() const
     {
-        return history_.frame_count();
+        return source_.frame_count();
     }
     [[nodiscard]] auto has_velocities() const
     {
-        return history_.has_velocities();
+        return source_.has_velocities();
     }
     [[nodiscard]] auto frame(std::size_t i) const
     {
-        return physical_frame<History>{history_, scales_, i};
+        return physical_frame<History>{source_, scales_, i};
     }
     [[nodiscard]] auto time(std::size_t i) const
     {
-        return units::restore<units::second_t>(scales_, history_.time(i));
+        return units::restore<units::second_t>(scales_, source_.time(i));
     }
     [[nodiscard]] auto position(std::size_t i, particle::particle_id id) const
     {
-        return units::restore<units::meter_t>(scales_, history_.position(i, id));
+        return units::restore<units::meter_t>(scales_, source_.position(i, id));
     }
     [[nodiscard]] auto velocity(std::size_t i, particle::particle_id id) const
     {
-        return units::restore<units::meter_per_second>(scales_, history_.velocity(i, id));
-    }
-    [[nodiscard]] auto mass(particle::particle_id id) const
-    {
-        return units::restore<units::kilogram_t>(scales_, history_.mass(id));
-    }
-    [[nodiscard]] auto radius(particle::particle_id id) const
-    {
-        return units::restore<units::meter_t>(scales_, history_.radius(id));
-    }
-    [[nodiscard]] auto mu(particle::particle_id id) const
-    {
-        return units::restore<units::meter_cubed_per_second_squared>(scales_, history_.mu(id));
+        return units::restore<units::meter_per_second>(scales_, source_.velocity(i, id));
     }
     [[nodiscard]] auto times() const
     {
@@ -71,17 +59,17 @@ template <typename History> class physical_trajectory
     [[nodiscard]] auto path(particle::particle_id id) const
     {
         return samples<units::meter_t>(
-            [slot = history_.slot_for(id)](const auto &h, auto i) { return h.coordinate(i, slot, false); });
+            [slot = source_.slot_for(id)](const auto &h, auto i) { return h.coordinate(i, slot, false); });
     }
     [[nodiscard]] auto velocities(particle::particle_id id) const
     {
         detail::check_velocities(has_velocities());
         return samples<units::meter_per_second>(
-            [slot = history_.slot_for(id)](const auto &h, auto i) { return h.coordinate(i, slot, true); });
+            [slot = source_.slot_for(id)](const auto &h, auto i) { return h.coordinate(i, slot, true); });
     }
     [[nodiscard]] auto diagnostics() const
     {
-        return physical_diagnostics{history_.diagnostics(), scales_, history_.diagnostic_settings().save_every};
+        return physical_diagnostics{source_.diagnostics(), scales_, source_.diagnostic_settings().save_every};
     }
 };
 } // namespace astro::nbody

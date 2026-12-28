@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/simulation/views/access.h"
 #include "physical.h"
 #include "math/throw_if.h"
 
@@ -142,8 +143,18 @@ template <typename Source> class analysis_view
 
 namespace astro
 {
-[[nodiscard]] auto analyze(auto &source) -> decltype(source.analysis())
+/**
+ * Measure energies, momenta and orbits in physical units.
+ *
+ *     const auto energy = analyze(history).total_energy();
+ *
+ * The result borrows `source`, so keep `source` alive while using it. Throws
+ * std::invalid_argument if the system has no reference scales.
+ */
+template <physical_source Source> [[nodiscard]] auto analyze(const Source &source)
 {
-    return source.analysis();
+    return analysis::analysis_view<Source>{source};
 }
+/** The result would outlive a temporary source. */
+template <physical_source Source> auto analyze(const Source &&) = delete;
 } // namespace astro

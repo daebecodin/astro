@@ -8,15 +8,31 @@ namespace
 {
 using namespace astro;
 
+/** Const temporaries matter too, because they also bind to a const reference. */
 template <typename T>
-concept borrows_temporary = requires(T t) { std::move(t).physical(); } || requires(T t) { physical(std::move(t)); } ||
-                            requires(T t) { std::move(t).try_physical(); } ||
-                            requires(T t) { analyze(std::move(t)); } || requires(T t) { std::move(t).analysis(); };
+concept views_rvalue = requires(T t) { physical(std::move(t)); } || requires(T t) { try_physical(std::move(t)); } ||
+                       requires(T t) { analyze(std::move(t)); };
+template <typename T>
+concept borrows_temporary = views_rvalue<T> || views_rvalue<const T> ||
+                            std::constructible_from<typename T::physical_view, T> ||
+                            std::constructible_from<analysis::analysis_view<T>, T>;
+template <typename T>
+concept viewable = requires(T &source, const T &fixed) {
+    physical(source);
+    physical(fixed);
+    try_physical(fixed);
+    analyze(fixed);
+};
+/** The free functions are the only spelling. */
+template <typename T>
+concept has_view_methods = requires(T &t) { t.physical(); } || requires(T &t) { t.try_physical(); } ||
+                           requires(T &t) { t.analysis(); };
 
 template <typename T>
 concept length_range = requires(T &t) { kilometers(t); };
 
-static_assert(!borrows_temporary<trajectory>);
+static_assert(viewable<trajectory> && !borrows_temporary<trajectory> && !has_view_methods<trajectory>);
+static_assert(!viewable<particle_batch>);
 static_assert(!length_range<std::vector<decltype(seconds(1))>>);
 
 TEST(Views, OwnershipEpochAndLiveState)
@@ -27,7 +43,7 @@ TEST(Views, OwnershipEpochAndLiveState)
                                meters_per_second(1, 0, 0));
     const simulation_options options{.initial_time = seconds(-8), .system = {.softening = meters(5)}};
     auto sim = make_sim<fixed::rk4>(bodies, seconds(2), options);
-    static_assert(!borrows_temporary<decltype(sim)>);
+    static_assert(viewable<decltype(sim)> && !borrows_temporary<decltype(sim)> && !has_view_methods<decltype(sim)>);
     EXPECT_EQ(bodies.size(), 1u);
     EXPECT_NE(bodies.masses().data(), sim.system().particles().masses().data());
     EXPECT_EQ(sim.units(), scales);
@@ -38,7 +54,7 @@ TEST(Views, OwnershipEpochAndLiveState)
     EXPECT_EQ(sim.position(id).x, 0.5);
     EXPECT_EQ(sim.velocity(id).x, 0.002);
     EXPECT_TRUE(sim.has_physical_units());
-    ASSERT_TRUE(sim.try_physical());
+    ASSERT_TRUE(try_physical(sim));
     const auto state = physical(sim);
     EXPECT_EQ(state.softening(), meters(5));
     EXPECT_EQ(state.radius(id), meters(500));
@@ -89,7 +105,7 @@ TEST(Views, RecordedSelectionDiagnosticsAndLazyPaths)
     EXPECT_EQ(data.frame_count(), 3u);
     EXPECT_EQ(data.radius(a), kilometers(2));
     EXPECT_EQ(data.mass(b), kilograms(0));
-    EXPECT_EQ(data.mu(a), sim.physical().mu(a));
+    EXPECT_EQ(data.mu(a), physical(sim).mu(a));
     EXPECT_EQ(data.time(1), seconds(3));
     const auto frame = data.frame(0);
     EXPECT_EQ(frame.ids()[0], b);
@@ -138,9 +154,9 @@ TEST(Views, AnalysisAndUnitlessAccess)
     const auto ids = sim.system().particles().ids();
     const auto results = analyze(sim);
     EXPECT_EQ(results.total_energy(), analysis::physical::total_energy(sim));
-    EXPECT_EQ(results.distance(ids[0], ids[1]), sim.analysis().distance(ids[0], ids[1]));
+    EXPECT_EQ(results.distance(ids[0], ids[1]), analyze(sim).distance(ids[0], ids[1]));
     const auto history = sim.run_steps(3, {.save_velocities = true});
-    const auto recorded = history.analysis();
+    const auto recorded = analyze(history);
     EXPECT_EQ(recorded.total_energy().values.back(), results.total_energy());
     EXPECT_EQ(recorded.distance(3, ids[0], ids[1]), results.distance(ids[0], ids[1]));
     EXPECT_EQ(recorded.conservation().size(), 4u);
@@ -148,10 +164,10 @@ TEST(Views, AnalysisAndUnitlessAccess)
     EXPECT_FALSE(raw.has_physical_units());
     EXPECT_FALSE(try_physical(raw));
     EXPECT_THROW((void)physical(raw), std::invalid_argument);
-    EXPECT_THROW((void)raw.analysis(), std::invalid_argument);
+    EXPECT_THROW((void)analyze(raw), std::invalid_argument);
     EXPECT_EQ(raw.mass({0}), 0.5);
     const auto numerical = raw.run_steps(1);
-    EXPECT_FALSE(numerical.try_physical());
+    EXPECT_FALSE(try_physical(numerical));
     EXPECT_THROW((void)physical(numerical), std::invalid_argument);
     EXPECT_THROW((void)make_sim<fixed::rk4>(presets::binary(), 1., {.initial_time = days(1)}),
                  std::invalid_argument);

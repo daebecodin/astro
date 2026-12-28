@@ -1,21 +1,19 @@
 #pragma once
 
-#include "core/particle/particle_id.h"
-#include "units/system/output.h"
+#include "physical_bodies.h"
 
 namespace astro::nbody
 {
 /** Borrow current solver state, including changes after construction of this view. */
-template <typename Simulation> class physical_simulation
+template <typename Simulation> class physical_simulation : public physical_bodies<Simulation>
 {
-    const Simulation &source_;
-    unit_system scales_;
-    friend Simulation;
-    explicit physical_simulation(const Simulation &source) : source_(source), scales_(source.units())
-    {
-    }
+    using bodies = physical_bodies<Simulation>;
+    using bodies::scales_;
+    using bodies::source_;
 
   public:
+    using bodies::bodies;
+
     [[nodiscard]] auto time() const
     {
         return units::restore<units::second_t>(scales_, source_.time());
@@ -37,21 +35,6 @@ template <typename Simulation> class physical_simulation
     [[nodiscard]] auto velocity(particle::particle_id id) const
     {
         return units::restore<units::meter_per_second>(scales_, source_.velocity(id));
-    }
-
-    [[nodiscard]] auto mass(particle::particle_id id) const
-    {
-        return units::restore<units::kilogram_t>(scales_, source_.mass(id));
-    }
-
-    [[nodiscard]] auto radius(particle::particle_id id) const
-    {
-        return units::restore<units::meter_t>(scales_, source_.radius(id));
-    }
-
-    [[nodiscard]] auto mu(particle::particle_id id) const
-    {
-        return units::restore<units::meter_cubed_per_second_squared>(scales_, source_.mu(id));
     }
 };
 } // namespace astro::nbody

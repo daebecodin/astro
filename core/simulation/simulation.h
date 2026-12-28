@@ -187,36 +187,8 @@ class simulation
     /** Restore the starting time, initial timestep and particles, and clear counters. */
     void reset();
 
+    /** The view that physical(sim) returns. */
     using physical_view = physical_simulation<simulation>;
-
-    /// Borrow the simulation with physical scales, rejecting systems without references.
-    [[nodiscard]] physical_view physical() const &
-    {
-        throw_if(!has_physical_units(), "Physical access requires reference scales");
-        return physical_view{*this};
-    }
-    /// Prevent a borrowed view from outliving its temporary owner.
-    physical_view physical() const && = delete;
-
-    /// Borrow a physical view when reference scales are available.
-    [[nodiscard]] std::optional<physical_view> try_physical() const &
-    {
-        if (!has_physical_units())
-        {
-            return std::nullopt;
-        }
-        return physical();
-    }
-    /// Prevent a borrowed view from outliving its temporary owner.
-    auto try_physical() const && = delete;
-
-    /// Borrow physical measurements of the current simulation state.
-    [[nodiscard]] auto analysis() const &
-    {
-        return astro::analysis::analysis_view<simulation>{*this};
-    }
-    /// Prevent a borrowed view from outliving its temporary owner.
-    auto analysis() const && = delete;
 
     /// Return the unit system associated with these numerical coordinates.
     [[nodiscard]] unit_system units() const
