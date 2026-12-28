@@ -120,7 +120,7 @@ TEST_F(FileProjection, ReaderAndMemoryUseSameProjections)
 #endif
 } // namespace
 
-TEST(Stage19, LinkedMeasurements)
+TEST(MeasurementPlots, LinkedMeasurements)
 {
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
     std::ostringstream out;
@@ -153,7 +153,7 @@ TEST(Stage19, LinkedMeasurements)
 }
 
 /** Bodies released from rest fall straight together, so no frame has orbital elements. */
-TEST(Stage19, RadialMotionLeavesOrbitGaps)
+TEST(MeasurementPlots, RadialMotionLeavesOrbitGaps)
 {
     astro::particle_batch bodies;
     const auto first = bodies.add({.mass = 1, .position = {-1, 0, 0}});
@@ -198,7 +198,7 @@ TEST_F(FileProjection, FileConvenience)
 }
 #endif
 
-TEST(Stage19, SeparateRuntimeAndPhysicalClocks)
+TEST(MeasurementPlots, SeparateRuntimeAndPhysicalClocks)
 {
     using namespace astro;
     auto binary = presets::binary();
@@ -225,7 +225,7 @@ TEST(Stage19, SeparateRuntimeAndPhysicalClocks)
     EXPECT_EQ(cost.lines().size(), 1u);
 }
 
-TEST(Stage19, FramesAndUnits)
+TEST(MeasurementPlots, FramesAndUnits)
 {
     using namespace astro;
     namespace path = plots::trajectory;
@@ -243,7 +243,7 @@ TEST(Stage19, FramesAndUnits)
     EXPECT_EQ(sim.solver().get_nstep(), 5u);
 }
 
-TEST(Stage19, OrdinaryComparisonUsesIndependentClocks)
+TEST(ComparisonPlots, OrdinaryComparisonUsesIndependentClocks)
 {
     using namespace astro;
     const auto binary = presets::binary();
@@ -271,7 +271,7 @@ TEST(Stage19, OrdinaryComparisonUsesIndependentClocks)
 }
 
 /// Runs in different physical scales cannot share axes, whichever way they are added.
-TEST(Stage19, ComparisonRejectsDifferentUnits)
+TEST(ComparisonPlots, ComparisonRejectsDifferentUnits)
 {
     using namespace astro;
     const auto record = [](const unit_system &scales) {
@@ -290,7 +290,7 @@ TEST(Stage19, ComparisonRejectsDifferentUnits)
     EXPECT_THROW(compare.add("Plain", plain), std::invalid_argument);
 }
 
-TEST(Stage19, ReferenceComparisonUsesMatchingClocks)
+TEST(ComparisonPlots, ReferenceComparisonUsesMatchingClocks)
 {
     using namespace astro;
     const auto binary = presets::binary();
@@ -305,7 +305,7 @@ TEST(Stage19, ReferenceComparisonUsesMatchingClocks)
     EXPECT_NO_THROW(pair.xy().animate());
 }
 
-TEST(Stage19, SolversWithOneSaveIntervalShareAClock)
+TEST(ComparisonPlots, SolversWithOneSaveIntervalShareAClock)
 {
     using namespace astro;
     const auto binary = presets::binary();
@@ -325,7 +325,7 @@ TEST(Stage19, SolversWithOneSaveIntervalShareAClock)
     EXPECT_EQ(panes.at(0, 1).times().back(), 3);
 }
 
-TEST(Stage19, SinglePrecisionBenchmarksShareAClock)
+TEST(ComparisonPlots, SinglePrecisionBenchmarksShareAClock)
 {
     using namespace astro;
     particle::particle_batch<float> bodies;
@@ -340,7 +340,7 @@ TEST(Stage19, SinglePrecisionBenchmarksShareAClock)
     EXPECT_EQ(errors.members().size(), 2u);
 }
 
-TEST(Stage19, VelocityUnitNeedsLengthAndTime)
+TEST(MeasurementPlots, VelocityUnitNeedsLengthAndTime)
 {
     using plots::detail::velocity_unit;
     EXPECT_EQ(velocity_unit({.length = "km", .mass = "kg", .time = "s"}), "km/s");

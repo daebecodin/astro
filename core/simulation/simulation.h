@@ -91,7 +91,9 @@ class simulation
 
     /// Resolve a method against the immutable source before initializing its solver.
     simulation(std::shared_ptr<const nbody::system<real>> source, method<Solver> spec, real epoch = 0)
-        : simulation(source, spec.template bind<real>(checked_units(source)), epoch) {}
+        : simulation(source, spec.template bind<real>(checked_units(source)), epoch)
+    {
+    }
 
     /// Advance one accepted step, resolving a typed step in simulation units.
     void step()

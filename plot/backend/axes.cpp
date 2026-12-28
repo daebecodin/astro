@@ -55,32 +55,50 @@ template <bool spatial> void setup_ticks(int id, const axis_options &options)
     }
 }
 
+/// Choose between the ImPlot3D and the ImPlot constant for one setting.
+template <bool spatial> constexpr int either(int in_space, int in_plane)
+{
+    return spatial ? in_space : in_plane;
+}
+
 /// Translate decorations and fitting into the flags of the selected library.
 template <bool spatial> int axis_flags(const config &settings, bool grid, bool invert, bool fit)
 {
     const auto [labels, marks, values, canvas] = settings.decorations();
-    const auto either = [](int in_space, int in_plane) { return spatial ? in_space : in_plane; };
-    return combine_flags({{!grid, either(ImPlot3DAxisFlags_NoGridLines, ImPlotAxisFlags_NoGridLines)},
-                          {!labels || canvas, either(ImPlot3DAxisFlags_NoLabel, ImPlotAxisFlags_NoLabel)},
-                          {!marks || canvas, either(ImPlot3DAxisFlags_NoTickMarks, ImPlotAxisFlags_NoTickMarks)},
-                          {!values || canvas, either(ImPlot3DAxisFlags_NoTickLabels, ImPlotAxisFlags_NoTickLabels)},
-                          {invert, either(ImPlot3DAxisFlags_Invert, ImPlotAxisFlags_Invert)},
-                          {fit, either(ImPlot3DAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit)}});
+    return combine_flags({
+        {!grid, either<spatial>(ImPlot3DAxisFlags_NoGridLines, ImPlotAxisFlags_NoGridLines)},
+        {!labels || canvas, either<spatial>(ImPlot3DAxisFlags_NoLabel, ImPlotAxisFlags_NoLabel)},
+        {!marks || canvas, either<spatial>(ImPlot3DAxisFlags_NoTickMarks, ImPlotAxisFlags_NoTickMarks)},
+        {!values || canvas, either<spatial>(ImPlot3DAxisFlags_NoTickLabels, ImPlotAxisFlags_NoTickLabels)},
+        {invert, either<spatial>(ImPlot3DAxisFlags_Invert, ImPlotAxisFlags_Invert)},
+        {fit, either<spatial>(ImPlot3DAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit)},
+    });
+}
+
+/// Translate a scale into the constant of the selected library.
+template <bool spatial> constexpr int native_scale(scale mode)
+{
+    if (mode == scale::logarithmic)
+    {
+        return either<spatial>(ImPlot3DScale_Log10, ImPlotScale_Log10);
+    }
+    if (mode == scale::symlog)
+    {
+        return either<spatial>(ImPlot3DScale_SymLog, ImPlotScale_SymLog);
+    }
+    return either<spatial>(ImPlot3DScale_Linear, ImPlotScale_Linear);
 }
 
 /// Select a linear, logarithmic or symmetric logarithmic transform.
 template <bool spatial> void setup_scale(int id, scale mode)
 {
-    const bool log = mode == scale::logarithmic, symmetric = mode == scale::symlog;
     if constexpr (spatial)
     {
-        ImPlot3D::SetupAxisScale(id, log         ? ImPlot3DScale_Log10
-                                     : symmetric ? ImPlot3DScale_SymLog
-                                                 : ImPlot3DScale_Linear);
+        ImPlot3D::SetupAxisScale(id, native_scale<spatial>(mode));
     }
     else
     {
-        ImPlot::SetupAxisScale(id, log ? ImPlotScale_Log10 : symmetric ? ImPlotScale_SymLog : ImPlotScale_Linear);
+        ImPlot::SetupAxisScale(id, native_scale<spatial>(mode));
     }
 }
 

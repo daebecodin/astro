@@ -126,9 +126,9 @@ template <math::arithmetic real> struct vec3_soa
         }
         prepare_append(other);
         const auto &[xs, ys, zs] = other;
-        x.insert(x.end(), xs.begin(), xs.end());
-        y.insert(y.end(), ys.begin(), ys.end());
-        z.insert(z.end(), zs.begin(), zs.end());
+        x.append_range(xs);
+        y.append_range(ys);
+        z.append_range(zs);
     }
 
     /** Copy one vector. Each coordinate array must contain idx. */

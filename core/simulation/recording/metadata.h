@@ -81,15 +81,15 @@ template <math::floating_point real> struct run_settings
 {
     std::string name, method;
     real initial_dt;
-    std::optional<adaptive_settings<real>> adaptive;
+    std::optional<adaptive_settings<real>> adaptive{};
     system_config<real> gravity;
     unit_labels units;
     std::optional<physical_scales> references{};
     std::size_t system_size;
     std::vector<recorded_particle<real>> particles;
     std::size_t save_every;
-    std::optional<real> save_interval;
-    std::vector<real> save_times;
+    std::optional<real> save_interval{};
+    std::vector<real> save_times{};
     bool velocities, initial, final;
     diagnostic_options diagnostics{};
 

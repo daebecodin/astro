@@ -79,7 +79,7 @@ struct diagnostic_datasets
 {
     std::size_t save_every;
     HighFive::DataSet times;
-    std::optional<HighFive::DataSet> timesteps, evaluations, rejections;
+    std::optional<HighFive::DataSet> timesteps{}, evaluations{}, rejections{};
 };
 
 /* Only the leading dimension grows as samples arrive. */

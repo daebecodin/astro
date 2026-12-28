@@ -204,12 +204,12 @@ struct descriptions
     /// Prefer an unambiguous recorded name and fall back to a stable particle identifier.
     std::string label(id body) const
     {
-        const auto key = body.value;
-        if (names.contains(key) && counts.at(names.at(key)) == 1)
+        const auto recorded = names.find(body.value);
+        if (recorded != names.end() && counts.at(recorded->second) == 1)
         {
-            return names.at(key);
+            return recorded->second;
         }
-        auto fallback = "Body " + std::to_string(key);
+        auto fallback = "Body " + std::to_string(body.value);
         while (counts.contains(fallback))
         {
             fallback += " (ID)";

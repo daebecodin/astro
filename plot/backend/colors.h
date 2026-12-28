@@ -228,11 +228,16 @@ inline float sample_alpha(float item, std::span<const float> overrides, std::siz
     return overrides.empty() ? item : item * overrides[index];
 }
 
+/// Read an item's automatic color from the active backend's series cycle.
+inline ImVec4 cycle_color(bool spatial, int index)
+{
+    return spatial ? ImPlot3D::GetColormapColor(index) : ImPlot::GetColormapColor(index);
+}
+
 /// Resolve the active item color for a stroke or marker.
 inline ImVec4 item_color(const style &appearance, bool spatial, int index, bool points)
 {
-    auto color = appearance.color() ? rgba(*appearance.color())
-                                    : (spatial ? ImPlot3D::GetColormapColor(index) : ImPlot::GetColormapColor(index));
+    auto color = appearance.color() ? rgba(*appearance.color()) : cycle_color(spatial, index);
     color.w = points ? marker_alpha(appearance) : line_alpha(appearance);
     return color;
 }

@@ -189,7 +189,7 @@ orbit::orbit(const nbody::trajectory<R> &history, particle::particle_id primary,
     /* A collision or degenerate orbit has no elements, which leaves a gap at that epoch. */
     const element no_orbit{gap, gap, gap, gap, gap, gap, std::nullopt};
     /* The conversion reports an undefined angle as zero. Show a gap so it cannot pass for a value. */
-    const auto hide_undefined = [gap](element values) {
+    const auto hide_undefined = [](element values) {
         if (!std::isfinite(values.semi_major_axis))
         {
             values.semi_major_axis = gap;

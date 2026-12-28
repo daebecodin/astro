@@ -79,7 +79,15 @@ struct tick_format
     /// Return the numeric conversion character corresponding to the requested notation.
     [[nodiscard]] char specifier() const noexcept
     {
-        return mode == format::fixed ? 'f' : mode == format::scientific ? 'e' : 'g';
+        if (mode == format::fixed)
+        {
+            return 'f';
+        }
+        if (mode == format::scientific)
+        {
+            return 'e';
+        }
+        return 'g';
     }
 };
 } // namespace detail

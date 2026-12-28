@@ -155,9 +155,15 @@ class display
         return *this;
     }
     /// Inspect the effective configuration without opening a window.
-    [[nodiscard]] const config &settings() const & { return settings_; }
+    [[nodiscard]] const config &settings() const &
+    {
+        return settings_;
+    }
     /// Launch the same backend used by the free show function.
-    void show() const { plots::show(layout_, settings_); }
+    void show() const
+    {
+        plots::show(layout_, settings_);
+    }
 };
 
 /* Defined here because display and plots::show() need the complete figure and matrix classes. */
