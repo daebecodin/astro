@@ -797,6 +797,9 @@ The solver classes live in [ode/](../core/ode/ode.h).
 
 - [vec.h](../math/vector/vec.h) provides `add_scaled(start, direction, scale)` and
   `weighted_sum(a, p, b, q)`. Each component stays one fused expression.
+- [coordinates.h](../math/vector/coordinates.h) provides the concepts `soa` and `vector_of<real>`.
+  When a function has the same body for `vec2` and `vec3`, write it once with the template parameter
+  `vector_of<real> Vector`. Keep two overloads when the bodies name the components.
 - [numerical.h](../math/numeric/numerical.h) provides `roundoff(count)` and
   `relative_roundoff(a, b, count)` for tolerances in multiples of machine epsilon.
 - [distribution.h](../math/statistics/distribution.h) provides `quantile` and `quantiles`,

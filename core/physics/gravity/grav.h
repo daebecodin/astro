@@ -122,16 +122,9 @@ template <math::floating_point real>
     return real{2} * (mu / r_epsilon);
 }
 
-/** Use the planar displacement length as r. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real accel_mag(real m, const vec2<real> &displacement, constant_type<real> g = G)
-{
-    return accel_mag(m, vec::magnitude(displacement), g);
-}
-
-/** Use the spatial displacement length as r. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real accel_mag(real m, const vec3<real> &displacement, constant_type<real> g = G)
+/** Use the length of the displacement as r. */
+template <floating_point real, vector_of<real> Vector>
+[[nodiscard]] constexpr real accel_mag(real m, const Vector &displacement, constant_type<real> g = G)
 {
     return accel_mag(m, vec::magnitude(displacement), g);
 }
@@ -187,17 +180,9 @@ template <math::floating_point real>
     return softened_accel(m, target_x, target_y, target_z, source_x, source_y, source_z, softening, g);
 }
 
-/** Pair energy using the softened planar distance. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj, const vec2<real> &displacement,
-                                                            real softening, constant_type<real> g = G)
-{
-    return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
-}
-
-/** Pair energy using the softened spatial distance. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj, const vec3<real> &displacement,
+/** Pair energy using the softened distance. */
+template <floating_point real, vector_of<real> Vector>
+[[nodiscard]] constexpr real gravitational_potential_energy(real mi, real mj, const Vector &displacement,
                                                             real softening, constant_type<real> g = G)
 {
     return gravitational_potential_energy(mi, mj, softened_distance(displacement, softening), g);
@@ -273,8 +258,7 @@ template <soa Field>
 }
 
 /** The same exact pair sum for contiguous vectors. */
-template <floating_point real, typename Vector>
-    requires(std::same_as<Vector, vec2<real>> || std::same_as<Vector, vec3<real>>)
+template <floating_point real, vector_of<real> Vector>
 [[nodiscard]] constexpr real gravitational_potential_energy(std::span<const real> masses,
                                                             std::span<const Vector> positions,
                                                             std::type_identity_t<real> softening = 0,
@@ -283,17 +267,9 @@ template <floating_point real, typename Vector>
     return detail::potential(masses, positions, softening, g);
 }
 
-/** Squared escape speed using the softened planar distance. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real escape_velocity_squared(real m, const vec2<real> &displacement, real softening,
-                                                     constant_type<real> g = G)
-{
-    return escape_velocity_squared(m, softened_distance(displacement, softening), g);
-}
-
-/** Squared escape speed using the softened spatial distance. */
-template <math::floating_point real>
-[[nodiscard]] constexpr real escape_velocity_squared(real m, const vec3<real> &displacement, real softening,
+/** Squared escape speed using the softened distance. */
+template <floating_point real, vector_of<real> Vector>
+[[nodiscard]] constexpr real escape_velocity_squared(real m, const Vector &displacement, real softening,
                                                      constant_type<real> g = G)
 {
     return escape_velocity_squared(m, softened_distance(displacement, softening), g);

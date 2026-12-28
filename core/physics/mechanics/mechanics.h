@@ -128,7 +128,7 @@ constexpr auto angular_momentum(std::span<const real> masses, const auto &positi
 
 /** Split q = q₂ − q₁ so m₁q₁ + m₂q₂ = 0 for either position or velocity. */
 template <template <typename> class Vector, math::floating_point real>
-    requires(std::same_as<Vector<real>, vec2<real>> || std::same_as<Vector<real>, vec3<real>>)
+    requires vector_of<Vector<real>, real>
 [[nodiscard]] constexpr auto barycentric_pair(const Vector<real> &relative, std::type_identity_t<real> m1,
                                               std::type_identity_t<real> m2)
 {
@@ -145,15 +145,8 @@ template <template <typename> class Vector, math::floating_point real>
 }
 
 /** Kinetic energy in the supplied frame, K = ½ Σmᵢ|vᵢ|². */
-template <math::floating_point real>
-constexpr real kinetic_energy(std::span<const real> masses, std::span<const vec2<real>> velocities)
-{
-    return detail::kinetic_energy(masses, velocities);
-}
-
-/** Use all three velocity components for K = ½ Σmᵢ|vᵢ|². */
-template <math::floating_point real>
-constexpr real kinetic_energy(std::span<const real> masses, std::span<const vec3<real>> velocities)
+template <floating_point real, vector_of<real> Vector>
+constexpr real kinetic_energy(std::span<const real> masses, std::span<const Vector> velocities)
 {
     return detail::kinetic_energy(masses, velocities);
 }
@@ -164,60 +157,31 @@ template <math::floating_point real> constexpr real total_energy(real kinetic, r
     return kinetic + potential;
 }
 
-/** Total planar momentum, P = Σmᵢvᵢ. */
-template <math::floating_point real>
-constexpr vec2<real> linear_momentum(std::span<const real> masses, std::span<const vec2<real>> velocities)
-{
-    return detail::linear_momentum(masses, velocities);
-}
-
-/** Total spatial momentum, P = Σmᵢvᵢ. */
-template <math::floating_point real>
-constexpr vec3<real> linear_momentum(std::span<const real> masses, std::span<const vec3<real>> velocities)
+/** Total momentum, P = Σmᵢvᵢ. */
+template <floating_point real, vector_of<real> Vector>
+constexpr Vector linear_momentum(std::span<const real> masses, std::span<const Vector> velocities)
 {
     return detail::linear_momentum(masses, velocities);
 }
 
 /** Center of mass, R = Σmᵢrᵢ / Σmᵢ. Total mass must be positive and finite. */
-template <math::floating_point real>
-constexpr vec2<real> center_of_mass(std::span<const real> masses, std::span<const vec2<real>> positions)
-{
-    return detail::mass_weighted_average(masses, positions);
-}
-
-/** Mass-weighted position. Total mass must be positive and finite. */
-template <math::floating_point real>
-constexpr vec3<real> center_of_mass(std::span<const real> masses, std::span<const vec3<real>> positions)
+template <floating_point real, vector_of<real> Vector>
+constexpr Vector center_of_mass(std::span<const real> masses, std::span<const Vector> positions)
 {
     return detail::mass_weighted_average(masses, positions);
 }
 
 /** Center-of-mass velocity, V = Σmᵢvᵢ / Σmᵢ. Total mass must be positive and finite. */
-template <math::floating_point real>
-constexpr vec2<real> center_of_mass_velocity(std::span<const real> masses, std::span<const vec2<real>> velocities)
+template <floating_point real, vector_of<real> Vector>
+constexpr Vector center_of_mass_velocity(std::span<const real> masses, std::span<const Vector> velocities)
 {
     return detail::mass_weighted_average(masses, velocities);
 }
 
-/** Mass-weighted velocity. Total mass must be positive and finite. */
-template <math::floating_point real>
-constexpr vec3<real> center_of_mass_velocity(std::span<const real> masses, std::span<const vec3<real>> velocities)
-{
-    return detail::mass_weighted_average(masses, velocities);
-}
-
-/** Signed angular momentum about the center of mass in the plane. */
-template <math::floating_point real>
-constexpr real angular_momentum(std::span<const real> masses, std::span<const vec2<real>> positions,
-                                std::span<const vec2<real>> velocities)
-{
-    return detail::angular_momentum(masses, positions, velocities);
-}
-
-/** Angular momentum about the center of mass, L = Σmᵢ[(rᵢ − R) × (vᵢ − V)]. */
-template <math::floating_point real>
-constexpr vec3<real> angular_momentum(std::span<const real> masses, std::span<const vec3<real>> positions,
-                                      std::span<const vec3<real>> velocities)
+/** Angular momentum about the center of mass, L = Σmᵢ[(rᵢ − R) × (vᵢ − V)]. In 2D it is a signed number. */
+template <floating_point real, vector_of<real> Vector>
+constexpr auto angular_momentum(std::span<const real> masses, std::span<const Vector> positions,
+                                std::span<const Vector> velocities)
 {
     return detail::angular_momentum(masses, positions, velocities);
 }

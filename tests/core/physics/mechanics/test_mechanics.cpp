@@ -36,6 +36,7 @@ TYPED_TEST(MechanicsTest, OwnedAndBorrowedFieldsMatchVectorSpans)
         EXPECT_EQ(linear_momentum(masses, vel).z, 4);
         EXPECT_EQ(center_of_mass(masses, pos).x, center_of_mass(masses, positions).x);
         EXPECT_EQ(center_of_mass_velocity(masses, vel).z, 1);
+        EXPECT_EQ(center_of_mass_velocity(masses, vel).x, center_of_mass_velocity(masses, velocities).x);
         EXPECT_EQ(angular_momentum(masses, pos, vel).z, 12);
         EXPECT_EQ(angular_momentum(masses, pos, vel).z, angular_momentum(masses, positions, velocities).z);
         EXPECT_EQ(gravitational_potential_energy(masses, pos, 0, 2), -1.5);
@@ -59,6 +60,16 @@ TYPED_TEST(MechanicsTest, CountsEveryMassivePairOnce)
                 expected, 1e-6);
     EXPECT_NEAR(angular_momentum(masses, p, v), 4, 4 * std::numeric_limits<real>::epsilon());
     EXPECT_EQ(kinetic_energy(masses, v), 1);
+
+    /* One template serves both vector sizes, so an array of vec2 must compile and agree as well. */
+    const std::array<vec2<real>, 3> rates{{{0, 0}, {0, 1}, {0, 0}}};
+    const std::span<const real> m(masses);
+    const std::span<const vec2<real>> positions(data), velocities(rates);
+    EXPECT_EQ(kinetic_energy(m, velocities), 1);
+    EXPECT_EQ(linear_momentum(m, velocities), linear_momentum(masses, v));
+    EXPECT_EQ(center_of_mass(m, positions), center_of_mass(masses, p));
+    EXPECT_EQ(center_of_mass_velocity(m, velocities), center_of_mass_velocity(masses, v));
+    EXPECT_EQ(angular_momentum(m, positions, velocities), angular_momentum(masses, p, v));
 }
 
 /* These rules do not depend on the number type, so each one is checked once. */

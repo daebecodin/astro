@@ -12,6 +12,15 @@ namespace astro::math
 {
 template <typename Field> using coordinate_type = typename decltype(Field::x)::value_type;
 
+/**
+ * A vec2 or vec3 whose coordinates have the type `real`.
+ *
+ * With `vector_of<real> Vector` as a template parameter, one function serves both sizes. The compiler
+ * takes Vector from the argument and then checks vector_of<Vector, real>.
+ */
+template <typename V, typename real>
+concept vector_of = std::same_as<V, vec2<real>> || std::same_as<V, vec3<real>>;
+
 /** Live fields and borrowed frames share the same component access. */
 template <typename Field>
 concept soa = floating_point<coordinate_type<Field>> && (std::same_as<Field, vec2_soa<coordinate_type<Field>>> ||
