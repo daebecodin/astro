@@ -23,8 +23,8 @@ quantities with their units. The README shows the common cases.
 **Goal** — Build and test the library on macOS, Linux and Windows with Clang, GCC and MSVC. A
 compiler counts as supported only when every change is built and tested on it.
 
-**Now** — Clang 20 and Clang 23 on macOS pass every test. The headers also compile with Apple
-Clang 17.
+**Now** — Clang 23, Clang 20 and Apple Clang 17 on macOS pass every test. GCC 16 passes all but one
+of the tests that need no window.
 
 **Order** — Each step adds as little as possible, so a failure has few possible causes. Take core
 and its tests first, then HDF5, then the plotting GUI.
@@ -38,6 +38,8 @@ and its tests first, then HDF5, then the plotting GUI.
 
 **Known risks**
 
+- [ ] GCC's `std::hypot(x, y, z)` returns 0 for a NaN beside two zeros. `vec::magnitude` can then hide
+  a NaN, and `Differences.NanInAnyParticleMakesTheFrameNan` fails there.
 - [ ] `core/system/gravity/direct_gravity.tpp` allows vectorized sums with `#pragma clang fp`.
   Other compilers ignore it. Measure the speed there and find an equivalent.
 - [ ] Unit symbols such as `m/s²` are UTF-8. MSVC needs `/utf-8`, and the terminal must use UTF-8.

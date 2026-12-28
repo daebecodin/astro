@@ -5,7 +5,7 @@ Astro is a header-only C++23 library for gravitational N-body simulations, orbit
 ## Features
 
 - Direct Newtonian gravity, vectorized for softened systems, and Barnes–Hut gravity
-- Fixed-step and adaptive integration
+- Six fixed-step and five adaptive integrators
 - Dimensionally checked physical quantities and normalized unit systems
 - Cartesian and Keplerian initial conditions
 - Binary, planetary, and Solar System presets
@@ -41,6 +41,8 @@ const auto times = days(data.times());
 const auto energy = results.total_energy();
 ```
 
+`run` ends exactly at the requested time. To choose other times to save, use `every_steps(5)` or `at_times({days(1), years(2)})`. A run throws if a position or velocity becomes NaN or infinite.
+
 Read one body at one saved time by frame and particle ID.
 
 ```cpp
@@ -49,7 +51,7 @@ const auto [position, velocity] = history[0, history.ids().front()];
 
 ## Save, reuse and restart
 
-`load_or_run` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged.
+`load_or_run` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged. Saving also throws if the recording does not fit on the disk.
 
 ```cpp
 #include "io.h"
@@ -71,8 +73,8 @@ const auto comparison = precise.run(years(2), {.save = every(days(10))});
 using enum integrator;
 constexpr astro::methods methods{integrators{leapfrog, dopri54}, steps{.1, .05}, tolerances{1e-6, 1e-9}};
 
-const auto results = bench(presets::binary(), methods).run(20);
-const plots::comparison compare(results);
+const auto benchmarks = bench(presets::binary(), methods).run(20);
+const plots::comparison compare(benchmarks);
 plots::matrix({compare.error_vs_runtime(), compare.cost_vs_error()}).interface().show();
 
 plots::trajectory::xy(history).show();
@@ -80,7 +82,7 @@ plots::trajectory::xy(history).show();
 
 ## Physical units
 
-Astro checks dimensions at compile time. Use the same functions to create quantities and convert results between compatible units.
+Astro checks dimensions at compile time. Use the same functions to create quantities and convert results between compatible units. They also convert whole lists, such as the recorded times above.
 
 ```cpp
 const auto radius = au(1);
@@ -115,12 +117,27 @@ Choose SI, astronomical, galactic, normalized, or custom units. Plain numbers us
 | Adams–Bashforth | GR15 |
 | WHFast | |
 
+Choose a method from `fixed` or `adaptive` and give it a timestep. Adaptive methods start with that step and also accept tolerances.
+
+```cpp
+auto stepped = make_sim(stars, fixed::rk4(days(1)));
+auto adjusted = make_sim(stars, adaptive::gr15(days(1), {.rtol = 1e-10}));
+```
+
 ## Build and test
 
-Use a C++23 compiler, CMake 3.23 or newer, and Conan 2 for the following commands.
+The library is header-only, so a C++23 compiler is enough to try it.
 
 ```sh
-conan build . --build=missing -s:h compiler.cppstd=23
+mkdir -p build
+clang++ -std=c++23 -O2 -I. examples/simulation.cpp -o build/simulation
+./build/simulation
+```
+
+The tests and the optional parts also need CMake 3.23 or newer and Conan 2.
+
+```sh
+conan build . --build=missing
 ctest --preset conan-release --output-on-failure
 ```
 
@@ -130,6 +147,21 @@ Add these options to the Conan command for the optional parts.
 |---|---|
 | `-o '&:with_hdf5=True'` | HDF5 storage |
 | `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
+
+Plots need a patched version of ImPlot3D. Install it once, before the first build with plots.
+
+```sh
+conan create plot/conan/implot3d --build=missing
+```
+
+To use Astro in your own CMake project, add it as a subdirectory.
+
+```cmake
+add_subdirectory(astro)
+target_link_libraries(my_app PRIVATE astro)
+```
+
+All tests pass on macOS with Clang 23, Clang 20 and Apple Clang 17. GCC 16 builds everything except the plot window, and one test fails there for a [known reason](doc/todo.md#support-windows-and-more-compilers). Linux and Windows are not tested yet.
 
 The [build guide](doc/build.md) covers CMake without Conan, GCC and the example programs.
 
