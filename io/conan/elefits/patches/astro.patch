@@ -31,6 +31,19 @@ Changes that astro makes to EleFits 5.3.1. EleFits and these changes are under t
    CfitsioError::may_throw(status, fptr, "Cannot read raster shape");
    return shape;
 
+   A text needs one more character for its end. Without it, reading a text that fills its whole column
+   writes past the end of the memory. Astropy creates such columns.
+
+--- a/EleCfitsioWrapper/src/lib/BintableWrapper.cpp
++++ b/EleCfitsioWrapper/src/lib/BintableWrapper.cpp
+@@ -94,5 +94,5 @@
+   std::vector<char*> vec(rows.size());
+   std::generate(vec.begin(), vec.end(), [&]() {
+-    return (char*)malloc(repeat_count);
++    return (char*)malloc(repeat_count + 1);
+   });
+   fits_read_col(
+
 2. Compile with current compilers, and with std::int64_t on macOS, where it is a long long.
 
 --- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/BintableWrapper.hpp
