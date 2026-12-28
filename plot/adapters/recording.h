@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "core/simulation/recording/metadata.h"
 #include <tuple>
 
@@ -12,15 +13,9 @@ namespace plots::detail
 /** Borrow just the display information needed by the trajectory and analysis adapters. */
 inline auto recording_fields(const auto &source)
 {
-    if (!source.metadata())
-    {
-        throw std::invalid_argument("Missing run metadata");
-    }
+    throw_if(!source.metadata(), "Missing run metadata");
     const auto &[settings, start, end, counts, samples, interrupted] = *source.metadata();
-    if (!settings)
-    {
-        throw std::invalid_argument("Missing run settings");
-    }
+    throw_if(!settings, "Missing run settings");
     const auto &[gravity, units, references, size, bodies] = settings->source();
     return std::tie(units, references, bodies);
 }

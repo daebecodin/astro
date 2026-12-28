@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "detail/throw_if.h"
 #include "figure.h"
 #include <filesystem>
 
@@ -75,10 +76,7 @@ class playback
     /// Pause at a normalized position between the first and last sample.
     void seek(double fraction)
     {
-        if (!detail::unit_interval(fraction))
-        {
-            throw std::invalid_argument("Playback fraction must be in [0,1]");
-        }
+        detail::throw_if(!detail::unit_interval(fraction), "Playback fraction must be in [0,1]");
         playing_ = false;
         elapsed_ = fraction * duration_;
     }

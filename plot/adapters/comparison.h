@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "benchmark/results.h"
 #include "histories.h"
 #include "math/statistics/distribution.h"
@@ -222,17 +223,12 @@ template <> class comparison<void>
     /// Require a common physical clock across completed settings.
     series time() const
     {
-        if (runs_.empty())
-        {
-            throw std::invalid_argument("No completed runs");
-        }
+        detail::throw_if(runs_.empty(), "No completed runs");
         const auto &first = runs_.front().time();
         for (const auto &run : runs_)
         {
-            if (!detail::same_clock(first.values(), run.time().values()))
-            {
-                throw std::invalid_argument("Different sample clocks. Use per-run time or save_interval");
-            }
+            detail::throw_if(!detail::same_clock(first.values(), run.time().values()),
+                             "Different sample clocks. Use per-run time or save_interval");
         }
         return first;
     }

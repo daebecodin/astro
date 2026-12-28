@@ -3,6 +3,7 @@
 #include "core/cleanup.h"
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
+#include "math/throw_if.h"
 #include <algorithm>
 #include <concepts>
 #include <filesystem>
@@ -87,10 +88,7 @@ template <astro::math::floating_point real = double> class hdf5_writer
 
     output_state &active()
     {
-        if (!is_open())
-        {
-            throw std::logic_error("HDF5 writer is closed or failed");
-        }
+        astro::throw_if<std::logic_error>(!is_open(), "HDF5 writer is closed or failed");
         return *output_;
     }
 
@@ -122,10 +120,7 @@ template <astro::math::floating_point real = double> class hdf5_writer
     {
         const auto &[compression, overwrite, flush_on_record] = options;
         constexpr unsigned max_compression = 9; /* The strongest gzip level. */
-        if (compression > max_compression)
-        {
-            throw std::invalid_argument("Invalid HDF5 compression level");
-        }
+        astro::throw_if(compression > max_compression, "Invalid HDF5 compression level");
         auto mode = overwrite ? File::Overwrite : File::Excl;
         output_ = std::make_unique<output_state>(File(path.string(), mode), options);
     }

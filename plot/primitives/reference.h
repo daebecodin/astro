@@ -4,10 +4,10 @@
 #pragma once
 
 #include "../config/style.h"
+#include "../detail/throw_if.h"
 
 #include <cmath>
 #include <cstddef>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -36,10 +36,7 @@ class reference
         : line_{axis, value, std::move(label), appearance}
     {
         const auto &[dimension, coordinate, text, ink, show] = line_;
-        if (!std::isfinite(value) || text.contains('\0'))
-        {
-            throw std::invalid_argument("Expected a finite reference and a valid label");
-        }
+        detail::throw_if(!std::isfinite(value) || text.contains('\0'), "Expected a finite reference and a valid label");
     }
     /// Construct a constant-coordinate guide in data units.
     reference(double value, style appearance) : reference(value, {}, appearance)
@@ -50,10 +47,7 @@ class reference
     reference &legend(bool enabled = true)
     {
         auto &[dimension, coordinate, text, ink, show] = line_;
-        if (enabled && text.empty())
-        {
-            throw std::invalid_argument("Name a reference before adding it to the legend");
-        }
+        detail::throw_if(enabled && text.empty(), "Name a reference before adding it to the legend");
         show = enabled;
         return *this;
     }

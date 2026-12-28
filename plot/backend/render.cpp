@@ -1,6 +1,7 @@
 /** @file
  * Prepare plot resources, apply interaction and draw each pane of a playback session.
  */
+#include "detail/throw_if.h"
 #include "render.h"
 #include "drawing.h"
 #include "theme.h"
@@ -413,10 +414,7 @@ playback::playback(matrix layout, config settings)
 /// Prepare per-pane caches, shared navigation and legend membership.
 void playback::initialize()
 {
-    if (!layout_.size())
-    {
-        throw std::invalid_argument("Add a figure before displaying a matrix");
-    }
+    detail::throw_if(!layout_.size(), "Add a figure before displaying a matrix");
     figures_.clear();
     legends_.clear();
     links_ = {};

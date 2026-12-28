@@ -3,6 +3,7 @@
 #include "core/settings.h"
 #include "core/simulation/recording/diagnostics.h"
 #include "hdf5_metadata.h"
+#include "math/throw_if.h"
 #include <algorithm>
 
 namespace io::detail
@@ -75,10 +76,7 @@ void write_diagnostics(diagnostic_datasets &data, std::size_t offset,
 inline std::size_t diagnostic_interval(const Group &group)
 {
     constexpr auto key = schema::diagnostic::save_every;
-    if (!group.hasAttribute(key))
-    {
-        throw std::invalid_argument("Missing diagnostic interval");
-    }
+    astro::throw_if(!group.hasAttribute(key), "Missing diagnostic interval");
     std::size_t every{};
     read_fields{group}(key, every);
     return every;
@@ -87,15 +85,9 @@ inline std::size_t diagnostic_interval(const Group &group)
 inline DataSet open_diagnostic_times(const Group &group, const HighFive::DataType &type)
 {
     constexpr auto key = schema::diagnostic::time;
-    if (!group.exist(key))
-    {
-        throw std::invalid_argument("Missing diagnostic times");
-    }
+    astro::throw_if(!group.exist(key), "Missing diagnostic times");
     auto times = group.getDataSet(key);
-    if (times.getDataType() != type)
-    {
-        throw std::invalid_argument("Invalid diagnostic time type");
-    }
+    astro::throw_if(times.getDataType() != type, "Invalid diagnostic time type");
     return times;
 }
 
@@ -107,10 +99,8 @@ inline std::optional<DataSet> open_column(const Group &group, const char *name, 
         return std::nullopt;
     }
     auto column = group.getDataSet(name);
-    if (vector_length(column) != size || column.getDataType() != type)
-    {
-        throw std::invalid_argument("Inconsistent diagnostic dimensions or type");
-    }
+    astro::throw_if(vector_length(column) != size || column.getDataType() != type,
+                    "Inconsistent diagnostic dimensions or type");
     return column;
 }
 
@@ -140,10 +130,8 @@ inline std::vector<std::size_t> read_counts(const DataSet &column, std::size_t o
     if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t))
     {
         auto values = selection.read<std::vector<std::uint64_t>>();
-        if (!std::ranges::all_of(values, [](auto n) { return std::in_range<std::size_t>(n); }))
-        {
-            throw std::invalid_argument("Invalid diagnostic counters");
-        }
+        astro::throw_if(!std::ranges::all_of(values, [](auto n) { return std::in_range<std::size_t>(n); }),
+                        "Invalid diagnostic counters");
         return {values.begin(), values.end()};
     }
     return selection.read<std::vector<std::size_t>>();

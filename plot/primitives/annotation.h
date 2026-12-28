@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../config/text_style.h"
+#include "../detail/throw_if.h"
 #include <string>
 #include <utility>
 
@@ -28,10 +29,7 @@ struct note
     /// Reject nonpositive or nonfinite coordinates before enabling logarithmic scaling.
     void check_positive(std::size_t axis) const
     {
-        if (position[axis] <= 0)
-        {
-            throw std::invalid_argument("Log axes require positive annotation coordinates");
-        }
+        throw_if(position[axis] <= 0, "Log axes require positive annotation coordinates");
     }
 };
 } // namespace detail
@@ -60,10 +58,7 @@ class annotation
     annotation &from(double time)
     {
         auto &[position, text, appearance, start, end] = note_;
-        if (!std::isfinite(time) || (end && time > *end))
-        {
-            throw std::invalid_argument("Expected a finite start at or before the end");
-        }
+        detail::throw_if(!std::isfinite(time) || (end && time > *end), "Expected a finite start at or before the end");
         start = time;
         return *this;
     }
@@ -72,10 +67,8 @@ class annotation
     annotation &until(double time)
     {
         auto &[position, text, appearance, start, end] = note_;
-        if (!std::isfinite(time) || (start && time < *start))
-        {
-            throw std::invalid_argument("Expected a finite end at or after the start");
-        }
+        detail::throw_if(!std::isfinite(time) || (start && time < *start),
+                         "Expected a finite end at or after the start");
         end = time;
         return *this;
     }
@@ -99,10 +92,8 @@ class annotation
         const auto &[position, text, appearance, start, end] = note_;
         const auto &[x, y, z] = position;
         const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
-        if (!finite || text.empty() || text.contains('\0'))
-        {
-            throw std::invalid_argument("Expected finite coordinates and nonempty annotation text without nulls");
-        }
+        detail::throw_if(!finite || text.empty() || text.contains('\0'),
+                         "Expected finite coordinates and nonempty annotation text without nulls");
     }
 
     detail::note note_;

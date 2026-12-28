@@ -2,6 +2,7 @@
 
 #include "core/settings.h"
 #include "hdf5_writer.h"
+#include "math/throw_if.h"
 
 namespace io
 {
@@ -10,14 +11,8 @@ template <astro::math::floating_point real> void hdf5_writer<real>::initialize(s
 {
     auto &out = active();
     auto [chunk, capacity, last, dirty] = out.frame_buffer();
-    if (particle_count())
-    {
-        throw std::logic_error("Writer already initialized");
-    }
-    if (ids.empty())
-    {
-        throw std::invalid_argument("Empty particle selection");
-    }
+    astro::throw_if<std::logic_error>(particle_count(), "Writer already initialized");
+    astro::throw_if(ids.empty(), "Empty particle selection");
     astro::nbody::detail::build_slot_index(ids);
     ids_.assign(ids.begin(), ids.end());
     velocities_ = velocities;
@@ -53,14 +48,8 @@ template <astro::math::floating_point real> void hdf5_writer<real>::append(real 
 {
     auto &out = active();
     auto [chunk, capacity, last, dirty] = out.frame_buffer();
-    if (!particle_count())
-    {
-        throw std::logic_error("Initialize the writer before appending");
-    }
-    if (!state.valid_size() || state.size() != particle_count())
-    {
-        throw std::invalid_argument("State dimensions differ from selection");
-    }
+    astro::throw_if<std::logic_error>(!particle_count(), "Initialize the writer before appending");
+    astro::throw_if(!state.valid_size() || state.size() != particle_count(), "State dimensions differ from selection");
     astro::nbody::detail::check_times<real>({&time, 1}, frame_count() ? &last : nullptr);
     if (!chunk.times.capacity())
     {
@@ -91,16 +80,10 @@ void hdf5_writer<real>::prepare_diagnostics(output_state &out, const astro::nbod
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
     if (columns)
     {
-        if (detail::diagnostic_settings(*columns) != options)
-        {
-            throw std::invalid_argument("Diagnostic settings changed");
-        }
+        astro::throw_if(detail::diagnostic_settings(*columns) != options, "Diagnostic settings changed");
         return;
     }
-    if (recording)
-    {
-        throw std::invalid_argument("Diagnostics disabled for this recording");
-    }
+    astro::throw_if(recording.has_value(), "Diagnostics disabled for this recording");
     astro::nbody::detail::check_diagnostic_options(options);
     create_diagnostics(out, options);
 }
@@ -118,10 +101,7 @@ void hdf5_writer<real>::append_diagnostic(real time, real dt, astro::nbody::run_
 {
     auto &out = active();
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
-    if (!particle_count())
-    {
-        throw std::logic_error("Initialize the writer before appending");
-    }
+    astro::throw_if<std::logic_error>(!particle_count(), "Initialize the writer before appending");
     if (columns || recording)
     {
         prepare_diagnostics(out, options);
@@ -241,18 +221,13 @@ template <astro::math::floating_point real> void hdf5_writer<real>::set_metadata
     astro::nbody::detail::check_run(run, frame_count(), has_velocities());
     astro::nbody::detail::check_diagnostic_count(run, out.diagnostic_count());
     const auto &settings = *run.settings;
-    if (recording && recording->settings != run.settings)
-    {
-        throw std::invalid_argument("Recording settings changed");
-    }
+    astro::throw_if(recording && recording->settings != run.settings, "Recording settings changed");
     if (!recording)
     {
         astro::nbody::detail::check_settings(settings);
         const auto id = &astro::nbody::recorded_particle<real>::id;
-        if (ids().empty() || !std::ranges::equal(settings.particles, ids(), {}, id))
-        {
-            throw std::invalid_argument("Mismatched particle order");
-        }
+        astro::throw_if(ids().empty() || !std::ranges::equal(settings.particles, ids(), {}, id),
+                        "Mismatched particle order");
     }
 
     /* Preserve enabled columns even before the first diagnostic sample. */

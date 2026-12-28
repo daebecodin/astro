@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "color.h"
 #include "defaults.h"
@@ -13,7 +14,6 @@
 
 #include <cmath>
 #include <optional>
-#include <stdexcept>
 
 namespace plots
 {
@@ -38,10 +38,7 @@ class style
     /// Set a positive stroke width in pixels.
     constexpr style &width(float pixels)
     {
-        if (!detail::positive(pixels))
-        {
-            throw std::invalid_argument("Line width must be finite and positive");
-        }
+        detail::throw_if(!detail::positive(pixels), "Line width must be finite and positive");
         width_ = pixels;
         return *this;
     }
@@ -49,10 +46,7 @@ class style
     /// Set opacity between zero and one, inclusive.
     constexpr style &opacity(float value)
     {
-        if (!detail::unit_interval(value))
-        {
-            throw std::invalid_argument("Opacity must be between 0 and 1");
-        }
+        detail::throw_if(!detail::unit_interval(value), "Opacity must be between 0 and 1");
         opacity_ = value;
         return *this;
     }
@@ -73,10 +67,7 @@ class style
     /// Set a positive marker radius in pixels.
     constexpr style &marker_size(float radius)
     {
-        if (!detail::positive(radius))
-        {
-            throw std::invalid_argument("Marker radius must be finite and positive");
-        }
+        detail::throw_if(!detail::positive(radius), "Marker radius must be finite and positive");
         radius_ = radius;
         return *this;
     }
@@ -114,10 +105,7 @@ class style
     /// Set a positive marker outline width in pixels.
     constexpr style &marker_width(float value)
     {
-        if (!detail::positive(value))
-        {
-            throw std::invalid_argument("Marker width must be finite and positive");
-        }
+        detail::throw_if(!detail::positive(value), "Marker width must be finite and positive");
         marker_width_ = value;
         return *this;
     }
@@ -125,10 +113,7 @@ class style
     /// Override the opacity inherited by markers.
     constexpr style &marker_opacity(float value)
     {
-        if (!detail::unit_interval(value))
-        {
-            throw std::invalid_argument("Marker opacity must be between 0 and 1");
-        }
+        detail::throw_if(!detail::unit_interval(value), "Marker opacity must be between 0 and 1");
         marker_opacity_ = value;
         return *this;
     }
@@ -136,10 +121,8 @@ class style
     /** Sample indices are offset + k * interval, starting at k = 0. */
     constexpr style &marker_every(std::integral auto interval)
     {
-        if (!std::in_range<int>(interval) || interval <= 0)
-        {
-            throw std::invalid_argument("Marker interval must be a positive sample count");
-        }
+        detail::throw_if(!std::in_range<int>(interval) || interval <= 0,
+                         "Marker interval must be a positive sample count");
         interval_ = static_cast<int>(interval);
         return *this;
     }
@@ -147,10 +130,7 @@ class style
     /// Start drawing markers at this zero-based sample index.
     constexpr style &marker_offset(std::integral auto offset)
     {
-        if (!std::in_range<int>(offset) || offset < 0)
-        {
-            throw std::invalid_argument("Marker offset must be a nonnegative sample index");
-        }
+        detail::throw_if(!std::in_range<int>(offset) || offset < 0, "Marker offset must be a nonnegative sample index");
         offset_ = static_cast<int>(offset);
         return *this;
     }

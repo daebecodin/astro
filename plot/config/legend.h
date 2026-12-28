@@ -3,11 +3,11 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "color.h"
 
 #include <optional>
-#include <stdexcept>
 
 namespace plots
 {
@@ -29,10 +29,7 @@ namespace detail
 /// Validate pixel sizes, optionally accepting zero for spacing.
 inline float pixels(float value, bool zero = false)
 {
-    if (!detail::nonnegative(value) || (!zero && value == 0))
-    {
-        throw std::invalid_argument("Invalid pixel dimension");
-    }
+    throw_if(!detail::nonnegative(value) || (!zero && value == 0), "Invalid pixel dimension");
     return value;
 }
 } // namespace detail

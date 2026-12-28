@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
+
 namespace plots
 {
 /// Borrow a nonempty trajectory and resolve units without computing energies.
@@ -14,10 +16,7 @@ template <astro::math::floating_point R> measurements<R>::measurements(const his
 /// Resolve the recorded base symbols and derive labels for physical measurements.
 template <astro::math::floating_point R> void measurements<R>::initialize()
 {
-    if (!source_.frame_count())
-    {
-        throw std::invalid_argument("Expected recorded frames");
-    }
+    detail::throw_if(!source_.frame_count(), "Expected recorded frames");
     const auto labels = detail::labels(source_);
     const auto &[length, mass, time] = labels;
     length_ = length;
@@ -47,10 +46,7 @@ template <astro::math::floating_point R> const auto &measurements<R>::frames() c
     {
         return frames_;
     }
-    if (!source_.has_velocities())
-    {
-        throw std::invalid_argument("Use sim.run() or record with save_velocities = true");
-    }
+    detail::throw_if(!source_.has_velocities(), "Use sim.run() or record with save_velocities = true");
     const astro::analysis::detail::recorded_system system(source_);
     decltype(frames_) result;
     result.reserve(source_.frame_count());
@@ -92,10 +88,7 @@ series measurements<R>::column(std::string name, std::string unit, auto project)
 template <astro::math::floating_point R> void measurements<R>::check_baseline() const
 {
     const auto &[settings, start, end, counts, samples, interrupted] = *source_.metadata();
-    if (source_.time(0) != start)
-    {
-        throw std::invalid_argument("Drift requires the run start. Record with initial = true");
-    }
+    detail::throw_if(source_.time(0) != start, "Drift requires the run start. Record with initial = true");
 }
 
 /// Compare each frame with the recorded run start using the requested conservation metric.
@@ -156,10 +149,8 @@ template <astro::math::floating_point R> series measurements<R>::energy_error() 
     compute_energy();
     check_baseline();
     const R initial = frames().front().energy();
-    if (astro::numeric::zero(initial))
-    {
-        throw std::domain_error("Relative energy error requires nonzero initial energy");
-    }
+    detail::throw_if<std::domain_error>(astro::numeric::zero(initial),
+                                        "Relative energy error requires nonzero initial energy");
     /* The check above guarantees a value for every frame. */
     return column("Signed relative energy error", {}, [initial](const auto &frame) {
         return *astro::analysis::relative_change(frame.energy(), initial);

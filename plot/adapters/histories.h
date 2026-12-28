@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "measurements.h"
 #include "core/analysis/system/differences.h"
 #include <format>
@@ -31,19 +32,21 @@ template <class R = double> class comparison
             return;
         }
         const auto &[name, first, data] = runs_.front();
-        if (detail::labels(*first) != detail::labels(source) || !astro::analysis::same_units(*first, source))
-        {
-            throw std::invalid_argument("Compare recordings with the same unit system");
-        }
+        detail::throw_if(detail::labels(*first) != detail::labels(source) ||
+                         !astro::analysis::same_units(*first, source),
+                         "Compare recordings with the same unit system");
+    }
+
+    /// Every comparison starts from the first run, so it needs at least one.
+    void check_runs() const
+    {
+        detail::throw_if(runs_.empty(), "Add a trajectory before comparing");
     }
 
     /// Append all bodies from each run with run-qualified labels.
     template <std::size_t... Axes> auto projection(auto fig) const
     {
-        if (runs_.empty())
-        {
-            throw std::invalid_argument("Add a trajectory before comparing");
-        }
+        check_runs();
         const auto &[first_label, first, first_data] = runs_.front();
         bool shared_clock = true;
         for (const auto &[label, source, data] : runs_)
@@ -69,10 +72,7 @@ template <class R = double> class comparison
     /// Keep independent physical clocks. No interpolation or shared sampling grid is assumed.
     auto traces(auto project) const
     {
-        if (runs_.empty())
-        {
-            throw std::invalid_argument("Add a trajectory before comparing");
-        }
+        check_runs();
         auto fig = figure::xy();
         for (const auto &[label, source, data] : runs_)
         {
@@ -129,10 +129,7 @@ template <class R = double> class comparison
     /// Require unique legend entries and compatible physical scales.
     comparison &add(std::string label, const history &source)
     {
-        if (!detail::valid_label(label) || contains(label))
-        {
-            throw std::invalid_argument("Expected a unique run label");
-        }
+        detail::throw_if(!detail::valid_label(label) || contains(label), "Expected a unique run label");
         check_units(source);
         runs_.push_back({std::move(label), &source, measurements<R>(source)});
         return *this;
@@ -231,10 +228,7 @@ template <class R = double> class comparison
     figure::builder<2> elements(astro::particle::particle_id primary, astro::particle::particle_id target,
                                 series orbit::*member) const
     {
-        if (runs_.empty())
-        {
-            throw std::invalid_argument("Add a trajectory before comparing");
-        }
+        check_runs();
         auto fig = figure::xy();
         for (const auto &[label, source, data] : runs_)
         {
@@ -252,10 +246,7 @@ template <class R = double> class comparison
     /// Require actual matching samples, never approximate one solution on the other grid.
     figure::builder<2> errors(bool velocity) const
     {
-        if (!reference_)
-        {
-            throw std::invalid_argument("Select a reference trajectory first");
-        }
+        detail::throw_if(!reference_, "Select a reference trajectory first");
         check_units(*reference_);
         auto fig = figure::xy();
         for (const auto &[label, source, data] : runs_)
@@ -265,18 +256,12 @@ template <class R = double> class comparison
                 continue;
             }
             const auto [positions, speeds] = astro::analysis::differences(*source, *reference_);
-            if (velocity && speeds.empty())
-            {
-                throw std::invalid_argument("Velocity comparison needs velocities");
-            }
+            detail::throw_if(velocity && speeds.empty(), "Velocity comparison needs velocities");
             const auto [length, mass, time] = detail::labels(*source);
             const auto unit = velocity ? (time.empty() || length.empty() ? "" : length + "/" + time) : length;
             fig.line(data.time(), detail::numeric_column(label, velocity ? speeds : positions, unit));
         }
-        if (fig.lines().empty())
-        {
-            throw std::invalid_argument("Add a run other than the reference");
-        }
+        detail::throw_if(fig.lines().empty(), "Add a run other than the reference");
         fig.ylabel(velocity ? "Maximum velocity error" : "Maximum position error");
         return fig;
     }

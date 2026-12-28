@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hdf5_reader.tpp"
+#include "math/throw_if.h"
 #include <filesystem>
 #include <optional>
 
@@ -23,10 +24,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
 
     static void check_range(std::size_t offset, std::size_t count, std::size_t size)
     {
-        if (offset > size || count > size - offset)
-        {
-            throw std::out_of_range("Requested range exceeds recording");
-        }
+        astro::throw_if<std::out_of_range>(offset > size || count > size - offset, "Requested range exceeds recording");
     }
 
     auto slot(id_type id) const
@@ -82,17 +80,13 @@ template <astro::math::floating_point real = double> class hdf5_reader
         time_column = file_.getDataSet(schema::time);
         frames_ = detail::vector_length(time_column);
         const auto type = time_column.getDataType();
-        if (type.getClass() != HighFive::DataTypeClass::Float || type.getSize() > sizeof(real))
-        {
-            throw std::invalid_argument("Incompatible trajectory precision");
-        }
+        astro::throw_if(type.getClass() != HighFive::DataTypeClass::Float || type.getSize() > sizeof(real),
+                        "Incompatible trajectory precision");
         const std::vector shape{frames_, ids_.size()};
         auto open = [&](const std::string &name) {
             auto data = file_.getDataSet(name);
-            if (data.getDimensions() != shape || data.getDataType() != type)
-            {
-                throw std::invalid_argument("Inconsistent trajectory axis dimensions or type");
-            }
+            astro::throw_if(data.getDimensions() != shape || data.getDataType() != type,
+                            "Inconsistent trajectory axis dimensions or type");
             return data;
         };
         position_columns = detail::axes(schema::positions, open);
@@ -217,10 +211,7 @@ template <astro::math::floating_point real = double> class hdf5_reader
     }
     [[nodiscard]] astro::vec3<real> velocity(std::size_t index, id_type id) const
     {
-        if (!datasets_.velocities)
-        {
-            throw std::logic_error("Trajectory velocities were not recorded");
-        }
+        astro::nbody::detail::check_velocities(has_velocities());
         return point(*datasets_.velocities, index, id);
     }
 

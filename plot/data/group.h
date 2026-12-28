@@ -3,11 +3,11 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../primitives/line.h"
 #include "../primitives/scatter.h"
 
 #include <initializer_list>
-#include <stdexcept>
 #include <unordered_set>
 #include <variant>
 
@@ -28,14 +28,9 @@ class group
         const auto &first = values.front();
         for (const auto &member : values)
         {
-            if (member.empty() || member.size() != first.size())
-            {
-                throw std::invalid_argument("Group series need matching nonempty samples");
-            }
-            if (member.unit() != first.unit())
-            {
-                throw std::invalid_argument("Group series must use the same unit label");
-            }
+            detail::throw_if(member.empty() || member.size() != first.size(),
+                             "Group series need matching nonempty samples");
+            detail::throw_if(member.unit() != first.unit(), "Group series must use the same unit label");
         }
     }
 
@@ -66,10 +61,7 @@ class group
     [[nodiscard]] const std::vector<series> &members() const &
     {
         const auto *values = std::get_if<std::vector<series>>(&members_);
-        if (!values)
-        {
-            throw std::invalid_argument("Independent datasets already supply their coordinates");
-        }
+        detail::throw_if(!values, "Independent datasets already supply their coordinates");
         return *values;
     }
     /// Prevent a borrowed view from outliving its temporary owner.
@@ -79,10 +71,7 @@ class group
     template <class Item> [[nodiscard]] const auto &datasets() const &
     {
         const auto *values = std::get_if<std::vector<Item>>(&members_);
-        if (!values)
-        {
-            throw std::invalid_argument("Expected a group with matching plot type and dimension");
-        }
+        detail::throw_if(!values, "Expected a group with matching plot type and dimension");
         return *values;
     }
     /// Borrow independent datasets of the requested primitive and dimension.
@@ -92,19 +81,13 @@ class group
     /// Reject an empty group and unnamed or duplicate members.
     void validate_names(const auto &items) const
     {
-        if (name_.empty() || items.empty())
-        {
-            throw std::invalid_argument("A group needs a name and at least one member");
-        }
+        detail::throw_if(name_.empty() || items.empty(), "A group needs a name and at least one member");
         std::unordered_set<std::string> names;
         for (const auto &item : items)
         {
             const auto &label = item.name();
             const auto [position, inserted] = names.insert(label);
-            if (label.empty() || !inserted)
-            {
-                throw std::invalid_argument("Group members need distinct nonempty names");
-            }
+            detail::throw_if(label.empty() || !inserted, "Group members need distinct nonempty names");
         }
     }
 

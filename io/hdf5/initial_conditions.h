@@ -12,10 +12,10 @@
 #include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
 #include "io/reports/trajectory.h"
+#include "math/throw_if.h"
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 
 namespace io
@@ -98,17 +98,12 @@ template <astro::math::floating_point R = double>
 {
     const hdf5_reader<R> file(path);
     const auto &metadata = file.metadata();
-    if (!metadata || !file.frame_count() || !file.has_velocities())
-    {
-        throw std::invalid_argument("Restart needs metadata, positions and velocities");
-    }
+    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(),
+                    "Restart needs metadata, positions and velocities");
     const auto &[settings, start, end, counts, samples, interrupted] = *metadata;
     const auto &[gravity, labels, refs, count, particles] = settings->source();
     const auto ids = file.ids();
-    if (count != ids.size())
-    {
-        throw std::invalid_argument("Cannot restart a subset of the system");
-    }
+    astro::throw_if(count != ids.size(), "Cannot restart a subset of the system");
     const auto &[time, positions, speeds] = file.frame(index.value_or(0));
     if (!index)
     {
@@ -118,10 +113,7 @@ template <astro::math::floating_point R = double>
     const auto scales = refs ? detail::restart_units(*refs, labels) : units::normalized(G);
     auto bodies = astro::particle::particle_batch<R>::restore(scales, ids, [&](std::size_t i) {
         const auto &[id, label, mass, radius] = particles.at(i);
-        if (id != ids[i])
-        {
-            throw std::invalid_argument("Inconsistent particle order");
-        }
+        astro::throw_if(id != ids[i], "Inconsistent particle order");
         return astro::particle::particle<R>{label, mass, radius, positions.at(i), speeds->at(i)};
     });
     return {std::move(bodies), time, {softening, solver, opening}};

@@ -8,6 +8,7 @@
 #include "hdf5/hdf5_writer.h"
 #include "hdf5/initial_conditions.h"
 #include "hdf5/recording.h"
+#include "math/throw_if.h"
 #include "reports/trajectory.h"
 
 namespace io
@@ -57,10 +58,7 @@ void record(const std::filesystem::path &path, astro::nbody::simulation<R, Solve
 inline void initial(const std::filesystem::path &path, format fmt = {})
 {
     const hdf5_reader<> file(path);
-    if (!file.frame_count())
-    {
-        throw std::invalid_argument("No recorded frames");
-    }
+    astro::throw_if(!file.frame_count(), "No recorded frames");
     detail::print_frame(file, 0, fmt, true);
 }
 

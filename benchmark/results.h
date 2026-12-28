@@ -7,6 +7,7 @@
 #include "methods.h"
 #include "core/analysis/system/differences.h"
 #include "math/statistics/distribution.h"
+#include "math/throw_if.h"
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -32,10 +33,7 @@ template <math::floating_point R> change_summary<R> changes_from_first(std::span
     for (R value : values)
     {
         const R change = value - values.front();
-        if (!std::isfinite(change))
-        {
-            throw std::domain_error("Nonfinite energy change");
-        }
+        throw_if<std::domain_error>(!std::isfinite(change), "Nonfinite energy change");
         result.largest = std::max(result.largest, std::abs(change));
         sum += static_cast<long double>(change) * change;
     }
@@ -47,10 +45,7 @@ template <math::floating_point R> change_summary<R> changes_from_first(std::span
 /** A setting is dominated if another improves either metric without worsening the other. */
 inline bool dominated(double cost, double error, std::span<const double> runtimes, std::span<const double> errors)
 {
-    if (runtimes.size() != errors.size())
-    {
-        throw std::invalid_argument("Unpaired benchmark metrics");
-    }
+    throw_if(runtimes.size() != errors.size(), "Unpaired benchmark metrics");
     for (std::size_t i = 0; i < runtimes.size(); ++i)
     {
         if (runtimes[i] <= cost && errors[i] <= error && (runtimes[i] < cost || errors[i] < error))
@@ -129,10 +124,8 @@ template <math::floating_point R> struct bench_result
     /// Interpolate sorted trial seconds at rank p times the number of gaps between trials.
     [[nodiscard]] double quantile(double p) const
     {
-        if (!complete() || trials.empty() || !(p >= 0 && p <= 1))
-        {
-            throw std::domain_error("Expected completed trials and a quantile in [0,1]");
-        }
+        throw_if<std::domain_error>(!complete() || trials.empty() || !(p >= 0 && p <= 1),
+                                    "Expected completed trials and a quantile in [0,1]");
         return math::stats::quantile(std::span<const double>(trials), p);
     }
     /// Return the median duration of completed timed solves in seconds.

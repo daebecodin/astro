@@ -3,11 +3,11 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "color.h"
 
 #include <array>
-#include <stdexcept>
 #include <tuple>
 
 namespace plots
@@ -49,10 +49,7 @@ struct theme
     {
         for (float value : {padding, spacing, thickness, rounding})
         {
-            if (!detail::nonnegative(value))
-            {
-                throw std::invalid_argument("Expected nonnegative finite theme dimensions");
-            }
+            detail::throw_if(!detail::nonnegative(value), "Expected nonnegative finite theme dimensions");
         }
     }
 };

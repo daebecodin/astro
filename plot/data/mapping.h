@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../config/axis.h"
+#include "../detail/throw_if.h"
 
 #include <algorithm>
 #include <limits>
@@ -40,10 +41,8 @@ struct mapping
     static std::shared_ptr<const mapping> make(series field)
     {
         const auto values = field.values();
-        if (values.empty() || !std::ranges::all_of(values, [](double v) { return std::isfinite(v); }))
-        {
-            throw std::invalid_argument("Color samples must be finite and nonempty");
-        }
+        throw_if(values.empty() || !std::ranges::all_of(values, [](double v) { return std::isfinite(v); }),
+                 "Color samples must be finite and nonempty");
         const auto [lo, hi] = std::ranges::minmax(values);
         return std::make_shared<const mapping>(std::move(field), limits{lo, hi});
     }

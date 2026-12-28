@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "defaults.h"
 
@@ -50,15 +51,12 @@ struct tick_set
     /// Validate ordered positions and optional labels for the current axis domain.
     void validate(bool log) const
     {
-        if (values.empty() || !std::in_range<int>(values.size()) || (!labels.empty() && labels.size() != values.size()))
-        {
-            throw std::invalid_argument("Expected ticks with matching labels");
-        }
+        throw_if(values.empty() || !std::in_range<int>(values.size()) ||
+                 (!labels.empty() && labels.size() != values.size()),
+                 "Expected ticks with matching labels");
         const auto invalid = [](const auto &label) { return label.contains('\0'); };
-        if (!increasing(values) || (log && values.front() <= 0) || std::ranges::any_of(labels, invalid))
-        {
-            throw std::invalid_argument("Expected ordered finite ticks and valid labels");
-        }
+        throw_if(!increasing(values) || (log && values.front() <= 0) || std::ranges::any_of(labels, invalid),
+                 "Expected ordered finite ticks and valid labels");
     }
 };
 

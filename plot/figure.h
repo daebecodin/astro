@@ -10,6 +10,7 @@
 #include "data/group.h"
 #include "detail/cleanup.h"
 #include "detail/range_views.h"
+#include "detail/throw_if.h"
 #include "primitives/annotation.h"
 #include "primitives/line.h"
 #include "primitives/reference.h"
@@ -278,10 +279,7 @@ class figure : public detail::displayable<figure>
     [[nodiscard]] double time_at(double fraction) const
     {
         const auto t = times();
-        if (t.empty() || !std::isfinite(fraction))
-        {
-            throw std::invalid_argument("Expected an animated figure and finite playhead");
-        }
+        detail::throw_if(t.empty() || !std::isfinite(fraction), "Expected an animated figure and finite playhead");
         return std::lerp(t.front(), t.back(), std::clamp(fraction, 0., 1.));
     }
 
@@ -352,10 +350,7 @@ class figure : public detail::displayable<figure>
                 continue;
             }
             const auto &[other, bounds] = *mapped;
-            if (other.unit() != field.unit())
-            {
-                throw std::invalid_argument("Shared color scales require matching units");
-            }
+            detail::throw_if(other.unit() != field.unit(), "Shared color scales require matching units");
         }
     }
 
@@ -364,14 +359,8 @@ class figure : public detail::displayable<figure>
                 const std::string &group_name = {})
     {
         const auto &[label, x, y, z] = *data;
-        if (find(label) != lines_.end())
-        {
-            throw std::invalid_argument("Use a unique series label");
-        }
-        if (!times_.empty() && times_.size() != x.size())
-        {
-            throw std::invalid_argument("Playback requires one timestamp per point");
-        }
+        detail::throw_if(find(label) != lines_.end(), "Use a unique series label");
+        detail::throw_if(!times_.empty() && times_.size() != x.size(), "Playback requires one timestamp per point");
         const auto &[kind, appearance, mapped] = settings;
         if (mapped)
         {
@@ -490,10 +479,7 @@ class figure : public detail::displayable<figure>
     {
         for (const auto &state : axes_)
         {
-            if (!state.linear())
-            {
-                throw std::invalid_argument("Equal scaling and endpoint focus require linear axes");
-            }
+            detail::throw_if(!state.linear(), "Equal scaling and endpoint focus require linear axes");
         }
     }
 
@@ -502,18 +488,15 @@ class figure : public detail::displayable<figure>
     {
         require_linear();
         const auto it = find(label);
-        if (it == lines_.end() || !detail::positive(radius))
-        {
-            throw std::invalid_argument("Focus requires a known series and a positive radius");
-        }
+        detail::throw_if(it == lines_.end() || !detail::positive(radius),
+                         "Focus requires a known series and a positive radius");
         const auto [x, y, z] = (*it)->coordinates();
         const auto valid = [radius](double value) {
             return detail::valid_range(value - radius, value + radius, false);
         };
-        if (!std::ranges::all_of(x, valid) || !std::ranges::all_of(y, valid) || !std::ranges::all_of(z, valid))
-        {
-            throw std::invalid_argument("Invalid focus bounds");
-        }
+        detail::throw_if(!std::ranges::all_of(x, valid) || !std::ranges::all_of(y, valid) ||
+                         !std::ranges::all_of(z, valid),
+                         "Invalid focus bounds");
         focus_ = {static_cast<std::size_t>(it - lines_.begin()), radius};
     }
 
@@ -521,22 +504,13 @@ class figure : public detail::displayable<figure>
     void check_clock(samples times, double seconds) const
     {
         const bool valid = !lines_.empty() && times.size() >= 2 && detail::positive(seconds);
-        if (!valid)
-        {
-            throw std::invalid_argument("Playback needs lines, two samples and a positive duration");
-        }
+        detail::throw_if(!valid, "Playback needs lines, two samples and a positive duration");
         for (const auto &line : lines_)
         {
             const auto &[label, x, y, z] = *line;
-            if (x.size() != times.size())
-            {
-                throw std::invalid_argument("Playback requires one timestamp per point");
-            }
+            detail::throw_if(x.size() != times.size(), "Playback requires one timestamp per point");
         }
-        if (!detail::increasing(times))
-        {
-            throw std::invalid_argument("Timestamps must be finite and strictly increasing");
-        }
+        detail::throw_if(!detail::increasing(times), "Timestamps must be finite and strictly increasing");
     }
 
     axes_type axes_{detail::axis_state{detail::axis_names[0]}, detail::axis_state{detail::axis_names[1]},
@@ -580,10 +554,8 @@ class figure::builder final : public figure
         : figure(true)
     {
         const auto &[elevation, azimuth] = initial;
-        if (!std::isfinite(elevation) || !std::isfinite(azimuth))
-        {
-            throw std::invalid_argument("Expected finite view angles in degrees");
-        }
+        detail::throw_if(!std::isfinite(elevation) || !std::isfinite(azimuth),
+                         "Expected finite view angles in degrees");
         initial_ = initial;
     }
 
@@ -604,10 +576,8 @@ class figure::builder final : public figure
     builder &box_scale(double x, double y, double z)
         requires(dimensions == 3)
     {
-        if (!detail::positive(x) || !detail::positive(y) || !detail::positive(z))
-        {
-            throw std::invalid_argument("Expected positive finite box dimensions");
-        }
+        detail::throw_if(!detail::positive(x) || !detail::positive(y) || !detail::positive(z),
+                         "Expected positive finite box dimensions");
         box_ = {x, y, z};
         return *this;
     }
@@ -1046,10 +1016,7 @@ class figure::builder final : public figure
         for (const auto &item : std::span(lines_).subspan(last_begin_))
         {
             const auto &[label, x, y, z] = *item;
-            if (field.size() != x.size())
-            {
-                throw std::invalid_argument("Expected one color sample per point");
-            }
+            detail::throw_if(field.size() != x.size(), "Expected one color sample per point");
         }
         if (log_colors_)
         {
@@ -1134,10 +1101,7 @@ class figure::builder final : public figure
         {
             return *this;
         }
-        if (timeline_.empty())
-        {
-            throw std::invalid_argument("Supply timestamps for this figure");
-        }
+        detail::throw_if(timeline_.empty(), "Supply timestamps for this figure");
         return animate(timeline_);
     }
 
@@ -1184,10 +1148,8 @@ class figure::builder final : public figure
     builder &guide(detail::guide line)
     {
         const auto &[i, value, text, ink, show] = line;
-        if (!std::isfinite(value) || (axes_[i].logarithmic() && value <= 0))
-        {
-            throw std::invalid_argument("Invalid reference coordinate");
-        }
+        detail::throw_if(!std::isfinite(value) || (axes_[i].logarithmic() && value <= 0),
+                         "Invalid reference coordinate");
         guides_.push_back(std::move(line));
         return *this;
     }
@@ -1195,10 +1157,7 @@ class figure::builder final : public figure
     /// Enable a signed logarithmic axis after checking layout constraints.
     builder &symmetric(std::size_t i)
     {
-        if (equal_ || focus_)
-        {
-            throw std::invalid_argument("Equal scaling and focus require linear axes");
-        }
+        detail::throw_if(equal_ || focus_, "Equal scaling and focus require linear axes");
         axes_[i].set_symlog();
         return *this;
     }
@@ -1251,10 +1210,7 @@ class figure::builder final : public figure
     /// Borrow the most recently added item or group for style updates.
     std::span<detail::item_style> last()
     {
-        if (styles_.empty())
-        {
-            throw std::invalid_argument("Add a line or scatter before styling it");
-        }
+        detail::throw_if(styles_.empty(), "Add a line or scatter before styling it");
         return std::span(styles_).subspan(last_begin_);
     }
 
@@ -1342,10 +1298,7 @@ class matrix : public detail::displayable<matrix>
         offsets_.push_back(0);
         for (const auto &row : rows)
         {
-            if (!row.size())
-            {
-                throw std::invalid_argument("Matrix rows cannot be empty");
-            }
+            detail::throw_if(!row.size(), "Matrix rows cannot be empty");
             figures_.insert(figures_.end(), row.begin(), row.end());
             offsets_.push_back(figures_.size());
             columns_ = std::max(columns_, row.size());
@@ -1358,10 +1311,8 @@ class matrix : public detail::displayable<matrix>
     matrix(std::size_t rows, std::size_t columns, std::vector<figure> figures = {})
         : figures_(std::move(figures)), rows_(rows), columns_(columns)
     {
-        if (!rows || !columns || rows > max_count / columns || size() > capacity())
-        {
-            throw std::invalid_argument("Invalid matrix dimensions or too many figures");
-        }
+        detail::throw_if(!rows || !columns || rows > max_count / columns || size() > capacity(),
+                         "Invalid matrix dimensions or too many figures");
         for (const auto &fig : figures_)
         {
             check_figure(fig);
@@ -1371,10 +1322,9 @@ class matrix : public detail::displayable<matrix>
     /// Append a pane in reading order after validating capacity and shared axes.
     matrix &add(figure fig)
     {
-        if (size() == max_count || (!automatic_ && offsets_.empty() && size() == capacity()))
-        {
-            throw std::length_error("The matrix is full");
-        }
+        detail::throw_if<std::length_error>(size() == max_count ||
+                                            (!automatic_ && offsets_.empty() && size() == capacity()),
+                                            "The matrix is full");
         check_figure(fig);
         for (std::size_t i = 0; i < links_.size(); ++i)
         {
@@ -1399,22 +1349,14 @@ class matrix : public detail::displayable<matrix>
     /// Synchronize recorded panes only when their physical epochs and units agree.
     matrix &animate()
     {
-        if (figures_.empty())
-        {
-            throw std::invalid_argument("No panes to animate");
-        }
+        detail::throw_if(figures_.empty(), "No panes to animate");
         const auto &clock = figures_.front().timeline_;
-        if (clock.empty())
-        {
-            throw std::invalid_argument("Supply timestamps for this matrix");
-        }
+        detail::throw_if(clock.empty(), "Supply timestamps for this matrix");
         for (const auto &fig : figures_)
         {
             const auto &other = fig.timeline_;
-            if (clock.unit() != other.unit() || !detail::same_clock(clock.values(), other.values()))
-            {
-                throw std::invalid_argument("Matrix panes have different recording clocks");
-            }
+            detail::throw_if(clock.unit() != other.unit() || !detail::same_clock(clock.values(), other.values()),
+                             "Matrix panes have different recording clocks");
         }
         if (clock.size() == 1)
         {
@@ -1426,10 +1368,7 @@ class matrix : public detail::displayable<matrix>
     /// Validate every pane before installing one immutable playback clock.
     matrix &animate(std::same_as<series> auto clock, double seconds = detail::playback_seconds)
     {
-        if (figures_.empty())
-        {
-            throw std::invalid_argument("No panes to animate");
-        }
+        detail::throw_if(figures_.empty(), "No panes to animate");
         for (const auto &fig : figures_)
         {
             fig.check_clock(clock.values(), seconds);
@@ -1478,10 +1417,7 @@ class matrix : public detail::displayable<matrix>
     /** Zero-based lookup. Both left cells belong to the first pane in the three-figure layout. */
     [[nodiscard]] const figure &at(std::size_t row, std::size_t column) const &
     {
-        if (row >= rows_ || column >= columns_)
-        {
-            throw std::out_of_range("Cell outside matrix");
-        }
+        detail::throw_if<std::out_of_range>(row >= rows_ || column >= columns_, "Cell outside matrix");
         if (featured())
         {
             return figures_[column ? row + 1 : 0];
@@ -1490,10 +1426,7 @@ class matrix : public detail::displayable<matrix>
         {
             return figures_.at(row * columns_ + column);
         }
-        if (column >= offsets_[row + 1] - offsets_[row])
-        {
-            throw std::out_of_range("Cell outside matrix row");
-        }
+        detail::throw_if<std::out_of_range>(column >= offsets_[row + 1] - offsets_[row], "Cell outside matrix row");
         return figures_[offsets_[row] + column];
     }
     /// Prevent a borrowed view from outliving its temporary owner.
@@ -1567,10 +1500,7 @@ class matrix : public detail::displayable<matrix>
     /// Set the gap between panes in pixels.
     matrix &spacing(float pixels)
     {
-        if (!detail::nonnegative(pixels))
-        {
-            throw std::invalid_argument("Expected a finite nonnegative pane spacing");
-        }
+        detail::throw_if(!detail::nonnegative(pixels), "Expected a finite nonnegative pane spacing");
         spacing_ = pixels;
         return *this;
     }
@@ -1599,19 +1529,13 @@ class matrix : public detail::displayable<matrix>
     /// Reject panes with no drawable datasets.
     static void check_figure(const figure &fig)
     {
-        if (fig.lines().empty())
-        {
-            throw std::invalid_argument("Add a series to each figure");
-        }
+        detail::throw_if(fig.lines().empty(), "Add a series to each figure");
     }
 
     /// Validate the matrix size and each supplied figure.
     void check_figures() const
     {
-        if (figures_.empty() || size() > max_count)
-        {
-            throw std::invalid_argument("Expected a nonempty matrix of figures");
-        }
+        detail::throw_if(figures_.empty() || size() > max_count, "Expected a nonempty matrix of figures");
         for (const auto &fig : figures_)
         {
             check_figure(fig);
@@ -1677,20 +1601,11 @@ class matrix : public detail::displayable<matrix>
             {
                 return;
             }
-            if (fig.focus() || fig.equal_scale())
-            {
-                throw std::invalid_argument("Linked axes conflict with focus or equal aspect");
-            }
+            detail::throw_if(fig.focus() || fig.equal_scale(), "Linked axes conflict with focus or equal aspect");
             const auto &[label, range, scaling] = dimension ? fig.yaxis() : fig.xaxis();
-            if (mode && *mode != scaling)
-            {
-                throw std::invalid_argument("Shared axes require matching scales");
-            }
+            detail::throw_if(mode && *mode != scaling, "Shared axes require matching scales");
             mode = scaling;
-            if (range && fixed && *range != *fixed)
-            {
-                throw std::invalid_argument("Shared axes have conflicting limits");
-            }
+            detail::throw_if(range && fixed && *range != *fixed, "Shared axes have conflicting limits");
             if (range)
             {
                 fixed = range;
@@ -1703,10 +1618,7 @@ class matrix : public detail::displayable<matrix>
                 {
                     continue;
                 }
-                if (!unit.empty() && unit != candidate)
-                {
-                    throw std::invalid_argument("Shared axes require matching units");
-                }
+                detail::throw_if(!unit.empty() && unit != candidate, "Shared axes require matching units");
                 unit = candidate;
             }
         };

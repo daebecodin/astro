@@ -3,6 +3,7 @@
  */
 #pragma once
 #include "../config/defaults.h"
+#include "../detail/throw_if.h"
 #include "mapping.h"
 
 namespace plots
@@ -17,23 +18,15 @@ struct point_style
     void validate(std::size_t count) const
     {
         const auto valid = [count](const auto &field) { return field.empty() || field.size() == count; };
-        if (!valid(colors) || !valid(fills) || !valid(edges) || !valid(sizes) || !valid(opacity))
-        {
-            throw std::invalid_argument("Expected one point style per sample");
-        }
+        detail::throw_if(!valid(colors) || !valid(fills) || !valid(edges) || !valid(sizes) || !valid(opacity),
+                         "Expected one point style per sample");
         for (float radius : sizes)
         {
-            if (!detail::positive(radius))
-            {
-                throw std::invalid_argument("Expected finite positive marker sizes");
-            }
+            detail::throw_if(!detail::positive(radius), "Expected finite positive marker sizes");
         }
         for (float alpha : opacity)
         {
-            if (!detail::unit_interval(alpha))
-            {
-                throw std::invalid_argument("Expected opacity in [0, 1]");
-            }
+            detail::throw_if(!detail::unit_interval(alpha), "Expected opacity in [0, 1]");
         }
     }
 };
@@ -65,10 +58,7 @@ class item_appearance : public style
     /// Attach a named auxiliary series matching the sample count.
     void tooltip(const series &field, std::size_t count)
     {
-        if (field.size() != count || field.name().empty())
-        {
-            throw std::invalid_argument("Expected a named tooltip value per point");
-        }
+        throw_if(field.size() != count || field.name().empty(), "Expected a named tooltip value per point");
         tooltip_ = std::make_shared<const series>(field);
     }
 
@@ -82,20 +72,15 @@ class item_appearance : public style
     /// Map a scalar field to marker radii in pixels.
     void size_by(const series &field, std::size_t count, float small, float large)
     {
-        if (field.size() != count || !(small > 0 && small <= large && std::isfinite(large)))
-        {
-            throw std::invalid_argument("Expected matching samples and positive ordered radii");
-        }
+        throw_if(field.size() != count || !(small > 0 && small <= large && std::isfinite(large)),
+                 "Expected matching samples and positive ordered radii");
         const auto values = field.values();
         const auto [lo, hi] = std::ranges::minmax(values);
         auto next = points_ ? *points_ : point_style{};
         auto &[colors, fills, edges, sizes, opacity] = next;
         sizes.resize(count);
         std::ranges::transform(values, sizes.begin(), [&](double value) {
-            if (!std::isfinite(value))
-            {
-                throw std::invalid_argument("Expected finite size samples");
-            }
+            throw_if(!std::isfinite(value), "Expected finite size samples");
             return std::lerp(small, large, lo == hi ? .5f : normalize(value, {lo, hi}));
         });
         points(std::move(next), count);

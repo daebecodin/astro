@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../detail/chain.h"
+#include "../detail/throw_if.h"
 #include "curve.h"
 #include "points.h"
 
@@ -116,10 +117,7 @@ class dataset
     /** Preserve the public dataset type when chaining on a temporary. */
     template <class Self> decltype(auto) color_by(this Self &&self, series field)
     {
-        if (field.size() != self.size())
-        {
-            throw std::invalid_argument("Expected one color sample per point");
-        }
+        throw_if(field.size() != self.size(), "Expected one color sample per point");
         auto &[data, settings] = self;
         auto &[type, appearance, mapped] = settings;
         mapped = mapping::make(std::move(field));
@@ -131,10 +129,7 @@ class dataset
     static void check_size(samples x, samples y, samples z)
     {
         const bool valid = !x.empty() && x.size() == y.size() && (dimensions == 3 ? z.size() == x.size() : z.empty());
-        if (!valid || !std::in_range<int>(x.size()))
-        {
-            throw std::invalid_argument("Expected matching, nonempty coordinate arrays");
-        }
+        throw_if(!valid || !std::in_range<int>(x.size()), "Expected matching, nonempty coordinate arrays");
     }
 
     /// Own raw coordinate spans under a separate legend label.
@@ -148,10 +143,7 @@ class dataset
     dataset(curve coordinates, plots::style overrides)
     {
         const auto &[label, x, y, z] = coordinates;
-        if (!plots::detail::valid_label(label))
-        {
-            throw std::invalid_argument("Use a nonempty series label without ## or nulls");
-        }
+        throw_if(!plots::detail::valid_label(label), "Use a nonempty series label without ## or nulls");
         check_size(x.values(), y.values(), z.values());
         auto appearance = (dimensions == 3 ? z : y).appearance();
         appearance.apply(overrides);

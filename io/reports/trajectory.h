@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/range_views.h"
+#include "math/throw_if.h"
 #include "particles.h"
 #include "simulation.h"
 
@@ -29,10 +30,8 @@ namespace detail
 inline void check_initial(const auto &file, auto time)
 {
     const auto &metadata = file.metadata();
-    if (!metadata || time != metadata->start_time)
-    {
-        throw std::invalid_argument("Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
-    }
+    astro::throw_if(!metadata || time != metadata->start_time,
+                    "Initial epoch is missing or unverifiable. Inspect frame 0 explicitly.");
 }
 
 /// Share the frame presentation between owned file frames and borrowed in-memory frames.

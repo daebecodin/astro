@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
+
 namespace plots
 {
 namespace detail
@@ -73,10 +75,7 @@ inline figure::builder<2> comparison<void>::elapsed_plot(bool error) const
         const auto ink = style().marker(marker::circle, layout::marker).marker_offset(clock.size() - 1);
         fig.line(clock, values, ink).tooltip(run.epochs());
     }
-    if (fig.lines().empty())
-    {
-        throw std::domain_error("No usable elapsed-time traces");
-    }
+    detail::throw_if<std::domain_error>(fig.lines().empty(), "No usable elapsed-time traces");
     if (end > 0)
     {
         fig.xlim(0, end * layout::runtime_end);
@@ -126,10 +125,7 @@ inline figure::builder<2> comparison<void>::error_vs_time() const
             fig.line(run.time(), run.energy_error());
         }
     }
-    if (fig.lines().empty())
-    {
-        throw std::domain_error("No defined relative energy errors");
-    }
+    detail::throw_if<std::domain_error>(fig.lines().empty(), "No defined relative energy errors");
     const auto [low, high] = error_range();
     if (low < high)
     {
@@ -142,10 +138,7 @@ inline figure::builder<2> comparison<void>::error_vs_time() const
 /// Plot the middle half of solve times with a marker at the median.
 inline figure::builder<2> comparison<void>::cost_vs_error() const
 {
-    if (costs_.empty())
-    {
-        throw std::domain_error("No positive cost and error pairs");
-    }
+    detail::throw_if<std::domain_error>(costs_.empty(), "No positive cost and error pairs");
     using layout = detail::comparison_layout;
     auto fig = figure::xy();
     limits runtimes = detail::empty_range, peaks = detail::empty_range;

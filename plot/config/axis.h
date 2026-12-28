@@ -4,13 +4,13 @@
 #pragma once
 
 #include "../data/series.h"
+#include "../detail/throw_if.h"
 #include "format.h"
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 
 namespace plots
 {
@@ -57,10 +57,7 @@ inline std::string label_with_unit(const std::string &name, const std::string &u
 /// Validate increasing finite bounds and any positive-domain constraint.
 inline limits checked_range(double lo, double hi, bool positive)
 {
-    if (!valid_range(lo, hi, positive))
-    {
-        throw std::invalid_argument("Expected increasing finite bounds in the axis domain");
-    }
+    throw_if(!valid_range(lo, hi, positive), "Expected increasing finite bounds in the axis domain");
     return {lo, hi};
 }
 
@@ -124,10 +121,8 @@ struct axis_state
         {
             check_positive(source.values());
         }
-        if (!unit.empty() && !source_unit.empty() && unit != source_unit)
-        {
-            throw std::invalid_argument("Convert series to the same unit before overlaying them");
-        }
+        throw_if(!unit.empty() && !source_unit.empty() && unit != source_unit,
+                 "Convert series to the same unit before overlaying them");
         if (unit.empty())
         {
             unit = source_unit;
@@ -187,20 +182,15 @@ struct axis_state
     void set_limits(double lower, double upper)
     {
         auto &[label, range, scaling] = display;
-        if (!valid_range(lower, upper, scaling == scale::logarithmic))
-        {
-            throw std::invalid_argument("Expected finite increasing limits, positive for log axes");
-        }
+        throw_if(!valid_range(lower, upper, scaling == scale::logarithmic),
+                 "Expected finite increasing limits, positive for log axes");
         range = limits{lower, upper};
     }
 
     /// Reject nonpositive or nonfinite coordinates before enabling logarithmic scaling.
     static void check_positive(samples values)
     {
-        if (!std::ranges::all_of(values, detail::positive<double>))
-        {
-            throw std::invalid_argument("Log axes require finite positive samples");
-        }
+        throw_if(!std::ranges::all_of(values, detail::positive<double>), "Log axes require finite positive samples");
     }
 };
 } // namespace detail

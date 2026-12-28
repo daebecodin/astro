@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/ode/ode.h"
+#include "math/throw_if.h"
 #include "units/quantity/quantity_input.h"
 #include <array>
 #include <optional>
@@ -35,10 +36,7 @@ template <std::size_t N> struct integrators
         static_assert(N > 0 && sizeof...(ids) == N);
         for (auto id : values)
         {
-            if (id < integrator::euler || id > integrator::gr15)
-            {
-                throw std::invalid_argument("Unknown integrator");
-            }
+            throw_if(id < integrator::euler || id > integrator::gr15, "Unknown integrator");
         }
     }
 };

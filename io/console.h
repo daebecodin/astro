@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "math/throw_if.h"
 #include "progress.h"
 #include "reports/simulation.h"
 
@@ -31,10 +32,7 @@ struct console
     {
         const format fmt{.precision = precision, .output = output};
         fmt.stream();
-        if (refresh.count() < 0)
-        {
-            throw std::invalid_argument("Negative progress refresh interval");
-        }
+        astro::throw_if(refresh.count() < 0, "Negative progress refresh interval");
         const auto clock = detail::display_clock(run, time);
         if (initial)
         {

@@ -2,6 +2,7 @@
 
 #include "core/simulation/trajectory/trajectory.h"
 #include "hdf5_diagnostics.h"
+#include "math/throw_if.h"
 
 namespace io::detail
 {
@@ -9,24 +10,16 @@ inline auto read_ids(const File &file)
 {
     unsigned version{};
     read_fields{file.getGroup("/")}(schema::version_key, version);
-    if (version != schema::version)
-    {
-        throw std::invalid_argument("Unsupported trajectory schema");
-    }
+    astro::throw_if(version != schema::version, "Unsupported trajectory schema");
     auto data = file.getDataSet(schema::ids);
     const auto size = vector_length(data);
-    if (!size || data.getDataType() != HighFive::AtomicType<std::uint64_t>())
-    {
-        throw std::invalid_argument("Expected unsigned 64-bit particle IDs");
-    }
+    astro::throw_if(!size || data.getDataType() != HighFive::AtomicType<std::uint64_t>(),
+                    "Expected unsigned 64-bit particle IDs");
     std::vector<id_type> ids;
     ids.reserve(size);
     for (auto id : data.read<std::vector<std::uint64_t>>())
     {
-        if (!std::in_range<std::size_t>(id))
-        {
-            throw std::overflow_error("Particle ID exceeds platform limits");
-        }
+        astro::throw_if<std::overflow_error>(!std::in_range<std::size_t>(id), "Particle ID exceeds platform limits");
         ids.push_back({static_cast<std::size_t>(id)});
     }
     return ids;
@@ -57,10 +50,7 @@ std::optional<astro::nbody::run_metadata<real>> read_metadata(const File &file, 
         for (auto key : {schema::solver, schema::recording, schema::gravity, schema::units, "particles/name",
                          "particles/mass", "particles/radius"})
         {
-            if (file.exist(key))
-            {
-                throw std::invalid_argument("Incomplete trajectory metadata");
-            }
+            astro::throw_if(file.exist(key), "Incomplete trajectory metadata");
         }
         return std::nullopt;
     }

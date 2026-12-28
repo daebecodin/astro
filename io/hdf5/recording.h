@@ -6,6 +6,7 @@
 #include "hdf5_reader.h"
 #include "hdf5_writer.h"
 #include "core/simulation/simulation.h"
+#include "math/throw_if.h"
 #include <algorithm>
 #include <filesystem>
 #include <optional>
@@ -19,16 +20,11 @@ void check_recorded_system(const astro::nbody::system<R> &system, const astro::n
                            const astro::nbody::unit_labels &labels,
                            const std::optional<astro::nbody::physical_scales> &refs)
 {
-    if (gravity != system.config())
-    {
-        throw std::invalid_argument("HDF5 recording uses different gravity settings");
-    }
+    astro::throw_if(gravity != system.config(), "HDF5 recording uses different gravity settings");
 
     const auto scales = astro::nbody::detail::recording_scales(system.units());
-    if (labels != astro::nbody::detail::recording_units(system.particles().units(), {}) || refs != scales)
-    {
-        throw std::invalid_argument("HDF5 recording uses different units");
-    }
+    astro::throw_if(labels != astro::nbody::detail::recording_units(system.particles().units(), {}) || refs != scales,
+                    "HDF5 recording uses different units");
 }
 
 /// Match the complete first frame, including the order of stable particle IDs.
@@ -38,21 +34,14 @@ void check_recorded_state(const hdf5_reader<R> &file, const astro::nbody::simula
 {
     const auto &bodies = sim.system().particles();
     const auto ids = bodies.ids();
-    if (particles.size() != ids.size() || !std::ranges::equal(file.ids(), ids))
-    {
-        throw std::invalid_argument("HDF5 recording has different particle IDs");
-    }
+    astro::throw_if(particles.size() != ids.size() || !std::ranges::equal(file.ids(), ids),
+                    "HDF5 recording has different particle IDs");
     const auto &[time, positions, velocities] = file.frame(0);
-    if (time != sim.time() || !velocities)
-    {
-        throw std::invalid_argument("HDF5 recording lacks the requested initial state");
-    }
+    astro::throw_if(time != sim.time() || !velocities, "HDF5 recording lacks the requested initial state");
     const auto &[initial_positions, initial_velocities] = sim.state();
-    if (particles != astro::nbody::detail::recorded_particles(bodies, ids) || positions != initial_positions ||
-        *velocities != initial_velocities)
-    {
-        throw std::invalid_argument("HDF5 recording has different initial particle data");
-    }
+    astro::throw_if(particles != astro::nbody::detail::recorded_particles(bodies, ids) ||
+                    positions != initial_positions || *velocities != initial_velocities,
+                    "HDF5 recording has different initial particle data");
 }
 
 /**
@@ -81,38 +70,27 @@ template <class R, class Solver>
 auto reuse_recording(const hdf5_reader<R> &file, const astro::nbody::simulation<R, Solver> &sim, R target)
 {
     const auto &metadata = file.metadata();
-    if (!metadata || !file.frame_count() || !file.has_velocities())
-    {
-        throw std::invalid_argument("Expected an HDF5 trajectory with metadata and velocities");
-    }
+    astro::throw_if(!metadata || !file.frame_count() || !file.has_velocities(),
+                    "Expected an HDF5 trajectory with metadata and velocities");
     const auto &[settings, start, end, counts, samples, interrupted] = *metadata;
     const auto &[name, method, dt, adaptive] = settings->solver();
     const auto &[gravity, labels, refs, size, particles] = settings->source();
     const auto &[every, interval, schedule] = settings->cadence();
     const auto &[velocities, initial, final] = settings->contents();
     const auto &solver = sim.solver();
-    if (method != solver.get_method() || name != solver.get_name() || dt != solver.get_dt() ||
-        adaptive != astro::nbody::detail::make_adaptive_settings<R>(solver))
-    {
-        throw std::invalid_argument("HDF5 recording uses a different integrator or solver settings");
-    }
+    astro::throw_if(method != solver.get_method() || name != solver.get_name() || dt != solver.get_dt() ||
+                    adaptive != astro::nbody::detail::make_adaptive_settings<R>(solver),
+                    "HDF5 recording uses a different integrator or solver settings");
     const auto &[accepted, rejected, evaluations] = counts;
-    if (interrupted || !initial || !final || every != 1 || interval || !schedule.empty() ||
-        size != file.particle_count() || samples - 1 != accepted)
-    {
-        throw std::invalid_argument("Expected a complete HDF5 recording of every accepted step");
-    }
-    if (start != sim.time() || !ends_at(file, end, target))
-    {
-        throw std::invalid_argument("HDF5 recording has a different initial epoch or duration");
-    }
+    astro::throw_if(interrupted || !initial || !final || every != 1 || interval || !schedule.empty() ||
+                    size != file.particle_count() || samples - 1 != accepted,
+                    "Expected a complete HDF5 recording of every accepted step");
+    astro::throw_if(start != sim.time() || !ends_at(file, end, target),
+                    "HDF5 recording has a different initial epoch or duration");
     check_recorded_system(sim.system(), gravity, labels, refs);
     check_recorded_state(file, sim, particles);
     auto history = file.read();
-    if (history.time(samples - 1) != end)
-    {
-        throw std::invalid_argument("HDF5 recording is missing its final state");
-    }
+    astro::throw_if(history.time(samples - 1) != end, "HDF5 recording is missing its final state");
     return history;
 }
 

@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "../detail/validation.h"
 #include "color.h"
 #include <array>
@@ -43,10 +44,7 @@ class text_style
     /// Set a positive text height in pixels.
     constexpr text_style &size(float pixels)
     {
-        if (!detail::positive(pixels))
-        {
-            throw std::invalid_argument("Expected a finite positive text size");
-        }
+        detail::throw_if(!detail::positive(pixels), "Expected a finite positive text size");
         size_ = pixels;
         return *this;
     }
@@ -54,10 +52,7 @@ class text_style
     /** Counterclockwise text rotation in screen space, in degrees. */
     constexpr text_style &angle(float degrees)
     {
-        if (!std::isfinite(degrees))
-        {
-            throw std::invalid_argument("Expected a finite angle");
-        }
+        detail::throw_if(!std::isfinite(degrees), "Expected a finite angle");
         angle_ = degrees;
         return *this;
     }
@@ -71,10 +66,7 @@ class text_style
     /** Offset from anchor to nearest label edge, in pixels. Positive y points down. */
     constexpr text_style &offset(float dx, float dy)
     {
-        if (!std::isfinite(dx) || !std::isfinite(dy))
-        {
-            throw std::invalid_argument("Expected finite annotation offsets");
-        }
+        detail::throw_if(!std::isfinite(dx) || !std::isfinite(dy), "Expected finite annotation offsets");
         offset_ = {dx, dy};
         return *this;
     }
@@ -82,10 +74,7 @@ class text_style
     /** Apply the same opacity to text, arrow, background and border. */
     constexpr text_style &opacity(float value)
     {
-        if (!detail::unit_interval(value))
-        {
-            throw std::invalid_argument("Expected text opacity between 0 and 1");
-        }
+        detail::throw_if(!detail::unit_interval(value), "Expected text opacity between 0 and 1");
         opacity_ = value;
         return *this;
     }

@@ -5,6 +5,7 @@
 
 #include "../format.h"
 #include "core/simulation/simulation.h"
+#include "math/throw_if.h"
 
 namespace io
 {
@@ -26,10 +27,7 @@ inline clock_units display_clock(const auto &run, std::optional<units::time> req
     {
         return {1, time};
     }
-    if (!refs)
-    {
-        throw std::invalid_argument("A physical clock requires recorded reference scales");
-    }
+    astro::throw_if(!refs, "A physical clock requires recorded reference scales");
     const auto &[l, m, source, mode] = refs->system();
     const auto &[seconds, symbol] = *requested;
     return {units::conversion_factor(source, *requested), std::string(symbol)};

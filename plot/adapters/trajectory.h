@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../detail/throw_if.h"
 #include "core/analysis/system/measurements.h"
 #include "core/particle/particle_id.h"
 #include "plot/figure.h"
@@ -40,10 +41,7 @@ template <class R> class frame
         {
             return;
         }
-        if (!source.frame_count())
-        {
-            throw std::invalid_argument("Expected recorded frames");
-        }
+        plots::detail::throw_if(!source.frame_count(), "Expected recorded frames");
         const astro::analysis::detail::recorded_system system(source);
         const auto n = mode == origin::barycentric ? 1 : source.frame_count();
         for (std::size_t i = 0; i < n; ++i)
@@ -55,18 +53,13 @@ template <class R> class frame
                 velocities_.push_back(sample.center_of_mass_velocity());
             }
         }
-        if (mode == origin::barycentric && velocities_.empty())
-        {
-            throw std::invalid_argument("Barycentric motion requires recorded velocities");
-        }
+        plots::detail::throw_if(mode == origin::barycentric && velocities_.empty(),
+                                "Barycentric motion requires recorded velocities");
     }
     /// Borrow a trajectory and establish a moving or particle-relative coordinate origin.
     frame(const history &source, astro::particle::particle_id primary) : source_(source), primary_(primary)
     {
-        if (!std::ranges::contains(source.ids(), primary))
-        {
-            throw std::invalid_argument("Unknown reference body");
-        }
+        plots::detail::throw_if(!std::ranges::contains(source.ids(), primary), "Unknown reference body");
     }
     /// Prevent a borrowed adapter from outliving a temporary trajectory.
     frame(const history &&, auto) = delete;
@@ -176,10 +169,7 @@ concept recording = requires(const T &source, id body) {
 inline auto physical_units(const recording auto &source)
 {
     const auto [units, references, bodies] = plots::detail::recording_fields(source);
-    if (!references)
-    {
-        throw std::invalid_argument("Missing physical length scale");
-    }
+    plots::detail::throw_if(!references, "Missing physical length scale");
     return references->system();
 }
 
@@ -238,10 +228,9 @@ struct descriptions
 /// Check representable magnitude before converting a coordinate to double.
 template <class Real> double coordinate(Real value)
 {
-    if (std::abs(static_cast<long double>(value)) > std::numeric_limits<double>::max())
-    {
-        throw std::overflow_error("Coordinate exceeds the plotting range");
-    }
+    constexpr double limit = std::numeric_limits<double>::max();
+    plots::detail::throw_if<std::overflow_error>(std::abs(static_cast<long double>(value)) > limit,
+                                                 "Coordinate exceeds the plotting range");
     return static_cast<double>(value);
 }
 
@@ -310,14 +299,8 @@ template <const units::length *Unit, std::size_t... axes, class Builder>
 Builder project(const recording auto &source, Builder fig, std::string_view prefix = {})
 {
     const auto n = source.frame_count();
-    if (!n || source.ids().empty())
-    {
-        throw std::invalid_argument("Expected a nonempty recording");
-    }
-    if (!std::in_range<int>(n))
-    {
-        throw std::length_error("Too many frames for one plot");
-    }
+    plots::detail::throw_if(!n || source.ids().empty(), "Expected a nonempty recording");
+    plots::detail::throw_if<std::length_error>(!std::in_range<int>(n), "Too many frames for one plot");
     descriptions labels(source);
     auto &[unit, time_unit, names, counts] = labels;
     if constexpr (Unit != nullptr)

@@ -2,6 +2,7 @@
  * Own standalone UI contexts and draw the same plot layout to a window or PNG surface.
  */
 #include "colors.h"
+#include "detail/throw_if.h"
 #include "render.h"
 #include "sdl_renderer.h"
 
@@ -21,10 +22,9 @@ struct contexts
     /// Create isolated GUI contexts for standalone display or export.
     contexts()
     {
-        if (ImGui::GetCurrentContext() || ImPlot::GetCurrentContext() || ImPlot3D::GetCurrentContext())
-        {
-            throw std::logic_error("Use playback::draw inside an existing GUI");
-        }
+        detail::throw_if<std::logic_error>(ImGui::GetCurrentContext() || ImPlot::GetCurrentContext() ||
+                                           ImPlot3D::GetCurrentContext(),
+                                           "Use playback::draw inside an existing GUI");
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         auto &io = ImGui::GetIO();
@@ -113,18 +113,14 @@ void show(matrix layout, config settings)
 void save(matrix layout, std::filesystem::path name, const std::filesystem::path &directory, image_options options)
 {
     const auto &[width, height, transparent, fraction, settings] = options;
-    if (name.empty() || name.has_parent_path() || name == "." || name == "..")
-    {
-        throw std::invalid_argument("Pass a filename and a separate output directory");
-    }
+    detail::throw_if(name.empty() || name.has_parent_path() || name == "." || name == "..",
+                     "Pass a filename and a separate output directory");
     if (!name.has_extension())
     {
         name += ".png";
     }
-    if (name.extension() != ".png" || width <= 0 || height <= 0)
-    {
-        throw std::invalid_argument("Expected a PNG filename and positive dimensions");
-    }
+    detail::throw_if(name.extension() != ".png" || width <= 0 || height <= 0,
+                     "Expected a PNG filename and positive dimensions");
 
     contexts gui;
     configure(settings);

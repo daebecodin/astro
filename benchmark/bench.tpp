@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/cleanup.h"
+#include "math/throw_if.h"
 
 namespace astro
 {
@@ -12,10 +13,8 @@ template <math::floating_point R>
 bench<R>::bench(source initial, bench_options options) : system_(std::move(initial)), options_(options)
 {
     const auto &[trials, warmup, every, interval, diagnostics] = options;
-    if (!system_ || !trials || !every || warmup >= SIZE_MAX - trials)
-    {
-        throw std::invalid_argument("Expected system, positive trials and sampling cadence");
-    }
+    throw_if(!system_ || !trials || !every || warmup >= SIZE_MAX - trials,
+             "Expected system, positive trials and sampling cadence");
     if (interval)
     {
         ode::check_timestep(system_->time_value(*interval));
@@ -97,10 +96,7 @@ template <class Solver>
 bench<R> &bench<R>::reference(time_input step, std::optional<tolerance> error)
 {
     const auto &[count, warmup, every, interval, diagnostics] = options_;
-    if (!interval)
-    {
-        throw std::invalid_argument("Reference comparison needs a common save_interval");
-    }
+    throw_if(!interval, "Reference comparison needs a common save_interval");
     add<Solver>(system_->time_value(step), error);
     reference_ = std::move(jobs_.back());
     jobs_.pop_back();
@@ -159,10 +155,8 @@ void bench<R>::add(R step, std::optional<tolerance> error)
                 sim.solve(duration);
             }
             const std::chrono::duration<double> elapsed = clock::now() - start;
-            if (!ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration))
-            {
-                throw std::runtime_error("Incomplete timed solve");
-            }
+            throw_if<std::runtime_error>(!ode::detail::solve_done(sim.time(), sim.solver().get_last_dt(), duration),
+                                         "Incomplete timed solve");
             ode::check_sol_integrity(sim.state());
             row.add_trial(elapsed.count());
         }
@@ -208,10 +202,9 @@ void bench<R>::profile(
     {
         wall.push_back(last);
     }
-    if (wall.size() != path->frame_count() || !ode::detail::solve_done(sim.time(), solver.get_last_dt(), duration))
-    {
-        throw std::runtime_error("Incomplete benchmark trace");
-    }
+    throw_if<std::runtime_error>(wall.size() != path->frame_count() ||
+                                 !ode::detail::solve_done(sim.time(), solver.get_last_dt(), duration),
+                                 "Incomplete benchmark trace");
     ode::check_sol_integrity(sim.state());
     if (sampler)
     {
@@ -227,10 +220,7 @@ auto bench<R>::run(time_input span) const -> std::vector<result>
 {
     const R duration = system_->time_value(span);
     ode::detail::target_time(R{}, duration);
-    if (jobs_.empty())
-    {
-        throw std::invalid_argument("Register at least one method");
-    }
+    throw_if(jobs_.empty(), "Register at least one method");
     const auto &[trials, warmup, every, interval, diagnostics] = options_;
     std::vector<result> rows;
     for (const auto &[entry, execute] : jobs_)
