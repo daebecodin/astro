@@ -1,4 +1,4 @@
-/* Load and save particles as CSV files. */
+/* Load and save particles and trajectories as CSV files. */
 #include "astro.h"
 #include "io.h"
 #include "units/system/normalization.h"
@@ -38,19 +38,26 @@ class CsvTest : public ::testing::Test
         std::filesystem::remove(path);
     }
 
-    /** Load a file with this text. */
+    /** Load particles from a file with this text. */
     particle_batch<> load(const std::string &text, unit_system units = units::astronomical) const
     {
         std::ofstream(path, std::ios::binary) << text;
         return file.load(units);
     }
 
-    /** Load a file that must be refused, and return the message without the path. */
-    std::string problem(const std::string &text, unit_system units = units::astronomical) const
+    /** Read a trajectory from a file with this text. */
+    nbody::trajectory<> read(const std::string &text) const
+    {
+        std::ofstream(path, std::ios::binary) << text;
+        return file.read(units::astronomical);
+    }
+
+    /** Return the message for a file that must be refused, without the path. */
+    std::string problem(auto &&action) const
     {
         try
         {
-            (void)load(text, units);
+            (void)action();
         }
         catch (const std::invalid_argument &error)
         {
@@ -180,10 +187,61 @@ TEST_F(CsvTest, NamesTheLineAndTheColumnOfAProblem)
     };
     for (const auto &[text, message] : cases)
     {
-        EXPECT_EQ(problem(text), message) << text;
+        EXPECT_EQ(problem([&] { return load(text); }), message) << text;
     }
-    EXPECT_EQ(problem("mass,x [AU],y,z,vx,vy,vz\n", units::normalized()),
+    EXPECT_EQ(problem([&] { return load("mass,x [AU],y,z,vx,vy,vz\n", units::normalized()); }),
               "line 1, column 'x [AU]': A unit needs a batch with physical units");
+
+    /* Trajectories share the checks above. These are the ones that only they need. */
+    const std::string pair = "time,id,name,x,y,z\n0,0,Sun,0,0,0\n0,1,Earth,1,0,0\n";
+    const std::vector<std::pair<std::string, std::string>> trajectories{
+        {"id,x,y,z\n0,0,0,0\n", "line 1: Missing column 'time'"},
+        {"time [days],x,y,z\n",
+         "line 1, column 'time [days]': Unknown unit 'days'. Use one of: s min h day yr Myr Gyr"},
+        {"time,x,y,z,vy\n", "line 1: Missing column 'vx'"},
+        {"time,x,y,z,mass\n", "line 1: Unknown column 'mass'"},
+        {"time,x,y,z\n", "line 1: The file has no samples"},
+        {"time,x,y,z\n1,0,0,0\n0,0,0,0\n", "line 3, column 'time': The times must increase. Sort the lines by time"},
+        {pair + "1,0,Sun,0,0,0\n2,0,Sun,0,0,0\n", "line 5: ID 1 is missing at time 1"},
+        {pair + "1.50,1,Earth,0,0,0\n", "line 4: ID 0 is missing at time 1.50"},
+        {pair + "1,2,Mars,0,0,0\n", "line 4, column 'id': ID 2 does not appear at the first time"},
+        {pair + "0,0,Sun,0,0,0\n", "line 4, column 'id': Line 2 already has ID 0 at this time"},
+        {pair + "1,1,Mars,0,0,0\n", "line 4, column 'name': ID 1 is 'Earth' at the first time"},
+        {"time,x,y,z\n0,0,0,0\n1,0,0,0\n1,1,0,0\n", "line 4: ID 1 does not appear at the first time"},
+    };
+    for (const auto &[text, message] : trajectories)
+    {
+        EXPECT_EQ(problem([&] { return read(text); }), message) << text;
+    }
+}
+
+/** Samples may come in any order within a time. The first time decides the order of the particles. */
+TEST_F(CsvTest, ReadsATrajectory)
+{
+    const auto history = read("name,id,time [day],x [km],y [AU],z,vx [km/s],vy,vz\n"
+                              "Earth,7,0,149597870.7,0,0,0,6,0\n"
+                              "Sun,3,0,0,0,0,0,0,0\n"
+                              "\n"
+                              "Sun,3,365.25,1,2,3,0,0,0\n"
+                              "Earth,7,365.25,0,1,0,29.78,5,4\n");
+    EXPECT_TRUE(std::ranges::equal(history.ids(), std::vector{particle_id{7}, particle_id{3}}));
+    ASSERT_EQ(history.frame_count(), 2u);
+    EXPECT_EQ(history.time(0), 0);
+    EXPECT_DOUBLE_EQ(history.time(1), 1);
+    EXPECT_DOUBLE_EQ(history.position(0, particle_id{7}).x, 1);
+    EXPECT_EQ(history.position(1, particle_id{7}), (vec3<double>{0, 1, 0}));
+    EXPECT_DOUBLE_EQ(history.position(1, particle_id{3}).x, units::astronomical.convert(kilometers(1.0)));
+    const auto [vx, vy, vz] = history.velocity(1, particle_id{7});
+    EXPECT_DOUBLE_EQ(vx, units::astronomical.convert(kilometers_per_second(29.78)));
+    EXPECT_EQ(vy, 5);
+    EXPECT_EQ(vz, 4);
+
+    /* A plain file needs only times and positions. It gives a trajectory without names and units. */
+    const std::string plain = "time,id,x,y,z\n0,0,1,2,3\n0,1,4,5,6\n0.5,0,7,8,9\n0.5,1,0,0,0\n";
+    const auto positions = read("z,y,x,time\n3,2,1,0\n6,5,4,0\n9,8,7,0.5\n0,0,0,0.5\n");
+    EXPECT_FALSE(positions.has_velocities());
+    file.write(positions, {.overwrite = true});
+    EXPECT_EQ(contents(), plain);
 }
 
 /** Numbers, names and gaps between the IDs must all survive a file, whatever the units. */
@@ -208,14 +266,49 @@ template <class R> class CsvRoundTrip : public CsvTest
 using Reals = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(CsvRoundTrip, Reals);
 
+/** Units with a symbol, without one, and a mix: 1 AU has a symbol, but the time unit that fits it does not. */
+const std::vector<unit_system> all_kinds_of_units{units::si,
+                                                  units::astronomical,
+                                                  units::galactic,
+                                                  units::normalized(2),
+                                                  units::normalized(au(2), solar_masses(3)),
+                                                  units::normalized(au(1), solar_masses(1))};
+
 TYPED_TEST(CsvRoundTrip, ReturnsTheSameParticles)
 {
-    const auto custom = units::normalized(au(2), solar_masses(3));
-    for (const auto &scales : {units::si, units::astronomical, units::galactic, units::normalized(2), custom})
+    for (const auto &scales : all_kinds_of_units)
     {
         const auto bodies = demanding_batch<TypeParam>(scales);
         this->file.write(bodies, {.overwrite = true});
         expect_same(this->file.template load<TypeParam>(scales), bodies);
+    }
+}
+
+TYPED_TEST(CsvRoundTrip, ReturnsTheSameTrajectory)
+{
+    using R = TypeParam;
+    for (const auto &scales : all_kinds_of_units)
+    {
+        particle_batch<R> bodies(scales);
+        bodies.add({"A, B", 1, 0, {R(.1), 0, 0}, {0, R(.3), 0}});
+        bodies.add({"C", 1, 0, {-R(1) / 3, 0, 0}, {0, -R(.7), R(1e-7)}});
+        bodies.add({"not recorded", 0, 0, {5, 5, 5}, {}});
+        auto sim = make_sim<ode::ode_leapfrog<R>>(bodies, R(.01));
+        const auto history = sim.run(R(.1), {.particles = {particle_id{1}, particle_id{0}}});
+        this->file.write(history, {.overwrite = true});
+        const auto copy = this->file.template read<R>(scales);
+
+        EXPECT_TRUE(std::ranges::equal(copy.ids(), history.ids()));
+        ASSERT_EQ(copy.frame_count(), 11u);
+        for (std::size_t frame = 0; frame < copy.frame_count(); ++frame)
+        {
+            EXPECT_EQ(copy.time(frame), history.time(frame));
+            for (const auto id : history.ids())
+            {
+                EXPECT_EQ(copy.position(frame, id), history.position(frame, id));
+                EXPECT_EQ(copy.velocity(frame, id), history.velocity(frame, id));
+            }
+        }
     }
 }
 
@@ -229,6 +322,18 @@ TEST_F(CsvTest, WritesTheUnitsOfTheBatch)
     file.write(particle_batch<>(units::normalized()), {.overwrite = true});
     EXPECT_EQ(contents(), "id,name,mass,radius,x,y,z,vx,vy,vz\n");
     EXPECT_EQ(file.load(units::normalized()).size(), 0u);
+
+    /* Particles without mass move in a straight line, so the text of their trajectory is known. */
+    particle_batch<> probes(units::astronomical);
+    probes.add({"at rest", 0, 0, {1, 0, 0}, {}});
+    probes.add({"moving", 0, 0, {0, 3, 0}, {2, 0, 0}});
+    auto sim = make_sim(probes, fixed::leapfrog(years(.25)));
+    file.write(sim.run(years(.25)), {.overwrite = true});
+    EXPECT_EQ(contents(), "time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]\n"
+                          "0,0,at rest,1,0,0,0,0,0\n"
+                          "0,1,moving,0,3,0,2,0,0\n"
+                          "0.25,0,at rest,1,0,0,0,0,0\n"
+                          "0.25,1,moving,0.5,3,0,2,0,0\n");
 }
 
 /** Catch the error of a file operation. */

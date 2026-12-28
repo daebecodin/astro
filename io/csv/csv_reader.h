@@ -154,16 +154,11 @@ class csv_reader
         return row_[column].get_sv();
     }
 
-    /** The current place for a message, such as "bodies.csv, line 3". */
-    [[nodiscard]] std::string place() const
+    /** Report a problem with the current line, or with one column of it. */
+    [[noreturn]] void fail(std::string_view problem, std::optional<std::size_t> column = {}) const
     {
-        return std::format("{}, line {}", path_.string(), line_);
-    }
-
-    /** Report a problem with the current line. */
-    [[noreturn]] void fail(std::string_view problem) const
-    {
-        throw std::invalid_argument(std::format("{}: {}", place(), problem));
+        const auto place = column ? std::format(", column '{}'", labels()[*column]) : "";
+        throw std::invalid_argument(std::format("{}, line {}{}: {}", path_.string(), line_, place, problem));
     }
 
     /** Return the result of `action`. If it throws, the new message also names the line and the column. */
@@ -175,7 +170,7 @@ class csv_reader
         }
         catch (const std::exception &error)
         {
-            throw std::invalid_argument(std::format("{}, column '{}': {}", place(), labels()[column], error.what()));
+            fail(error.what(), column);
         }
     }
 };

@@ -9,7 +9,7 @@ Astro is a header-only C++23 library for gravitational N-body simulations, orbit
 - Dimensionally checked physical quantities and normalized unit systems
 - Cartesian and Keplerian initial conditions
 - Binary, planetary, and Solar System presets
-- Initial conditions from CSV files, with a unit for each column
+- CSV files for initial conditions and trajectories, with a unit for each column
 - Trajectory recording, with optional HDF5 files that can be reused and restarted
 - Orbital measurements and conservation diagnostics
 - Runtime and accuracy benchmarks across integrators
@@ -71,7 +71,19 @@ io::print(bodies);
 auto sim = make_sim(bodies, fixed::leapfrog(days(1)));
 ```
 
-`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit. The [file format](doc/architecture.md#csv-initial-conditions) lists all columns and units.
+`io::csv("copy.csv").write(bodies)` saves a batch again without changing a digit.
+
+A trajectory is written the same way, with one line per particle and saved time. Spreadsheets and pandas can open it directly.
+
+```cpp
+io::csv("orbit.csv").write(sim.run(years(1)));
+```
+
+```
+time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
+```
+
+`io::csv("orbit.csv").read(units::astronomical)` reads it back for plots and distances. Energies need masses, which only HDF5 files keep. The [file format](doc/architecture.md#csv-files) lists all columns and units.
 
 ## Save, reuse and restart
 
