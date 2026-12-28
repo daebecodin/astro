@@ -40,7 +40,7 @@ TYPED_TEST(MeasurementTest, IndividualQuantitiesMatchSnapshotsAndRecordedTimes)
 {
     using real = TypeParam;
     auto sim = this->simulation();
-    nbody::recorder<real> recorder({.particles = {{1}, {0}}, .save_velocities = true}, {0.0625, 0.25, 0.375});
+    nbody::recorder<real> recorder({.save = nbody::at_times({0.0625, 0.25, 0.375}), .particles = {{1}, {0}}});
     const auto history = sim.record_steps(4, recorder);
     const auto live = analysis::measure(sim);
     const auto compare = [&](auto quantity, auto field) {

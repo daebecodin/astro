@@ -126,7 +126,7 @@ TEST(Stage19, LinkedMeasurements)
 {
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01, {.initial_time = -1});
     std::ostringstream out;
-    const astro::run_options options{.save_every = 2, .diagnostics = {.save_every = 1}};
+    const astro::run_options options{.save = astro::every_steps(2), .diagnostics = {.save_every = 1}};
     const auto history = sim.report(io::console{.output = &out}).run(.1, options);
     EXPECT_TRUE(out.str().contains("Accepted steps"));
     plots::measurements data(history);
@@ -314,9 +314,9 @@ TEST(Stage19, SolversWithOneSaveIntervalShareAClock)
     using namespace astro;
     const auto binary = presets::binary();
     const auto lf = make_sim(binary, fixed::leapfrog(.01))
-                        .run(3., {.save_interval = .1, .endpoint = ode::endpoint_policy::exact});
+                        .run(3., {.save = every(.1), .endpoint = ode::endpoint_policy::exact});
     const auto dp =
-        make_sim(binary, adaptive::dopri54(.01, {.rtol = 1e-9, .atol = 1e-12})).run(3., {.save_interval = .1});
+        make_sim(binary, adaptive::dopri54(.01, {.rtol = 1e-9, .atol = 1e-12})).run(3., {.save = every(.1)});
     ASSERT_EQ(lf.frame_count(), dp.frame_count());
     bool identical = true;
     for (std::size_t i = 0; i < lf.frame_count(); ++i)

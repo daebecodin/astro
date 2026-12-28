@@ -22,7 +22,7 @@ int main()
 
     const auto history = dopri.run(20, {
 
-        .save_interval = .01
+        .save = every(.01)
     });
 
     const plots::comparison compare(reference, history);

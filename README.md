@@ -32,7 +32,7 @@ auto stars = presets::binary(
 
 auto sim = make_sim(stars, fixed::leapfrog(days(1)));
 
-const auto history = sim.run(years(2), {.save_interval = days(10)});
+const auto history = sim.run(years(2), {.save = every(days(10))});
 
 const auto data = physical(history);
 const auto results = analyze(history);
@@ -58,7 +58,7 @@ const io::hdf5 file("binary.h5");
 const auto reference = file.record(stars, fixed::leapfrog(days(1)), years(2));
 
 auto precise = make_sim(file, adaptive::dopri54(days(1)));
-const auto comparison = precise.run(years(2), {.save_interval = days(10)});
+const auto comparison = precise.run(years(2), {.save = every(days(10))});
 ```
 
 ## Compare and plot

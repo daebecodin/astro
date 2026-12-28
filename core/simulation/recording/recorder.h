@@ -29,13 +29,13 @@ template <math::floating_point real = double> class recorder
     /** `options.endpoint` must be empty. Pass the policy to simulation::record() with this recorder. */
     explicit recorder(run_options options = {});
 
-    /** Supply a nonempty, strictly increasing list of absolute simulation times. */
-    recorder(run_options options, std::vector<real> save_times);
+    /** The at_times() list in simulation units, or empty. Times with a unit appear after initialize(). */
     [[nodiscard]] const std::vector<real> &save_times() const noexcept;
 
+    /** The every() interval in simulation units, or empty. */
     [[nodiscard]] std::optional<real> save_interval() const noexcept
     {
-        if (sampler_ && options_.save_interval)
+        if (sampler_ && std::holds_alternative<every>(options_.save))
         {
             return sampler_->interval();
         }

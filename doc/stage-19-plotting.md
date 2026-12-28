@@ -45,7 +45,7 @@ int main()
 
 ```cpp
 auto run = sim.report(io::console{}).run(years(5), {
-    .save_interval = days(2)
+    .save = every(days(2))
 });
 
 plots::system(run);
@@ -61,7 +61,7 @@ plots::system(sim, years(5));
 
 ```cpp
 auto history = sim.record(years(5), {
-    .save_interval = days(2)
+    .save = every(days(2))
 });
 
 plots::system(history);

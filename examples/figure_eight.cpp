@@ -20,7 +20,7 @@ int main()
     auto leapfrog = make_sim(system, fixed::leapfrog(years(100)));
     auto dopri = make_sim(system, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
 
-    const run_options options{.save_interval = years(1'000), .endpoint = ode::endpoint_policy::exact};
+    const run_options options{.save = every(years(1'000)), .endpoint = ode::endpoint_policy::exact};
     const io::console report{.time = units::year};
     const auto lf = leapfrog.report(report).run(megayears(2), options);
     const auto dp = dopri.report(report).run(megayears(2), options);

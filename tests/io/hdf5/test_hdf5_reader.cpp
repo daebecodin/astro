@@ -188,7 +188,7 @@ TYPED_TEST(ReaderTest, DiagnosticRangesUseSampleIndicesAndPreserveCounts)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    nbody::recorder<real> capture({.save_every = 10, .diagnostics = {.save_every = 2}});
+    nbody::recorder<real> capture({.save = nbody::every_steps(10), .diagnostics = {.save_every = 2}});
     io::hdf5_writer<real> writer(this->file, {.compression = 1});
     sim.record_steps(12, capture, writer);
     writer.close();
@@ -217,7 +217,7 @@ TYPED_TEST(ReaderTest, RestoresSelectedDiagnosticsWithoutFrames)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     const auto history =
-        sim.record_steps(8, {.save_every = 10,
+        sim.record_steps(8, {.save = nbody::every_steps(10),
                              .initial = false,
                              .final = false,
                              .diagnostics = {.save_every = 3, .timesteps = false, .rejections = false}});
@@ -321,7 +321,7 @@ TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
     bodies.add({"Sun", 1});
     const auto source = nbody::make_system(bodies);
     auto sim = nbody::make_sim<ode::ode_rk4<real>>(source, hours(12));
-    nbody::recorder<real> capture({.save_interval = days(1)});
+    nbody::recorder<real> capture({.save = nbody::every(days(1))});
     io::hdf5_writer<real> writer(this->file);
     sim.record(days(1), capture, writer);
     sim.record(days(1), capture, writer);
@@ -440,12 +440,12 @@ TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_gr15<real>(0.25));
-    nbody::recorder<real> recorder({.particles = {Id{1}, Id{0}},
+    nbody::recorder<real> recorder({.save = nbody::at_times({0.125, 0.5, 1}),
+                                    .particles = {Id{1}, Id{0}},
                                     .save_velocities = true,
                                     .initial = false,
                                     .final = false,
-                                    .units = {.length = "km", .mass = "kg", .time = "s"}},
-                                   {0.125, 0.5, 1});
+                                    .units = {.length = "km", .mass = "kg", .time = "s"}});
     io::hdf5_writer<real> writer(this->file);
     sim.record(0.5, recorder, writer);
     sim.record(0.5, recorder, writer);
@@ -501,7 +501,7 @@ TYPED_TEST(ReaderTest, FixedSettingsAndPrecision)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.25));
-    nbody::recorder<real> recorder({.save_interval = 0.125});
+    nbody::recorder<real> recorder({.save = nbody::every(0.125)});
     io::hdf5_writer<real> writer(this->file);
     writer.write(sim.record_steps(2, recorder));
     writer.close();

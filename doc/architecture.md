@@ -318,7 +318,7 @@ using namespace astro;
 auto sim = make_sim(bodies, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
 const io::console report{.time = units::year};
 const auto history = sim.report(report).run(megayears(2), {
-    .save_interval = years(1'000),
+    .save = every(years(1'000)),
     .endpoint = ode::endpoint_policy::exact
 });
 io::print(history, 0);
@@ -350,9 +350,7 @@ the recording. The integrator still evolves the full state.
 
 | `run_options` field | Default | Behavior |
 |---|---|---|
-| `save_every` | `1` | Positive count of accepted steps per sample |
-| `save_interval` | Unset | Positive finite time between samples. Leave `save_every` at 1 |
-| `save_times` | Empty | Strictly increasing absolute times. Use only one cadence |
+| `save` | `every_steps(1)` | When to save a frame. See the choices below |
 | `units` | Empty | Explicit physical units supply labels automatically. Labels alone never rescale values |
 | `particles` | Empty | All particles in system order, or selected IDs in the specified order |
 | `save_velocities` | `true` | Include velocities alongside positions. Turning them off halves the space for coordinates |
@@ -361,10 +359,21 @@ the recording. The integrator still evolves the full state.
 | `diagnostics` | Off | Solver statistics. `.diagnostics = {.save_every = 5}` saves them every five accepted steps |
 | `endpoint` | Unset | Where a run with a duration stops. `recorder` and `record_steps()` have no end time and reject it |
 
+`save` holds exactly one of these choices, so two of them cannot conflict:
+
+| Choice | Saves a frame |
+|---|---|
+| `every_steps(3)` | After every third accepted step |
+| `every(days(10))` | At a fixed time interval from the start. A plain number uses simulation time units |
+| `at_times({days(1), years(2)})` | At the listed absolute times, in increasing order |
+
+Zero steps, an interval that is not positive and an empty list throw `std::invalid_argument`.
+[save_schedule.h](../core/simulation/recording/save_schedule.h) defines the choices.
+
 ```cpp
 const auto ids = sim.system().particles().ids();
 nbody::recorder<double> selected({
-    .save_every = 3,
+    .save = nbody::every_steps(3),
     .particles = {ids.back(), ids.front()}  /* Requires at least two bodies. */
 });
 
@@ -377,11 +386,11 @@ The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 lea
 
 ### Physical-time sampling
 
-Use the same `save_interval` and start time for comparisons across adaptive solvers. Set `final = false` for a uniform grid. With the default `final = true`, an off-grid endpoint adds a sample at the actual end of each call. Sampling leaves solver steps and force evaluations unchanged.
+Use the same `every(...)` interval and start time for comparisons across adaptive solvers. Set `final = false` for a uniform grid. With the default `final = true`, an off-grid endpoint adds a sample at the actual end of each call. Sampling leaves solver steps and force evaluations unchanged.
 
 ```cpp
 nbody::recorder<double> uniform({
-    .save_interval = 0.25,
+    .save = nbody::every(0.25),
     .final = false,
     .units = {.length = "km", .mass = "kg", .time = "s"}
 });
@@ -398,10 +407,10 @@ At a step boundary the sampler stores the accepted solution and merges roundoff-
 
 ### Explicit recording times
 
-Pass a nonempty, strictly increasing list of finite absolute times to the recorder overload. Leave `save_every` at 1 and `save_interval` unset.
+Pass a nonempty, strictly increasing list of finite absolute times to `at_times`. Plain numbers and times with units can be mixed. For a `std::vector<double> values`, write `at_times({values.begin(), values.end()})`.
 
 ```cpp
-nbody::recorder<double> requested({.initial = false, .final = false}, {0.1, 0.35, 1.0});
+nbody::recorder<double> requested({.save = nbody::at_times({0.1, 0.35, 1.0}), .initial = false, .final = false});
 auto history = sim.record(0.5, requested);
 sim.record(0.5, requested, history);
 ```
@@ -548,7 +557,7 @@ const io::hdf5 file("binary.h5");
 const auto reference = file.record(presets::binary(), fixed::leapfrog(.01), 20);
 file.initial();
 auto dp = make_sim(file, adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
-const auto history = dp.run(20, {.save_interval = .01});
+const auto history = dp.run(20, {.save = every(.01)});
 auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
 ```
 

@@ -5,31 +5,27 @@
 
 #include "core/ode/base/ode_fixed.h"
 #include "metadata.h"
-#include "units/quantity/quantity_input.h"
+#include "save_schedule.h"
 
-#include <cstddef>
 #include <optional>
 #include <vector>
 
 namespace astro::nbody
 {
-using sample_time = astro::time_input;
-
 /**
  * Choose what a simulation saves and where it stops. Every field is optional.
  *
- *     sim.run(years(2), {.save_interval = days(10), .diagnostics = {.save_every = 5}});
+ *     sim.run(years(2), {.save = every(days(10)), .diagnostics = {.save_every = 5}});
  *
- * - Use one of `save_every`, `save_interval` and `save_times`.
+ * - `save` is one of `every_steps(3)`, `every(days(10))` and `at_times({years(1), years(2)})`.
+ *   The default saves every accepted step.
  * - An empty `particles` selection records every particle in system order.
  * - Velocities are saved by default, because restarts, energies and orbital elements need them.
  *   Turning them off halves the memory or disk space for coordinates.
  */
 struct run_options
 {
-    std::size_t save_every = 1;
-    std::optional<sample_time> save_interval{};
-    std::vector<sample_time> save_times{};
+    save_schedule save{};
     std::vector<particle::particle_id> particles{};
     bool save_velocities = true;
     bool initial = true;

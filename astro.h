@@ -48,12 +48,16 @@ using particle_batch = particle::particle_batch<real>;
 using recorder = nbody::recorder<real>;
 using trajectory = nbody::trajectory<real>;
 
+using nbody::at_times;
 using nbody::diagnostic_options;
 using diagnostic_history = nbody::diagnostic_history<real>;
+using nbody::every;
+using nbody::every_steps;
 using nbody::gravity_solver;
 using nbody::make_sim;
 using nbody::make_system;
 using nbody::run_options;
+using nbody::save_schedule;
 using nbody::simulation;
 using simulation_options = nbody::simulation_options<real>;
 using system_options = nbody::system_options<real>;

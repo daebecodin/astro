@@ -7,6 +7,7 @@
 #include "units/quantity/quantity_input.h"
 
 #include <algorithm>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -17,12 +18,8 @@ namespace detail
 /** Validate a sorted copy so the requested output order stays intact. */
 inline void check_run_options(const run_options &options)
 {
-    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, diagnostics,
-                 endpoint] = options;
-    /* Drop the unit but keep the empty state, which means that no interval was requested. */
-    const std::optional<double> interval = spacing.transform([](const auto &time) { return time.value; });
-    check_cadence(every, interval, !schedule.empty());
-
+    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options;
+    check_schedule(save);
     throw_if(endpoint.has_value(), "Only a recording with a duration accepts an endpoint in its options");
     if (diagnostics.save_every)
     {
@@ -33,6 +30,24 @@ inline void check_run_options(const run_options &options)
     std::ranges::sort(sorted);
     const bool duplicate = std::ranges::adjacent_find(sorted) != sorted.end();
     throw_if(duplicate, "Duplicate recording particle ID");
+}
+
+/** Convert the schedule to simulation units. Saving by step count needs no sampler. */
+template <math::floating_point real>
+std::optional<time_sampler<real>> make_sampler(const save_schedule &save, const unit_system &scales)
+{
+    using result = std::optional<time_sampler<real>>;
+    const auto convert = [&](const time_input &time) { return astro::resolve<real>(time, scales); };
+    return std::visit(
+        astro::detail::overloaded{
+            [](const every_steps &) { return result{}; },
+            [&](const every &spacing) { return result{convert(spacing.interval)}; },
+            [&](const at_times &list) {
+                return result{list.times | std::views::transform(convert) | std::ranges::to<std::vector<real>>()};
+            }
+        },
+        save
+    );
 }
 
 template <typename Storage, typename real>
@@ -63,23 +78,11 @@ void check_destination(const auto &storage, std::span<const particle::particle_i
 template <math::floating_point real> recorder<real>::recorder(run_options options) : options_(std::move(options))
 {
     detail::check_run_options(options_);
-    if (options_.save_interval)
+    /* Plain numbers are already in simulation units, so invalid ones are rejected here. */
+    if (!detail::needs_scales(options_.save))
     {
-        const auto &[value, physical] = *options_.save_interval;
-        if (!physical)
-        {
-            sampler_.emplace(numeric::checked_cast<real>(value));
-        }
+        sampler_ = detail::make_sampler<real>(options_.save, units::normalized());
     }
-}
-
-template <math::floating_point real>
-recorder<real>::recorder(run_options options, std::vector<real> save_times) : recorder(std::move(options))
-{
-    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, diagnostics,
-                 endpoint] = options_;
-    throw_if(every != 1 || spacing || !schedule.empty(), "Select one recording cadence");
-    sampler_.emplace(std::move(save_times));
 }
 
 template <math::floating_point real> const std::vector<real> &recorder<real>::save_times() const noexcept
@@ -159,27 +162,16 @@ void recorder<real>::end_run(const auto &solver, recording_storage<real> auto &s
 /** Reuse the selected-state buffers and resolve each requested ID once per session. */
 template <math::floating_point real> void recorder<real>::initialize(const system<real> &system)
 {
-    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, diagnostics,
-                 endpoint] = options_;
+    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options_;
     const auto &particles = system.particles();
     if (numeric::nonzero(source_size_))
     {
         return check_source(particles);
     }
 
-    if (spacing && spacing->physical)
+    if (detail::needs_scales(save))
     {
-        sampler_.emplace(astro::resolve<real>(*spacing, system.units()));
-    }
-    if (!schedule.empty())
-    {
-        std::vector<real> times;
-        times.reserve(schedule.size());
-        for (const auto t : schedule)
-        {
-            times.push_back(astro::resolve<real>(t, system.units()));
-        }
-        sampler_.emplace(std::move(times));
+        sampler_ = detail::make_sampler<real>(save, system.units());
     }
 
     const auto source = particles.ids();
@@ -263,8 +255,7 @@ void recorder<real>::publish(real time, const ode::state<real> &state, recording
 template <math::floating_point real>
 void recorder<real>::initial(real time, const ode::state<real> &state, recording_storage<real> auto &storage)
 {
-    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, diagnostics,
-                 endpoint] = options_;
+    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options_;
     check_state(time, state);
     if constexpr (!detail::diagnostic_storage<decltype(storage), real>)
     {
@@ -301,7 +292,7 @@ void recorder<real>::sample(real time, const ode::state<real> &state, recording_
     {
         sampler_->sample(time, selection(state), emit);
     }
-    else if (numeric::zero(steps_ % options_.save_every))
+    else if (numeric::zero(steps_ % detail::step_interval(options_.save)))
     {
         publish(time, selection(state), storage);
     }

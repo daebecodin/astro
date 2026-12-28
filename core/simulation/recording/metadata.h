@@ -2,6 +2,7 @@
 
 #include "core/system/system.h"
 #include "math/throw_if.h"
+#include "save_schedule.h"
 
 #include <memory>
 #include <optional>
@@ -242,8 +243,7 @@ template <math::floating_point real>
 auto make_run_settings(const system<real> &system, const auto &solver, const auto &recorder)
 {
     const auto &options = recorder.options();
-    const auto &[every, spacing, schedule, selected, velocities, include_start, include_end, labels, diagnostics,
-                 endpoint] = options;
+    const auto &[save, selected, velocities, include_start, include_end, labels, diagnostics, endpoint] = options;
     const auto &bodies = system.particles();
     return run_settings<real>{.name = solver.get_name(),
                               .method = solver.get_method(),
@@ -254,7 +254,7 @@ auto make_run_settings(const system<real> &system, const auto &solver, const aut
                               .references = recording_scales(system.units()),
                               .system_size = bodies.size(),
                               .particles = recorded_particles(bodies, recorder.ids()),
-                              .save_every = every,
+                              .save_every = step_interval(save),
                               .save_interval = recorder.save_interval(),
                               .save_times = recorder.save_times(),
                               .velocities = velocities,

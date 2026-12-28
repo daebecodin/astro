@@ -82,7 +82,7 @@ TYPED_TEST(OrbitalTest, ReorderedSubsetMatchesLiveAndFrameMeasurements)
     const auto a = bodies.add({"A", 3, 0, {1, 2, 3}, {1, 1, 1}});
     const auto b = bodies.add({"B", 1, 0, {3, 2, 3}, {1, 3, 1}});
     nbody::simulation sim(nbody::make_system(bodies), ode::ode_rk4<T>(0.125));
-    nbody::recorder<T> recorder({.particles = {b, a}, .save_velocities = true}, {0.0625, 0.25, 0.375});
+    nbody::recorder<T> recorder({.save = nbody::at_times({0.0625, 0.25, 0.375}), .particles = {b, a}});
     const auto history = sim.record_steps(4, recorder);
     ASSERT_EQ(history.particle_count(), 2u);
     EXPECT_THROW((void)analysis::total_energy(history), std::invalid_argument);
@@ -150,7 +150,7 @@ TEST(Orbital, RecordOnlyEarthAndMoonFromSolarSystem)
     auto sim = make_sim<adaptive::gr15>(make_system(bodies), hours(1));
     const auto initial = analysis::orbital_elements(sim, earth, moon);
     const auto history =
-        sim.record(days(1), {.save_interval = hours(6), .particles = {earth, moon}, .save_velocities = true});
+        sim.record(days(1), {.save = nbody::every(hours(6)), .particles = {earth, moon}, .save_velocities = true});
     ASSERT_EQ(history.particle_count(), 2u);
     const auto series = analysis::eccentricity(history, earth, moon);
     ASSERT_EQ(series.values.size(), 5u);

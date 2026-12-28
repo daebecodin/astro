@@ -229,7 +229,7 @@ template <> class comparison<void>
         for (const auto &run : runs_)
         {
             detail::throw_if(!detail::same_clock(first.values(), run.time().values()),
-                             "Different sample clocks. Use per-run time or save_interval");
+                             "Different sample clocks. Use per-run time, or save both runs at the same times");
         }
         return first;
     }

@@ -85,7 +85,8 @@ TYPED_TEST(WriterTest, StreamsDiagnosticsAcrossChunksAndSegmentsWithoutFrames)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
     auto reference = sim;
-    nbody::run_options options{.save_every = 10000, .initial = false, .final = false, .diagnostics = {.save_every = 2}};
+    nbody::run_options options{
+        .save = nbody::every_steps(10000), .initial = false, .final = false, .diagnostics = {.save_every = 2}};
     nbody::recorder<real> capture(options);
     io::hdf5_writer<real> writer(this->path, {.compression = 4, .flush_on_record = false});
     sim.record_steps(8193, capture, writer);
@@ -259,7 +260,7 @@ TYPED_TEST(WriterTest, MetadataOnlyUpdatesFollowFlushPolicy)
     for (bool immediate : {true, false})
     {
         nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-        nbody::recorder<real> recorder({.save_every = 9, .initial = false, .final = false});
+        nbody::recorder<real> recorder({.save = nbody::every_steps(9), .initial = false, .final = false});
         io::hdf5_options options{.overwrite = true};
         if (!immediate)
         {
@@ -286,7 +287,7 @@ TYPED_TEST(WriterTest, MetadataOnlyUpdatesFollowFlushPolicy)
 TYPED_TEST(WriterTest, UnavailableWriterStopsBeforeAnySolverWork)
 {
     nbody::simulation sim(this->system(), ode::ode_euler<TypeParam>(0.25));
-    nbody::recorder<TypeParam> recorder({.save_every = 5, .initial = false, .final = false});
+    nbody::recorder<TypeParam> recorder({.save = nbody::every_steps(5), .initial = false, .final = false});
     io::hdf5_writer<TypeParam> writer(this->path);
     ASSERT_TRUE(writer.is_open());
     sim.record_steps(1, recorder, writer);
@@ -326,12 +327,12 @@ TYPED_TEST(WriterTest, CompressedSegmentsPreserveSelectionAndMetadata)
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_gr15<real>(0.25));
     auto reference = sim;
-    nbody::recorder<real> recorder({.particles = {Id{2}, Id{0}},
+    nbody::recorder<real> recorder({.save = nbody::at_times({0, 0.125, 0.5, 0.875, 1}),
+                                    .particles = {Id{2}, Id{0}},
                                     .save_velocities = true,
                                     .initial = false,
                                     .final = false,
-                                    .units = {.length = "km", .mass = "kg", .time = "s"}},
-                                   {0, 0.125, 0.5, 0.875, 1});
+                                    .units = {.length = "km", .mass = "kg", .time = "s"}});
     auto expected = reference.record(1, recorder);
     recorder.reset();
     io::hdf5_writer<real> writer(this->path, {.compression = 4});
@@ -428,7 +429,7 @@ TYPED_TEST(WriterTest, FixedExportAndExplicitOverwrite)
     using real = TypeParam;
     using Writer = io::hdf5_writer<real>;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.25));
-    nbody::recorder<real> recorder({.save_interval = 0.125});
+    nbody::recorder<real> recorder({.save = nbody::every(0.125)});
     const auto history = sim.record_steps(2, recorder);
     {
         Writer writer(this->path);
@@ -507,7 +508,7 @@ TYPED_TEST(WriterTest, NoSamplesStillWritesRunSettings)
 {
     using real = TypeParam;
     nbody::simulation sim(this->system(), ode::ode_euler<real>(0.25));
-    nbody::recorder<real> recorder({.save_every = 5, .initial = false, .final = false});
+    nbody::recorder<real> recorder({.save = nbody::every_steps(5), .initial = false, .final = false});
     io::hdf5_writer<real> writer(this->path);
     sim.record_steps(1, recorder, writer);
     writer.close();

@@ -717,7 +717,7 @@ using namespace astro;
 auto stars = presets::binary();
 auto source = make_system(stars);
 auto sim = make_sim<fixed::leapfrog>(source, .01);
-auto run = sim.run(20, {.save_interval=.05, .diagnostics={.save_every=2}});
+auto run = sim.run(20, {.save=every(.05), .diagnostics={.save_every=2}});
 plots::measurements data(run);
 auto energy = plots::figure::xy().line(data.time(), data.total_energy());
 auto drift = plots::figure::xy().line(data.time(), data.center_of_mass_drift());
@@ -876,7 +876,7 @@ timestamps. `.tooltip(series)` adds one extra value per sample to the overlay.
 
 io::write("binary.h5", run);
 auto restored = io::read("binary.h5");
-io::record("next.h5", sim, 20, {.save_interval=.05});
+io::record("next.h5", sim, 20, {.save=astro::every(.05)});
 plots::save(dashboard, "conservation.png", "output", {.width=1920, .height=1080});
 ```
 
