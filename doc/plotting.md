@@ -674,7 +674,7 @@ For a window, also enable `PLOTS_GUI` and link `plots_gui`. For file input, enab
 #include "plot.h"
 
 auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01);
-auto history = sim.record(6.3);
+auto history = sim.run(6.3);
 auto dashboard = plots::matrix({
     plots::trajectory::xy(history),
     plots::trajectory::xz(history),
@@ -727,8 +727,9 @@ plots::show(dashboard);
 ```
 
 `make_system` consumes the batch. Independent simulations can share the immutable
-source. `sim.run` starts at the current epoch and returns an owning trajectory with
-all bodies and velocities by default. Use `sim.report(io::console{}).run(20)` for console output.
+source. `sim.run` starts at the current epoch, ends exactly at the requested time and returns
+an owning trajectory with all bodies and velocities by default. Use
+`sim.report(io::console{}).run(20)` for console output.
 Set `.save_velocities=false` for positions alone. Coordinate storage alone costs about six
 scalars per body per frame with velocities. For large runs consider streaming to disk.
 

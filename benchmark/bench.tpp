@@ -148,7 +148,7 @@ void bench<R>::add(R step, std::optional<tolerance> error)
             const auto start = clock::now();
             if constexpr (std::derived_from<numerical, ode::ode_fixed<numerical, R>>)
             {
-                sim.solve(duration, ode::endpoint_policy::exact);
+                sim.solve(duration, ode::endpoint::exact);
             }
             else
             {
@@ -185,7 +185,7 @@ void bench<R>::profile(
     wall.push_back(0);
     double last{};
     const auto start = clock::now();
-    path = sim.profile(
+    path = nbody::detail::profiled_run(sim).run(
         duration, {.save = nbody::every_steps(every), .diagnostics = {.save_every = diagnostics ? every : 0}}, [&] {
             last = std::chrono::duration<double>(clock::now() - start).count();
             if (solver.get_nstep() % every == 0)

@@ -24,8 +24,7 @@ int main()
 
     const auto history = sim.report(io::console{}).run(years(1), {
 
-        .save = every(days(10)),
-        .endpoint = ode::endpoint_policy::exact
+        .save = every(days(10))
     });
 
     io::print(history, 0);

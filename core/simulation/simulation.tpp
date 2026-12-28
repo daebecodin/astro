@@ -19,6 +19,32 @@ trajectory<real> simulation<real, Solver>::run(time_input span, run_options opti
     return run_impl(span, std::move(options), nullptr);
 }
 
+/// Own a recorder for the duration of one step-based run.
+template <math::floating_point real, typename Solver>
+    requires std::derived_from<Solver, ode::ode_base<Solver, real>>
+trajectory<real> simulation<real, Solver>::run_steps(std::size_t steps, run_options options)
+{
+    recorder<real> capture(std::move(options));
+    return record_steps(steps, capture);
+}
+
+/// Observe first, so that measured times leave out the copy of the state.
+template <math::floating_point real, typename Solver>
+    requires std::derived_from<Solver, ode::ode_base<Solver, real>>
+trajectory<real> simulation<real, Solver>::profile(real duration, run_options options, auto &&observe)
+{
+    recorder<real> capture(std::move(options));
+    auto history = start_recording(capture);
+    record_run(capture, history, [&](auto &accepted) {
+        auto sample = [&] {
+            observe();
+            accepted();
+        };
+        solve_observed(duration, sample, ode::endpoint::exact);
+    });
+    return history;
+}
+
 /// Begin after recording settings resolve. Preserve the original exception on interruption.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
@@ -27,7 +53,9 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
     const auto duration = system().time_value(span);
     constexpr bool reporting = !std::same_as<std::remove_cvref_t<decltype(reporter)>, std::nullptr_t>;
     const auto target = ode::detail::target_time(time(), duration);
-    const auto endpoint = detail::resolve_endpoint<real, Solver>(std::exchange(options.endpoint, {}));
+    /* The recorder rejects an endpoint, so take it out of the options first. */
+    const auto requested = std::exchange(options.endpoint, {}).value_or(ode::endpoint::exact);
+    const auto endpoint = detail::resolve_endpoint<real, Solver>(requested);
     recorder<real> capture(std::move(options));
     auto history = start_recording(capture);
     const auto record_frames = [&] {
@@ -76,7 +104,7 @@ trajectory<real> simulation<real, Solver>::run_impl(time_input span, run_options
 /** Select the solver overload at compile time. Adaptive solvers have no policy argument. */
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
-void simulation<real, Solver>::solve_observed(real duration, auto &accepted, ode::endpoint_policy endpoint)
+void simulation<real, Solver>::solve_observed(real duration, auto &accepted, ode::endpoint endpoint)
 {
     if constexpr (detail::fixed_solver<real, Solver>)
     {
@@ -124,9 +152,10 @@ trajectory<real> simulation<real, Solver>::start_recording(recorder<real> &recor
 /// Capture a duration from the current epoch using the requested sampling policy.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
-trajectory<real> simulation<real, Solver>::record(real duration, recorder<real> &recorder,
-                                                 std::optional<ode::endpoint_policy> endpoint)
+trajectory<real> simulation<real, Solver>::record(time_input span, recorder<real> &recorder,
+                                                 std::optional<ode::endpoint> endpoint)
 {
+    const auto duration = system().time_value(span);
     ode::detail::target_time(time(), duration);
     const auto policy = detail::resolve_endpoint<real, Solver>(endpoint);
     auto history = start_recording(recorder);
@@ -147,9 +176,10 @@ trajectory<real> simulation<real, Solver>::record_steps(std::size_t steps, recor
 /// Continue recording into caller-provided storage with the existing cadence.
 template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
-void simulation<real, Solver>::record(real duration, recorder<real> &recorder, recording_storage<real> auto &storage,
-                                      std::optional<ode::endpoint_policy> endpoint)
+void simulation<real, Solver>::record(time_input span, recorder<real> &recorder, recording_storage<real> auto &storage,
+                                      std::optional<ode::endpoint> endpoint)
 {
+    const auto duration = system().time_value(span);
     ode::detail::target_time(time(), duration);
     const auto policy = detail::resolve_endpoint<real, Solver>(endpoint);
     record_run(recorder, storage, [&](auto &accepted) { solve_observed(duration, accepted, policy); });

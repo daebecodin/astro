@@ -83,7 +83,7 @@ TEST(Views, RecordedSelectionDiagnosticsAndLazyPaths)
     const auto b = bodies.add({"B", 0, 3, {5, 0, 0}, {0, 1, 0}});
     auto sim = make_sim<fixed::rk4>(bodies, seconds(1));
     const auto history =
-        sim.record_steps(6, {.save = every_steps(3), .particles = {b, a}, .diagnostics = {.save_every = 2}});
+        sim.run_steps(6, {.save = every_steps(3), .particles = {b, a}, .diagnostics = {.save_every = 2}});
     const auto data = physical(history);
     ASSERT_TRUE(try_physical(history));
     EXPECT_EQ(data.frame_count(), 3u);
@@ -118,7 +118,7 @@ TEST(Views, ChunkBoundaryAndMissingVelocities)
     particle_batch bodies(units::si);
     const auto a = bodies.add({"A", 1, 0, {1, 2, 3}, {1, 0, 0}});
     auto sim = make_sim<fixed::euler>(bodies, 1.);
-    const auto history = sim.record_steps(4097, {.save_velocities = false});
+    const auto history = sim.run_steps(4097, {.save_velocities = false});
     const auto data = physical(history);
     for (std::size_t i : {4095, 4096, 4097})
     {
@@ -139,7 +139,7 @@ TEST(Views, AnalysisAndUnitlessAccess)
     const auto results = analyze(sim);
     EXPECT_EQ(results.total_energy(), analysis::physical::total_energy(sim));
     EXPECT_EQ(results.distance(ids[0], ids[1]), sim.analysis().distance(ids[0], ids[1]));
-    const auto history = sim.record_steps(3, {.save_velocities = true});
+    const auto history = sim.run_steps(3, {.save_velocities = true});
     const auto recorded = history.analysis();
     EXPECT_EQ(recorded.total_energy().values.back(), results.total_energy());
     EXPECT_EQ(recorded.distance(3, ids[0], ids[1]), results.distance(ids[0], ids[1]));
@@ -150,7 +150,7 @@ TEST(Views, AnalysisAndUnitlessAccess)
     EXPECT_THROW((void)physical(raw), std::invalid_argument);
     EXPECT_THROW((void)raw.analysis(), std::invalid_argument);
     EXPECT_EQ(raw.mass({0}), 0.5);
-    const auto numerical = raw.record_steps(1);
+    const auto numerical = raw.run_steps(1);
     EXPECT_FALSE(numerical.try_physical());
     EXPECT_THROW((void)physical(numerical), std::invalid_argument);
     EXPECT_THROW((void)make_sim<fixed::rk4>(presets::binary(), 1., {.initial_time = days(1)}),

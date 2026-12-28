@@ -74,7 +74,7 @@ template <typename real> class FreeFunctionsTest : public ::testing::Test
         solve_steps(solver, system, 1);
         EXPECT_FALSE(should_check_integrity(solver));
         solver.solve_steps(system, 1);
-        ode::solve(solver, system, 0.125, ode::endpoint_policy::exact);
+        ode::solve(solver, system, 0.125, ode::endpoint::exact);
     }
 
     void expect_final_state(const ode::ode_euler<real> &solver)

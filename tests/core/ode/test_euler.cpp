@@ -152,7 +152,7 @@ TYPED_TEST(EulerTest, UsesInitialVelocityAndOneEvaluation)
     this->set_motion(s);
     ode::ode_euler<TypeParam> solver{0.5};
     solver.initialize(4, s);
-    solver.solve(this->time_acceleration, 0.25, ode::endpoint_policy::exact);
+    solver.solve(this->time_acceleration, 0.25, ode::endpoint::exact);
     this->expect_short_step(solver);
     EXPECT_EQ(s.vel.x[0], 2);
 }

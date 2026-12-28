@@ -176,7 +176,7 @@ TYPED_TEST(LeapfrogTest, FractionalStepEvaluatesAtBothEndpoints)
     this->solver.reset(2, this->initial);
     int calls = 0;
     auto rhs = this->endpoint_acceleration(calls);
-    this->solver.solve(rhs, 0.125, ode::endpoint_policy::exact);
+    this->solver.solve(rhs, 0.125, ode::endpoint::exact);
     EXPECT_EQ(calls, 2);
     EXPECT_EQ(this->solver.get_sol().vel.x[0], 0.2578125);
     EXPECT_EQ(this->solver.get_dt(), 0.25);

@@ -608,7 +608,7 @@ TEST(UnitsTest, NormalizedRecordingReferences)
     const auto scales = units::normalized(au(1), constants::solar_gm);
     particle_batch bodies(scales, {"Star", solar_masses(1)});
     auto sim = make_sim<fixed::leapfrog>(make_system(bodies), days(1));
-    const auto history = sim.record_steps(1);
+    const auto history = sim.run_steps(1);
     const auto &settings = *history.metadata()->settings;
     const auto &[name, method, dt, adaptive, config, labels, refs, size, particles, every, interval, schedule,
                  velocities, initial, final, diagnostics] = settings;
@@ -621,7 +621,7 @@ TEST(UnitsTest, NormalizedRecordingReferences)
 
     particle_batch numerical(units::normalized(), {"Star", 1});
     auto raw = make_sim<fixed::leapfrog>(make_system(numerical), 0.01);
-    const auto raw_history = raw.record_steps(1);
+    const auto raw_history = raw.run_steps(1);
     EXPECT_FALSE(raw_history.metadata()->settings->references);
 }
 

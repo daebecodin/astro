@@ -30,7 +30,7 @@ inline void system(const trajectory::detail::recording auto &history)
 /// Advance the simulation once and display its planar trajectory.
 template <class R, class Solver> void system(nbody::simulation<R, Solver> &sim, astro::time_input duration)
 {
-    plots::system(sim.record(duration));
+    plots::system(sim.run(duration, {.save_velocities = false}));
 }
 
 /// Display kinetic, potential and total energy from the same recorded trajectory.

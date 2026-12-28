@@ -36,7 +36,7 @@ TEST(PhysicalAnalysis, EquivalentSystemsAndRecordedTimes)
         EXPECT_NEAR(physical::eccentricity(sim, a, b).value(), 0, 1e-14);
         EXPECT_EQ(physical::inclination(sim, a, b).value(), 0);
         EXPECT_EQ(physical::measure(sim).energy(), physical::total_energy(sim));
-        auto history = sim.record_steps(2, {.save_velocities = true});
+        auto history = sim.run_steps(2, {.save_velocities = true});
         const auto series = physical::relative_position(history, a, b);
         const auto &[epochs, values] = series;
         ASSERT_EQ(values.size(), 3u);
@@ -68,7 +68,7 @@ TEST(PhysicalAnalysis, RequiresPhysicalReferences)
 {
     particle_batch bodies(units::normalized(), {"A", 1});
     auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.1);
-    const auto history = sim.record_steps(1);
+    const auto history = sim.run_steps(1);
     EXPECT_THROW((void)analysis::physical::total_energy(sim), std::invalid_argument);
     EXPECT_THROW((void)analysis::physical::total_energy(history), std::invalid_argument);
     EXPECT_EQ(analysis::total_energy(sim), 0);
@@ -125,7 +125,7 @@ TEST(Orbital, PositionOnlyAndMissingMetadata)
     const auto a = bodies.ids()[0];
     const auto b = bodies.ids()[1];
     auto sim = make_sim<fixed::leapfrog>(make_system(bodies), 0.01);
-    const auto history = sim.record(0.02, {.particles = {b, a}, .save_velocities = false});
+    const auto history = sim.run(0.02, {.particles = {b, a}, .save_velocities = false});
     EXPECT_EQ(analysis::distance(history, a, b).values.front(), 1);
     EXPECT_EQ(analysis::relative_position(history, a, b).values.front().x, 1);
     EXPECT_THROW((void)analysis::eccentricity(history, a, b), std::invalid_argument);
@@ -150,7 +150,7 @@ TEST(Orbital, RecordOnlyEarthAndMoonFromSolarSystem)
     auto sim = make_sim<adaptive::gr15>(make_system(bodies), hours(1));
     const auto initial = analysis::orbital_elements(sim, earth, moon);
     const auto history =
-        sim.record(days(1), {.save = nbody::every(hours(6)), .particles = {earth, moon}, .save_velocities = true});
+        sim.run(days(1), {.save = nbody::every(hours(6)), .particles = {earth, moon}, .save_velocities = true});
     ASSERT_EQ(history.particle_count(), 2u);
     const auto series = analysis::eccentricity(history, earth, moon);
     ASSERT_EQ(series.values.size(), 5u);

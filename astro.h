@@ -48,6 +48,8 @@ using particle_batch = particle::particle_batch<real>;
 using recorder = nbody::recorder<real>;
 using trajectory = nbody::trajectory<real>;
 
+using ode::endpoint;
+
 using nbody::at_times;
 using nbody::diagnostic_options;
 using diagnostic_history = nbody::diagnostic_history<real>;

@@ -104,7 +104,7 @@ TYPED_TEST(EulerCromerTest, UsesUpdatedVelocityAndActualStepSize)
     this->initial.vel.x[0] = 2;
     this->solver.reset(4, this->initial);
     this->solver.set_dt(0.5);
-    this->solver.solve(this->time_acceleration, 0.25, ode::endpoint_policy::exact);
+    this->solver.solve(this->time_acceleration, 0.25, ode::endpoint::exact);
     this->expect_short_step();
 }
 

@@ -8,7 +8,7 @@ namespace astro::ode
 {
 /* Implemented from: https://rebound.hanno-rein.de/ipython_examples/WHFast/ */
 /** Choose how a duration-based solve handles the last step. */
-enum class endpoint_policy
+enum class endpoint
 {
     exact,                          /**< Allow a shorter final step to reach the target within roundoff. */
     fixed_step_nearest,             /**< Choose the closest full-step time, favoring the earlier time on ties. */
@@ -39,11 +39,11 @@ template <typename Integrator, math::floating_point real = double> class ode_fix
      * Exact may shorten the final step. Counters accumulate across solves.
      */
     void solve(ode_function<real> auto &function, real duration,
-               endpoint_policy policy = endpoint_policy::fixed_step_nearest);
+               endpoint policy = endpoint::fixed_step_nearest);
 
     /** Notify the caller after each accepted step, including a shortened final step. */
     void solve(ode_function<real> auto &function, real duration, step_observer auto &&accepted,
-               endpoint_policy policy = endpoint_policy::fixed_step_nearest);
+               endpoint policy = endpoint::fixed_step_nearest);
 
   protected:
     using ode_base<Integrator, real>::ode_base;

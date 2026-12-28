@@ -19,24 +19,28 @@ template <math::floating_point real, class Solver>
 inline constexpr bool fixed_solver = std::derived_from<Solver, ode::ode_fixed<Solver, real>>;
 
 /**
- * Resolve an optional endpoint policy for one solver type.
+ * Resolve an optional endpoint for one solver type.
  *
- * Every duration-based run and recording uses this rule, so they all stop at the same
- * time for the same request. An empty request selects the nearest full step for fixed
- * solvers and the exact target for adaptive ones.
+ * An empty request selects the nearest full step for fixed solvers and the exact target for
+ * adaptive ones. run() and io::record() fill in exact before they call this.
  *
- * Throws std::invalid_argument if an adaptive solver is given any policy except exact.
+ * Throws std::invalid_argument if an adaptive solver is given any endpoint except exact.
  * Call it before opening a file or resetting a recorder, so a rejected request has no
  * side effects.
  */
 template <math::floating_point real, class Solver>
-constexpr ode::endpoint_policy resolve_endpoint(std::optional<ode::endpoint_policy> requested)
+constexpr ode::endpoint resolve_endpoint(std::optional<ode::endpoint> requested)
 {
-    using enum ode::endpoint_policy;
-    constexpr bool fixed = fixed_solver<real, Solver>;
-    const auto endpoint = requested.value_or(fixed ? fixed_step_nearest : exact);
-    throw_if(!fixed && endpoint != exact, "Adaptive solvers require the exact endpoint policy");
-    return endpoint;
+    using enum ode::endpoint;
+    if constexpr (fixed_solver<real, Solver>)
+    {
+        return requested.value_or(fixed_step_nearest);
+    }
+    else
+    {
+        throw_if(requested.value_or(exact) != exact, "Adaptive solvers require the exact endpoint");
+        return exact;
+    }
 }
 
 /// Borrow the simulation and own a reporter for the next call only.
@@ -54,6 +58,26 @@ template <class Simulation, class Reporter> class reported_run
     [[nodiscard]] auto run(time_input span, run_options options = {})
     {
         return sim_.run_impl(span, std::move(options), reporter_);
+    }
+};
+
+/**
+ * Give the benchmark access to simulation::profile(), which is not part of the public API.
+ * `observe` runs after each accepted step and before its state is copied, so wall times leave
+ * out the copying.
+ */
+template <class Simulation> class profiled_run
+{
+    Simulation &sim_;
+
+  public:
+    explicit profiled_run(Simulation &sim) : sim_(sim)
+    {
+    }
+
+    [[nodiscard]] auto run(auto duration, run_options options, auto &&observe)
+    {
+        return sim_.profile(duration, std::move(options), observe);
     }
 };
 } // namespace detail

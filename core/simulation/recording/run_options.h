@@ -1,5 +1,5 @@
 /** @file
- * One set of recording options for run(), record(), record_steps(), recorder and io::record().
+ * One set of recording options for run(), run_steps(), recorder and io::record().
  */
 #pragma once
 
@@ -34,11 +34,11 @@ struct run_options
     /** Solver statistics, off by default. `diagnostics.save_every` counts accepted steps. */
     diagnostic_options diagnostics{};
     /**
-     * Where a run with a duration stops. Fixed methods default to the nearest full step, and
-     * adaptive methods always stop at the exact time. A recorder or a step count has no end time,
-     * so setting a policy there throws std::invalid_argument.
+     * Where a run with a duration stops. The default is the exact time. Fixed methods can keep
+     * full steps instead, for example with `endpoint::fixed_step_nearest`. A recorder or a step
+     * count has no end time, so setting an endpoint there throws std::invalid_argument.
      */
-    std::optional<ode::endpoint_policy> endpoint{};
+    std::optional<ode::endpoint> endpoint{};
 
     bool operator==(const run_options &) const = default;
 };

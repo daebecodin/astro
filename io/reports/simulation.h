@@ -48,9 +48,9 @@ inline clock_units display_clock(const auto &run, std::optional<units::time> req
  * This remains an estimate. Roundoff accumulated over a long run can change the result by one
  * for the full-step policies.
  */
-template <class R> R estimated_steps(R start, R target, R dt, ode::endpoint_policy endpoint)
+template <class R> R estimated_steps(R start, R target, R dt, ode::endpoint endpoint)
 {
-    using enum ode::endpoint_policy;
+    using enum ode::endpoint;
     const R steps = (target - start) / dt;
     const R whole = std::round(steps);
     if (whole > 0 && ode::detail::solve_done(start + whole * dt, dt, target))
@@ -80,7 +80,7 @@ template <class R> R estimated_frames(R start, R target, R interval)
 
 /// Print physical values in the recorded simulation units, including normalized reference labels.
 inline void settings(const format &fmt, const auto &run, auto target, const clock_units &clock,
-                     std::optional<ode::endpoint_policy> endpoint = {})
+                     std::optional<ode::endpoint> endpoint = {})
 {
     const auto &[config, start, end, counts, frames, interrupted] = run;
     const auto &[name, method, dt, adaptive] = config->solver();
@@ -104,7 +104,7 @@ inline void settings(const format &fmt, const auto &run, auto target, const cloc
     }
     else
     {
-        const auto policy = endpoint.value_or(ode::endpoint_policy::fixed_step_nearest);
+        const auto policy = endpoint.value_or(ode::endpoint::exact);
         std::println(out, "Estimated steps     {:.0f}", estimated_steps(start, target, dt, policy));
     }
     if (interval)

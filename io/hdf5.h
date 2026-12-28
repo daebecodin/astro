@@ -48,12 +48,12 @@ void record(const std::filesystem::path &path, nbody::simulation<R, Solver> &sim
 {
     const auto span = sim.system().time_value(duration);
     ode::detail::target_time(sim.time(), span);
-    const auto endpoint = std::exchange(sampling.endpoint, {}).value_or(ode::endpoint_policy::exact);
+    const auto endpoint = std::exchange(sampling.endpoint, {}).value_or(ode::endpoint::exact);
     /* Validate the policy now. sim.record() would reject it only after the file was erased. */
     nbody::detail::resolve_endpoint<R, Solver>(endpoint);
     nbody::recorder<R> capture(std::move(sampling));
     hdf5_writer<R> file(path, options);
-    sim.record(span, capture, file, endpoint);
+    sim.record(duration, capture, file, endpoint);
     file.close();
 }
 
@@ -131,7 +131,7 @@ class hdf5
             return detail::reuse_recording(hdf5_reader<real>(path_), sim, target);
         }
         detail::check_writable<real>(path_);
-        auto history = sim.run(duration, {.endpoint = ode::endpoint_policy::exact});
+        auto history = sim.run(duration);
         detail::write_new(path_, history);
         return history;
     }

@@ -119,7 +119,7 @@ Each integrator starts with a copy of the initial state. The [simulation](../cor
 auto system = nbody::make_system(bodies, options);
 nbody::simulation rk_run(system, ode::fixed<double>::rk4(0.01));
 nbody::simulation radau_run(system, ode::adaptive<double>::gr15(0.01));
-rk_run.solve(10.0, ode::endpoint_policy::exact);
+rk_run.solve(10.0, ode::endpoint::exact);
 radau_run.solve(10.0);
 const auto& live = radau_run.state();
 ```
@@ -305,7 +305,7 @@ same softened force law. See [octree geometry](../math/spatial/octree.h) and
 
 ## Solver callbacks
 
-The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, ode::endpoint_policy::exact)`.
+The recorder uses `solver.solve(system, duration, accepted)` and `solver.solve_steps(system, count, accepted)`. Both call `accepted()` after the solver commits each step. Rejected attempts and zero-step runs produce no calls. Fixed solvers also accept a fourth argument for the endpoint policy, as in `solver.solve(system, duration, accepted, endpoint::exact)`.
 
 ## Creating and reporting a simulation
 
@@ -318,8 +318,7 @@ using namespace astro;
 auto sim = make_sim(bodies, adaptive::dopri54(years(100), {.rtol = 1e-10, .atol = 1e-12}));
 const io::console report{.time = units::year};
 const auto history = sim.report(report).run(megayears(2), {
-    .save = every(years(1'000)),
-    .endpoint = ode::endpoint_policy::exact
+    .save = every(years(1'000))
 });
 io::print(history, 0);
 ```
@@ -336,8 +335,10 @@ A custom reporter provides `begin(run, target)`, `update(time)` and `end(run)`. 
 can take the resolved endpoint policy as a third argument. `io::console` uses it to round
 the estimated step count the way the solver will.
 
-Fixed methods target the nearest full step by default. Use `ode::endpoint_policy::exact`
-to permit a shortened final step. Adaptive methods always target the requested endpoint.
+`sim.run(duration)` ends exactly at the requested time, so the last step of a fixed method can
+be shorter. Set `{.endpoint = endpoint::fixed_step_nearest}` to take full steps only.
+`sim.run_steps(count)` takes a fixed number of accepted steps instead. Adaptive methods always
+end at the requested time.
 `run_options::save_velocities` defaults to true. Disabling it omits velocity samples from
 the recording. The integrator still evolves the full state.
 
@@ -345,8 +346,19 @@ the recording. The integrator still evolves the full state.
 
 [Recorder](../core/simulation/recording/recorder.h) samples the solution after each accepted step. [Trajectory](../core/simulation/trajectory/trajectory.h) owns the saved frames independently of the simulation. Each [chunk](../core/simulation/trajectory/chunk.h) holds consecutive frames in separate coordinate arrays. A frame borrows read-only spans. Keep the trajectory alive while using a frame or path.
 
+| Call | Use it for | A fixed method ends at |
+|---|---|---|
+| `sim.run(duration, options)` | One run that returns a new trajectory | The exact time |
+| `sim.run_steps(count, options)` | The same for a number of steps | The last full step |
+| `sim.record(duration, recorder)` | The first part of a run with your own recorder | The nearest full step |
+| `sim.record(duration, recorder, storage)` | Later parts, or your own storage | The nearest full step |
+
+`sim.record_steps()` takes a recorder in the same two ways. `record` keeps full steps by default,
+because a shortened step in every part of a run hurts methods that reuse earlier steps, such as
+Adams–Bashforth. Pass `endpoint::exact` as the last argument to change that.
+
 [run_options](../core/simulation/recording/run_options.h) holds the settings for `sim.run()`,
-`sim.record()`, `sim.record_steps()`, `recorder` and `io::record()`.
+`sim.run_steps()`, `recorder` and `io::record()`.
 
 | `run_options` field | Default | Behavior |
 |---|---|---|
@@ -357,7 +369,7 @@ the recording. The integrator still evolves the full state.
 | `initial` | `true` | Save the starting state once per recording |
 | `final` | `true` | Save each call's endpoint if its timestamp has not already been saved |
 | `diagnostics` | Off | Solver statistics. `.diagnostics = {.save_every = 5}` saves them every five accepted steps |
-| `endpoint` | Unset | Where a run with a duration stops. `recorder` and `record_steps()` have no end time and reject it |
+| `endpoint` | `exact` | Where a run with a duration stops. `recorder` and `run_steps()` have no end time and reject it |
 
 `save` holds exactly one of these choices, so two of them cannot conflict:
 
@@ -382,7 +394,7 @@ sim.record_steps(4, selected, history);
 auto orbit = history.path(ids.front());
 ```
 
-The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. Fixed-duration recording follows the fixed solver's default nearest-step policy, which can take zero steps. Choose another policy with `sim.record(0.4, {.endpoint = ode::endpoint_policy::exact})`. The overloads that take a recorder accept the policy as their last argument.
+The example records steps 0, 2, 3 and 6. Saving the first endpoint at step 2 leaves the next scheduled sample at step 3. Rejected attempts never count. Adaptive intervals can vary in physical time. Step-based frames store the actual solver time. `sim.record` with a duration keeps full steps by default and can take zero steps. Pass an endpoint as the last argument to change that, as in `sim.record(0.4, selected, endpoint::exact)`.
 
 ### Physical-time sampling
 
@@ -567,7 +579,7 @@ the exact endpoint policy and saves every accepted step with velocities. It retu
 the complete trajectory in memory. For large runs, use the streaming
 `io::record(path, sim, duration, sampling)` overload. It also ends at the requested
 time by default. Set `endpoint` in the sampling options to keep full steps:
-`io::record(path, sim, duration, {.endpoint = ode::endpoint_policy::fixed_step_nearest})`.
+`io::record(path, sim, duration, {.endpoint = endpoint::fixed_step_nearest})`.
 
 For an existing file, the wrapper checks the system, particle order and initial
 state, units, gravity, solver settings, recording cadence and time bounds. It
@@ -692,14 +704,14 @@ Rejected attempts and failed callbacks leave the accepted history intact. A rese
 
 [OdeFixed](../core/ode/base/ode_fixed.h) continues from the current state. Each call preserves the configured timestep and accumulates step and evaluation counts.
 
-**The default can take zero steps.** `solve` uses `fixed_step_nearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `endpoint_policy::exact` when reaching the requested time matters.
+**The default can take zero steps.** `solve` uses `fixed_step_nearest`. A duration shorter than half the configured timestep can leave the clock and state unchanged. Ties favor the earlier time. Select `endpoint::exact` when reaching the requested time matters.
 
 With a timestep of 1.0, each example below starts at time zero.
 
 | Call | Final time |
 |---|---:|
 | `solver.solve(system, 0.4)` | 0.0 |
-| `solver.solve(system, 0.4, ode::endpoint_policy::exact)` | 0.4 |
+| `solver.solve(system, 0.4, endpoint::exact)` | 0.4 |
 | `solver.solve_steps(system, 3)` | 3.0 |
 
 Only `exact` can shorten the last step. Use `fixed_step_before` to stay at or before the target, or `fixed_step_after` to reach or pass it.

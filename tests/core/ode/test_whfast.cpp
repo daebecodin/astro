@@ -49,7 +49,7 @@ TYPED_TEST(WHFastTest, KeplerMotionIsCountedOnceAndOutputIsSynchronized)
 {
     this->solver.step(this->system);
     this->check_orbit(0.25);
-    this->solver.solve(this->system, 0.625, ode::endpoint_policy::exact);
+    this->solver.solve(this->system, 0.625, ode::endpoint::exact);
     this->check_orbit(0.875);
     EXPECT_EQ(this->solver.get_t(), 0.875);
     EXPECT_EQ(this->solver.get_nstep(), 4u);

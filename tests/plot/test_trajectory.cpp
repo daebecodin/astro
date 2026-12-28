@@ -83,7 +83,7 @@ TEST(TrajectoryPlots, ProjectionOrderAndOwnedSamples)
 TEST(TrajectoryPlots, RecordedNames)
 {
     auto sim = astro::make_sim<astro::fixed::leapfrog>(astro::presets::binary(), .01);
-    const auto fig = plots::trajectory::xy(sim.record(.1));
+    const auto fig = plots::trajectory::xy(sim.run(.1));
     ASSERT_EQ(fig.lines().size(), 2u);
     const auto &[name, x, y, z] = *fig.lines().front();
     EXPECT_EQ(name, "A");
@@ -150,7 +150,7 @@ TEST(Stage19, LinkedMeasurements)
     EXPECT_TRUE(std::isnan(node.front()));
     EXPECT_NEAR(a.front(), 1, 1e-12);
     EXPECT_NEAR(period.front(), 2 * std::numbers::pi, 1e-12);
-    auto positions = sim.record(.1, {.save_velocities = false});
+    auto positions = sim.run(.1, {.save_velocities = false});
     EXPECT_THROW((void)plots::measurements(positions).total_energy(), std::invalid_argument);
 }
 
@@ -314,7 +314,7 @@ TEST(Stage19, SolversWithOneSaveIntervalShareAClock)
     using namespace astro;
     const auto binary = presets::binary();
     const auto lf = make_sim(binary, fixed::leapfrog(.01))
-                        .run(3., {.save = every(.1), .endpoint = ode::endpoint_policy::exact});
+                        .run(3., {.save = every(.1)});
     const auto dp =
         make_sim(binary, adaptive::dopri54(.01, {.rtol = 1e-9, .atol = 1e-12})).run(3., {.save = every(.1)});
     ASSERT_EQ(lf.frame_count(), dp.frame_count());

@@ -78,21 +78,21 @@ TEST(Api, DurationAndRecording)
     bodies.add({.name = "Earth", .mass = earth_masses(1)}, {.semi_major_axis = au(1)});
     auto source = make_system(bodies);
     auto sim = make_sim<fixed::leapfrog>(source, hours(12));
-    auto history = sim.record(days(3), {.save = every(days(1)), .save_velocities = true});
+    auto history = sim.run(days(3), {.save = every(days(1)), .save_velocities = true});
     ASSERT_EQ(history.frame_count(), 4u);
     EXPECT_DOUBLE_EQ(history.frame(1).time, 1.0 / 365.25);
     EXPECT_DOUBLE_EQ(*history.metadata()->settings->save_interval, 1.0 / 365.25);
     sim.reset();
-    auto times = sim.record(days(3), {.save = at_times({hours(1), days(2)}), .initial = false, .final = false});
+    auto times = sim.run(days(3), {.save = at_times({hours(1), days(2)}), .initial = false, .final = false});
     ASSERT_EQ(times.frame_count(), 2u);
     EXPECT_DOUBLE_EQ(times.frame(0).time, 1.0 / (365.25 * 24));
     sim.reset();
     sim.step(hours(6));
-    sim.solve(hours(6), ode::endpoint_policy::exact);
+    sim.solve(hours(6), ode::endpoint::exact);
     EXPECT_DOUBLE_EQ(sim.time(), 0.5 / 365.25);
-    EXPECT_EQ(sim.record_steps(4, {.save = every_steps(2)}).frame_count(), 3u);
-    EXPECT_EQ(sim.record_steps(2).frame_count(), 3u);
-    EXPECT_THROW((void)sim.record(days(2), {.save = at_times({days(2), days(1)})}), std::invalid_argument);
+    EXPECT_EQ(sim.run_steps(4, {.save = every_steps(2)}).frame_count(), 3u);
+    EXPECT_EQ(sim.run_steps(2).frame_count(), 3u);
+    EXPECT_THROW((void)sim.run(days(2), {.save = at_times({days(2), days(1)})}), std::invalid_argument);
 }
 
 TEST(Api, ChronoAndPhysicalTimesShareOneScale)
@@ -102,7 +102,7 @@ TEST(Api, ChronoAndPhysicalTimesShareOneScale)
     sim.step(seconds(0.25));
     sim.solve(std::chrono::milliseconds{250});
     EXPECT_EQ(sim.time(), 0.5);
-    auto history = sim.record(seconds(1), {.save = every(std::chrono::milliseconds{250})});
+    auto history = sim.run(seconds(1), {.save = every(std::chrono::milliseconds{250})});
     EXPECT_EQ(history.frame_count(), 5u);
 }
 
@@ -153,8 +153,8 @@ TEST(Api, NormalizedUsesNumericTimesOnly)
     EXPECT_EQ(source->config().G, 2.5);
     EXPECT_THROW(make_sim<adaptive::gr15>(source, days(1)), std::invalid_argument);
     auto sim = make_sim<fixed::rk4>(source, 0.01);
-    EXPECT_THROW((void)sim.record(1, {.save = every(days(1))}), std::invalid_argument);
-    EXPECT_EQ(sim.record(0.02).frame_count(), 3u);
+    EXPECT_THROW((void)sim.run(1, {.save = every(days(1))}), std::invalid_argument);
+    EXPECT_EQ(sim.run(0.02).frame_count(), 3u);
 }
 } // namespace
 

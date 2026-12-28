@@ -57,10 +57,10 @@ plots::system(run);
 plots::system(sim, years(5));
 ```
 
-**Explicit recording**
+**Choosing when to save**
 
 ```cpp
-auto history = sim.record(years(5), {
+auto history = sim.run(years(5), {
     .save = every(days(2))
 });
 
@@ -95,8 +95,8 @@ The default `presets::binary()` uses numerical normalized units, equal masses, s
 The [run options](../core/simulation/recording/run_options.h) and simulation implementation follow this contract.
 
 1. Start with `sim.run(span, run_options = {})` returning the existing owning trajectory. Use the same time resolution, validation, recorder and solver path as `record`. Add a result wrapper only if additional ownership or profiling data requires one. Retain all existing recording and streaming overloads.
-2. Keep `run_options` aggregate-initializable with the approved field order. `run_options` is also the options type of `record` and `recorder`. Avoid inheritance that breaks designated initializers. Forward explicit intervals, times, selections, diagnostics and endpoint flags. Keep console settings out of the recorder's physical metadata.
-3. The default reusable run must include all bodies, initial state and velocities so energy and momentum work immediately. `record` has the same defaults. A one-call position-only plot can skip velocities. Warn about memory for large jobs. Estimate coordinate storage as frames × selected bodies × (3 or 6) × sizeof(real), plus timestamps and metadata. Never silently decimate scientific data.
+2. Keep `run_options` aggregate-initializable with the approved field order. `run_options` is also the options type of `recorder`. Avoid inheritance that breaks designated initializers. Forward explicit intervals, times, selections, diagnostics and endpoint flags. Keep console settings out of the recorder's physical metadata.
+3. The default reusable run must include all bodies, initial state and velocities so energy and momentum work immediately. `recorder` has the same defaults. A one-call position-only plot can skip velocities. Warn about memory for large jobs. Estimate coordinate storage as frames × selected bodies × (3 or 6) × sizeof(real), plus timestamps and metadata. Never silently decimate scientific data.
 4. Keep runs silent by default. Attach `io::console{}` using `sim.report(...).run(...)` for settings, throttled progress and a summary. Keep reporting outside timed benchmark trials.
 5. Preserve exception safety, signed epochs, reset semantics and existing sampler rules. Reject invalid inputs before stepping. Tests must compare `run` with equivalently configured `record`, including nonzero epochs, custom units, numerical systems, diagnostics, missing velocities and silence by default.
 

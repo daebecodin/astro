@@ -24,7 +24,7 @@ TEST(Reporting, PhysicalClockAndScopedObserver)
     EXPECT_EQ(sim.time(), 0);
     const auto history =
         sim.report(io::console{.progress = false, .time = units::year, .output = &out})
-            .run(megayears(2), {.save = every(years(1'000)), .endpoint = ode::endpoint_policy::exact});
+            .run(megayears(2), {.save = every(years(1'000))});
     EXPECT_EQ(history.frame_count(), 2001u);
     const auto text = out.str();
     EXPECT_TRUE(text.contains("2000000 yr")) << text;
@@ -53,9 +53,9 @@ struct target_reporter
 /// Observers can opt in to the endpoint policy that the run resolved.
 struct endpoint_reporter
 {
-    std::optional<ode::endpoint_policy> *seen;
+    std::optional<ode::endpoint> *seen;
 
-    void begin(const auto &, auto, std::optional<ode::endpoint_policy> endpoint = {})
+    void begin(const auto &, auto, std::optional<ode::endpoint> endpoint = {})
     {
         *seen = endpoint;
     }
@@ -69,8 +69,8 @@ struct endpoint_reporter
 
 TEST(Reporting, EstimatedStepsFollowTheEndpointPolicy)
 {
-    using enum ode::endpoint_policy;
-    const auto check = [](double dt, double span, std::optional<ode::endpoint_policy> endpoint) {
+    using enum ode::endpoint;
+    const auto check = [](double dt, double span, std::optional<ode::endpoint> endpoint) {
         std::ostringstream out;
         auto sim = make_sim(presets::binary(), fixed::leapfrog(dt));
         (void)sim.report(io::console{.progress = false, .output = &out}).run(span, {.endpoint = endpoint});
@@ -94,15 +94,15 @@ TEST(Reporting, EstimatedStepsFollowTheEndpointPolicy)
 
 TEST(Reporting, CustomObserversMayIgnoreTheEndpoint)
 {
-    using enum ode::endpoint_policy;
+    using enum ode::endpoint;
     auto sim = make_sim(presets::binary(), fixed::leapfrog(.25));
     double target{};
     (void)sim.report(target_reporter{&target}).run(1.);
     EXPECT_EQ(target, 1);
 
-    std::optional<ode::endpoint_policy> seen;
+    std::optional<ode::endpoint> seen;
     (void)sim.report(endpoint_reporter{&seen}).run(1.);
-    EXPECT_EQ(seen, fixed_step_nearest);
+    EXPECT_EQ(seen, exact);
     (void)sim.report(endpoint_reporter{&seen}).run(1., {.endpoint = fixed_step_after});
     EXPECT_EQ(seen, fixed_step_after);
     auto adaptive = make_sim(presets::binary(), adaptive::dopri54(.01));
@@ -287,8 +287,8 @@ TEST(Run, MatchesExplicitPhysicalRecording)
     const auto run = sim.run(days(2), {.save = every(hours(12)), .diagnostics = {.save_every = 2}});
     EXPECT_TRUE(run.has_velocities());
     sim.reset();
-    const auto baseline =
-        sim.record(days(2), {.save = every(hours(12)), .save_velocities = true, .diagnostics = {.save_every = 2}});
+    recorder capture({.save = every(hours(12)), .diagnostics = {.save_every = 2}});
+    const auto baseline = sim.record(days(2), capture, endpoint::exact);
     ASSERT_EQ(run.frame_count(), baseline.frame_count());
     const auto &[times, energies] = analysis::total_energy(run);
     const auto &[expected_times, expected_energies] = analysis::total_energy(baseline);

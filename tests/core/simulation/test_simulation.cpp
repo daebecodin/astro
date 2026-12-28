@@ -90,7 +90,7 @@ TYPED_TEST(SimulationTest, FixedEndpointPolicyIsPreserved)
     nbody::simulation run(this->system, ode::ode_leapfrog<TypeParam>(1));
     run.solve(0.25);
     EXPECT_EQ(run.time(), 0);
-    run.solve(0.25, ode::endpoint_policy::exact);
+    run.solve(0.25, ode::endpoint::exact);
     EXPECT_EQ(run.time(), 0.25);
     EXPECT_EQ(run.solver().get_dt(), 1);
 }
@@ -99,9 +99,9 @@ TYPED_TEST(SimulationTest, FixedEndpointPolicyIsPreserved)
 TYPED_TEST(SimulationTest, RecordingsShareTheEndpointPolicy)
 {
     using real = TypeParam;
-    using enum ode::endpoint_policy;
-    const auto check = [&](std::optional<ode::endpoint_policy> endpoint, real expected) {
-        const auto ends = [&](auto &&record) {
+    using enum ode::endpoint;
+    const auto check = [&](std::optional<ode::endpoint> endpoint, real run_end, real expected) {
+        const auto ends_at = [&](real expected, auto &&record) {
             nbody::simulation sim(this->system, ode::ode_leapfrog<real>(0.25));
             const nbody::trajectory<real> history = record(sim);
             EXPECT_EQ(sim.time(), expected);
@@ -119,29 +119,60 @@ TYPED_TEST(SimulationTest, RecordingsShareTheEndpointPolicy)
         };
         const real span = 0.625;
         const time_input typed = 0.625;
-        ends([&](auto &sim) { return sim.run(typed, {.endpoint = endpoint}); });
-        ends([&](auto &sim) { return sim.record(span, {.endpoint = endpoint}); });
-        ends([&](auto &sim) { return sim.record(typed, {.endpoint = endpoint}); });
+        const auto ends = [&](auto &&record) { ends_at(expected, record); };
+        ends_at(run_end, [&](auto &sim) { return sim.run(span, {.endpoint = endpoint}); });
+        ends_at(run_end, [&](auto &sim) { return sim.run(typed, {.endpoint = endpoint}); });
         ends([&](auto &sim) { return retain(sim, span); });
         ends([&](auto &sim) { return retain(sim, typed); });
         ends([&](auto &sim) { return stream(sim, span); });
         ends([&](auto &sim) { return stream(sim, typed); });
     };
-    check({}, 0.5);
-    check(fixed_step_nearest, 0.5);
-    check(fixed_step_before, 0.5);
-    check(fixed_step_after, 0.75);
-    check(exact, 0.625);
+    /* Only the defaults differ: run() reaches the requested time, and record() keeps full steps. */
+    check({}, 0.625, 0.5);
+    check(fixed_step_nearest, 0.5, 0.5);
+    check(fixed_step_before, 0.5, 0.5);
+    check(fixed_step_after, 0.75, 0.75);
+    check(exact, 0.625, 0.625);
+}
+
+/** run() makes a new trajectory. record() needs a recorder, and profile() is internal. */
+template <class Simulation>
+concept records_without_a_recorder = requires(Simulation &sim) { sim.record(1.0); } ||
+                                     requires(Simulation &sim) { sim.record(1.0, {}); } ||
+                                     requires(Simulation &sim) { sim.record_steps(1); };
+template <class Simulation>
+concept exposes_profile = requires(Simulation &sim) { sim.profile(1, {}, [] {}); };
+
+TYPED_TEST(SimulationTest, RunAndRecordHaveSeparateJobs)
+{
+    using simulation_type = nbody::simulation<TypeParam, ode::ode_leapfrog<TypeParam>>;
+    static_assert(!records_without_a_recorder<simulation_type>);
+    static_assert(!exposes_profile<simulation_type>);
+
+    /* A duration below half a step used to return without moving. */
+    simulation_type brief(this->system, ode::ode_leapfrog<TypeParam>(1));
+    EXPECT_EQ(brief.run(0.25).frame_count(), 2u);
+    EXPECT_EQ(brief.time(), TypeParam(0.25));
+
+    /* Both forms take the same three steps. */
+    simulation_type owned(this->system, ode::ode_leapfrog<TypeParam>(0.25));
+    auto supplied = owned;
+    const auto history = owned.run_steps(3);
+    nbody::recorder<TypeParam> capture;
+    EXPECT_EQ(history.frame_count(), 4u);
+    EXPECT_EQ(supplied.record_steps(3, capture).frame_count(), 4u);
+    EXPECT_EQ(owned.time(), TypeParam(0.75));
+    EXPECT_EQ(owned.state().pos.x, supplied.state().pos.x);
 }
 
 TYPED_TEST(SimulationTest, AdaptiveRecordingsRequireTheExactEndpoint)
 {
     using real = TypeParam;
-    using enum ode::endpoint_policy;
+    using enum ode::endpoint;
     nbody::simulation sim(this->system, ode::ode_dopri54<real>(0.25));
     nbody::recorder<real> capture;
     nbody::trajectory<real> history(this->system->particles().ids(), true);
-    EXPECT_THROW((void)sim.record(1, {.endpoint = fixed_step_nearest}), std::invalid_argument);
+    EXPECT_THROW((void)sim.run(1, {.endpoint = fixed_step_nearest}), std::invalid_argument);
     EXPECT_THROW((void)sim.record(1, capture, fixed_step_before), std::invalid_argument);
     EXPECT_THROW(sim.record(1, capture, history, fixed_step_after), std::invalid_argument);
     EXPECT_EQ(sim.time(), 0);

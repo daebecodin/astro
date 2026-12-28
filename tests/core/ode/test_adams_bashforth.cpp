@@ -93,7 +93,7 @@ TYPED_TEST(AdamsBashforthTest, ReusesHistoryAcrossSolveCalls)
 
 TYPED_TEST(AdamsBashforthTest, ShortenedEndpointAndReturnRestartHistory)
 {
-    this->solver.solve(this->oscillator, TypeParam{1.125}, ode::endpoint_policy::exact);
+    this->solver.solve(this->oscillator, TypeParam{1.125}, ode::endpoint::exact);
     EXPECT_EQ(this->solver.get_t(), 1.125);
     EXPECT_EQ(this->solver.get_neval(), 17u);
     this->solver.solve_steps(this->oscillator, 4);

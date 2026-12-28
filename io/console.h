@@ -27,9 +27,9 @@ struct console
      *
      * The run passes its resolved endpoint policy, which selects the rounding of the step
      * estimate. The argument is optional so existing direct calls still compile. Without it
-     * the estimate assumes the nearest full step.
+     * the estimate assumes the exact target, like sim.run().
      */
-    void begin(const auto &run, auto target, std::optional<ode::endpoint_policy> endpoint = {})
+    void begin(const auto &run, auto target, std::optional<ode::endpoint> endpoint = {})
     {
         const format fmt{.precision = precision, .output = output};
         fmt.stream();
