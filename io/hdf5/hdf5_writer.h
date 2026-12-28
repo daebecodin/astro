@@ -2,11 +2,13 @@
 
 #include "core/cleanup.h"
 #include "core/simulation/trajectory/trajectory.h"
+#include "disk_space.h"
 #include "hdf5_diagnostics.h"
 #include "io/namespaces.h"
 #include "math/throw_if.h"
 #include <algorithm>
 #include <concepts>
+#include <cstdint>
 #include <filesystem>
 #include <iterator>
 #include <memory>
@@ -39,6 +41,7 @@ template <math::floating_point real = double> class hdf5_writer
     /** Closing releases all handles and buffers but preserves the recording summary. */
     struct output_state
     {
+        std::filesystem::path path; /**< Absolute, so it stays valid if the working directory changes. */
         File file;
         hdf5_options options;
         detail::datasets_type datasets;
@@ -89,10 +92,19 @@ template <math::floating_point real = double> class hdf5_writer
         return *output_;
     }
 
-    /** A partial write cannot be retried. Release all handles if it throws. */
-    void commit(std::invocable auto &&operation)
+    /**
+     * Run one step that writes about `bytes` to the file. Every write goes through here.
+     *
+     * The free space is checked first, because HDF5 crashes the program after a failed write. A
+     * partial write cannot be retried, so any failure releases all handles.
+     */
+    void commit(std::uintmax_t bytes, std::invocable auto &&operation)
     {
-        astro::detail::cleanup_on_failure(operation, [&] { output_.reset(); });
+        const auto write = [&] {
+            detail::check_space(output_->path, bytes, detail::free_space(output_->path));
+            operation();
+        };
+        astro::detail::cleanup_on_failure(write, [&] { output_.reset(); });
     }
 
     void take(hdf5_writer &other) noexcept
@@ -122,8 +134,9 @@ template <math::floating_point real = double> class hdf5_writer
         const auto &[compression, overwrite, flush_on_record] = options;
         constexpr unsigned max_compression = 9; /* The strongest gzip level. */
         astro::throw_if(compression > max_compression, "Invalid HDF5 compression level");
+        detail::check_new_file(path, 0, overwrite);
         auto mode = overwrite ? File::Overwrite : File::Excl;
-        output_ = std::make_unique<output_state>(File(path.string(), mode), options);
+        output_ = std::make_unique<output_state>(std::filesystem::absolute(path), File(path.string(), mode), options);
     }
 
     hdf5_writer(hdf5_writer &&other) noexcept

@@ -39,16 +39,27 @@ template <math::floating_point real> struct chunk_type
         return {slice(x), slice(y), slice(z)};
     }
 
-    /** Budget one timestamp and three or six coordinates per particle per frame. */
+    /** Coordinates per particle in each frame: x, y and z of the position, and of a recorded velocity. */
+    [[nodiscard]] static constexpr std::size_t components(bool velocities) noexcept
+    {
+        return velocities ? 6 : 3;
+    }
+
+    /** Bytes in one frame: its time and the coordinates of every particle. */
+    [[nodiscard]] static constexpr std::size_t frame_bytes(std::size_t particles, bool velocities) noexcept
+    {
+        return (1 + particles * components(velocities)) * sizeof(real);
+    }
+
+    /** Frames that fit into the memory for one batch. A frame larger than that gets a chunk of its own. */
     [[nodiscard]] static constexpr std::size_t capacity(std::size_t particles, bool velocities) noexcept
     {
         constexpr std::size_t available = settings::max_batch_bytes / sizeof(real);
-        const std::size_t components = velocities ? 6 : 3;
-        if (particles > (available - 1) / components)
+        if (particles > (available - 1) / components(velocities))
         {
             return 1;
         }
-        return std::min(available / (1 + particles * components), settings::max_batch_rows);
+        return std::min(available / (1 + particles * components(velocities)), settings::max_batch_rows);
     }
 
     /** Reserve timestamps last so their capacity signals that all fields are ready. */

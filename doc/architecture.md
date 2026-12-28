@@ -532,6 +532,14 @@ With `flush_on_record = false`, full chunks still extend the datasets. The write
 
 Use `flush()` for intermediate manual output and `close()` to report pending write errors. Destruction attempts a final flush but cannot propagate exceptions. After an I/O failure, treat the file as incomplete.
 
+HDF5 1.14 crashes the program if a write fails on a full disk. The writer therefore [checks the free space](../io/hdf5/disk_space.h) before it opens a file and before every write. If the data and a reserve of 16 MiB do not fit, it throws `std::filesystem::filesystem_error` with the code `std::errc::no_space_on_device`. Opening a new file needs twice that reserve. What happens to the file depends on the call:
+
+- `file.write(data)` checks the complete size first. Nothing is written, and `overwrite` leaves the previous recording intact.
+- `file.record()` and compressed trajectories are checked one batch at a time. The frames written so far stay readable, but the run settings are missing.
+- `file.load_or_run()` checks the reserve before it integrates and removes a partial file.
+
+Another program can still fill the disk between a check and the write that follows it.
+
 ### HDF5 input
 
 [HDF5Reader](../io/hdf5/hdf5_reader.h) opens a completed file read-only. Construction checks schema version 1, unique particle IDs, dataset dimensions, axis types and metadata consistency. When present, metadata must satisfy the simulation’s gravity, particle, sampling and solver constraints. Run bounds must be finite and ordered. Coordinates and timestamps are loaded on demand. Use a reader matching the file precision or read float data into doubles. Reading doubles into floats is rejected to avoid silently merging distinct timestamps.

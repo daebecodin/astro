@@ -96,10 +96,20 @@ auto reuse_recording(const hdf5_reader<R> &file, const nbody::simulation<R, Solv
     return history;
 }
 
-/// Save a complete trajectory and close the file before returning.
+/**
+ * Save a complete trajectory and close the file before returning.
+ *
+ * The final size is known without compression, so it is checked before the file is opened. A
+ * trajectory that does not fit leaves no partial file, and an existing recording stays intact.
+ * With compression, the writer checks the space for one batch at a time.
+ */
 template <class R>
 void write_file(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options)
 {
+    if (!options.compression)
+    {
+        check_new_file(path, recording_bytes(history), options.overwrite);
+    }
     hdf5_writer<R> file(path, options);
     file.write(history);
     file.close();

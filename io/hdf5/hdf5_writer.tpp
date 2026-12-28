@@ -21,7 +21,7 @@ template <math::floating_point real> void hdf5_writer<real>::initialize(std::spa
     ids_.assign_range(ids);
     velocities_ = velocities;
     capacity = chunk_type::capacity(ids.size(), velocities);
-    commit([&] { create_datasets(out); });
+    commit(ids.size() * sizeof(std::uint64_t), [&] { create_datasets(out); });
     dirty = true;
 }
 
@@ -94,7 +94,7 @@ template <math::floating_point real>
 void hdf5_writer<real>::create_diagnostics(output_state &out, const nbody::diagnostic_options &options)
 {
     auto [file, policy, recording, statistics, columns, dirty] = out.checkpoint();
-    commit([&] { columns = detail::create_diagnostics<real>(file, options, policy.compression); });
+    commit(0, [&] { columns = detail::create_diagnostics<real>(file, options, policy.compression); });
 }
 
 template <math::floating_point real>
@@ -134,8 +134,11 @@ template <math::floating_point real> void hdf5_writer<real>::write_batch(
 {
     auto &out = active();
     auto [columns, pending, written, last_diagnostic, last_counts, recording, dirty] = out.diagnostic_buffer();
-    commit([&] { detail::write_diagnostics(*columns, written, samples); });
-    written += samples.times.size();
+    const auto count = written + samples.times.size();
+    const auto bytes = detail::chunked_bytes(written, count, astro::settings::max_batch_rows,
+                                             detail::diagnostic_bytes<real>(detail::diagnostic_settings(*columns)));
+    commit(bytes, [&] { detail::write_diagnostics(*columns, written, samples); });
+    written = count;
     last_diagnostic = samples.times.back();
     last_counts = samples.last_counts();
 }
@@ -155,10 +158,12 @@ template <math::floating_point real> void hdf5_writer<real>::write_batch(const c
 {
     auto &out = active();
     auto &[time_column, position_columns, velocity_columns] = out.datasets;
-    commit([&] {
-        const auto &[times, positions, velocities] = chunk;
-        const auto rows = times.size();
-        const auto start = frame_count() - rows;
+    const auto &[times, positions, velocities] = chunk;
+    const auto rows = times.size();
+    const auto start = frame_count() - rows;
+    const auto bytes = detail::chunked_bytes(start, frame_count(), out.capacity,
+                                             chunk_type::frame_bytes(particle_count(), has_velocities()));
+    commit(bytes, [&] {
         auto write = [&](detail::axis_datasets &axes, const auto &data) {
             detail::for_each_axis(axes, data, [&](HighFive::DataSet &axis, const auto &component) {
                 axis.resize({frame_count(), particle_count()});
@@ -297,7 +302,8 @@ template <math::floating_point real> void hdf5_writer<real>::flush()
 
     drain(out);
     drain_diagnostics(out);
-    commit([&] {
+    const bool new_settings = recording && !statistics;
+    commit(new_settings ? detail::settings_bytes(*recording->settings) : 0, [&] {
         write_run(out);
         out.file.flush();
     });

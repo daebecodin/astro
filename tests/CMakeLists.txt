@@ -54,6 +54,7 @@ gtest_discover_tests(ode_tests)
 
 if(ASTRO_HDF5)
     add_executable(hdf5_tests
+        io/hdf5/test_disk_space.cpp
         io/hdf5/test_highfive.cpp
         io/hdf5/test_hdf5_writer.cpp
         io/hdf5/test_hdf5_reader.cpp
