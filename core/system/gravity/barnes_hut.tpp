@@ -51,7 +51,8 @@ std::size_t barnes_hut<real>::build(const stage_view &stage, cube bounds, indice
 {
     const auto index = nodes_.size();
     nodes_.emplace_back();
-    node_type node{.bounds = bounds};
+    node_type node{};
+    node.bounds = bounds;
     const auto &[center, half_width] = bounds;
     const bool leaf = sources.size() <= leaf_capacity || depth == max_depth || numeric::zero(half_width / 2);
     if (leaf)
