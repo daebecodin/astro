@@ -48,7 +48,9 @@ inline bool dominated(double cost, double error, std::span<const double> runtime
     throw_if(runtimes.size() != errors.size(), "Unpaired benchmark metrics");
     for (std::size_t i = 0; i < runtimes.size(); ++i)
     {
-        if (runtimes[i] <= cost && errors[i] <= error && (runtimes[i] < cost || errors[i] < error))
+        const bool no_worse = runtimes[i] <= cost && errors[i] <= error;
+        const bool better = runtimes[i] < cost || errors[i] < error;
+        if (no_worse && better)
         {
             return true;
         }

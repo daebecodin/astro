@@ -10,6 +10,22 @@ namespace io
 {
 namespace detail
 {
+/// Print the requested tolerances. Rows that use the solver's defaults show nothing.
+inline void requested_tolerance(const std::optional<astro::tolerance> &requested, const format &fmt)
+{
+    if (!requested)
+    {
+        return;
+    }
+    const auto &[relative, absolute] = *requested;
+    auto &out = fmt.stream();
+    std::print(out, " rtol={}", fmt.number(relative));
+    if (absolute)
+    {
+        std::print(out, " atol={}", fmt.number(*absolute));
+    }
+}
+
 /// Keep failed settings visible and distinguish undefined errors from exact zeros.
 inline void benchmark_row(const auto &result, const format &fmt)
 {
@@ -26,15 +42,7 @@ inline void benchmark_row(const auto &result, const format &fmt)
     {
         std::print(out, "Failed: {}", failure);
     }
-    if (tolerance)
-    {
-        const auto &[relative, absolute] = *tolerance;
-        std::print(out, " rtol={}", fmt.number(relative));
-        if (absolute)
-        {
-            std::print(out, " atol={}", fmt.number(*absolute));
-        }
-    }
+    requested_tolerance(tolerance, fmt);
     std::println(out, "");
 }
 } // namespace detail

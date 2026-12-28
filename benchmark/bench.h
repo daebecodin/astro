@@ -6,6 +6,10 @@
 #include "results.h"
 #include <chrono>
 #include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace astro
 {
@@ -39,6 +43,20 @@ template <math::floating_point R = double> class bench
     template <class Solver> void add_each(R step, std::span<const tolerance> errors);
     /// Dispatch a solver identifier. Fixed methods ignore the tolerances of a mixed sweep.
     void register_method(integrator id, R step, std::span<const tolerance> errors);
+    /// What one round of the benchmark measures.
+    enum class round_type
+    {
+        warmup,
+        timed,
+        profile
+    };
+    /// Warmups come first, then the timed trials, then one profile.
+    round_type round_at(std::size_t index) const;
+    /// Run one method once and keep only what this round is meant to measure.
+    static void run_once(const task &execute, result &row, R duration, round_type round,
+                         const std::shared_ptr<const result> &baseline);
+    /// Profile the reference solver, if one was selected. An error here ends the benchmark.
+    std::shared_ptr<const result> run_reference(R duration) const;
     /// Capture wall timestamps at accepted steps and optionally resample on a physical grid.
     template <class Solver>
     static void profile(result &row, nbody::simulation<R, Solver> &sim, const source &initial, R duration,
