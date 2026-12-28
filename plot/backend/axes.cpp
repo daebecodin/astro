@@ -19,9 +19,8 @@ int format_tick(double value, char *buffer, int capacity, void *user)
         return 0;
     }
     const auto &settings = *static_cast<const tick_format *>(user);
-    const auto &[mode, precision] = settings;
     const char fmt[]{'%', '.', '*', settings.specifier(), '\0'};
-    return std::clamp(std::snprintf(buffer, capacity, fmt, precision, value), 0, capacity - 1);
+    return std::clamp(std::snprintf(buffer, capacity, fmt, settings.precision, value), 0, capacity - 1);
 }
 
 /// Apply explicit tick positions, text and precision to a native axis.
@@ -151,9 +150,8 @@ void setup(int id, const axis &axis, const axis_options &options, const config &
            std::optional<axis_link> *linked)
 {
     const auto &[label, range, mode] = axis;
-    const auto &[fit, invert, bounds, span, ticks, numbers] = options;
     const bool shared = linked && linked->has_value();
-    const int flags = axis_flags<spatial>(settings, grid, invert, automatic && !range && !shared);
+    const int flags = axis_flags<spatial>(settings, grid, options.invert, automatic && !range && !shared);
     if constexpr (spatial)
     {
         ImPlot3D::SetupAxis(id, label.c_str(), flags);
@@ -185,8 +183,7 @@ void setup_axes(const figure &fig, linked_axes &links, const config &settings, b
     for (int i = 0; i < (fig.spatial() ? 3 : 2); ++i)
     {
         const auto &options = fig.options(i);
-        const auto &[fit, invert, bounds, span, ticks, numbers] = options;
-        const bool automatic = !fig.focus() && (reset || (!manual && fit.value_or(fig.auto_fit())));
+        const bool automatic = !fig.focus() && (reset || (!manual && options.fit.value_or(fig.auto_fit())));
         if (fig.spatial())
         {
             setup<true>(i, *axes[i], options, settings, show_grid, automatic, nullptr);

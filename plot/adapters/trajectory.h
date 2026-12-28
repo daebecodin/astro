@@ -95,8 +95,7 @@ template <class R> class frame
     {
         if (primary_)
         {
-            const auto [id] = *primary_;
-            return "relative to body " + std::to_string(id);
+            return "relative to body " + std::to_string(primary_->value);
         }
         if (mode_ == origin::barycentric)
         {
@@ -184,12 +183,7 @@ struct descriptions
     /// Index unique display names and the recorded length symbol.
     explicit descriptions(const recording auto &source)
     {
-        if (!source.metadata())
-        {
-            return;
-        }
-        const auto &[settings, start, end, totals, samples, interrupted] = *source.metadata();
-        if (!settings)
+        if (!source.metadata() || !source.metadata()->settings)
         {
             return;
         }
@@ -199,12 +193,11 @@ struct descriptions
         time_unit = time;
         for (const auto &[body, label, m, radius] : bodies)
         {
-            const auto &[key] = body;
             if (!plots::detail::valid_label(label))
             {
                 continue;
             }
-            names.emplace(key, label);
+            names.emplace(body.value, label);
             ++counts[label];
         }
     }
@@ -212,7 +205,7 @@ struct descriptions
     /// Prefer an unambiguous recorded name and fall back to a stable particle identifier.
     std::string label(id body) const
     {
-        const auto [key] = body;
+        const auto key = body.value;
         if (names.contains(key) && counts.at(names.at(key)) == 1)
         {
             return names.at(key);
@@ -275,8 +268,7 @@ template <std::size_t... axes> auto project_path(const auto &path, std::size_t c
     }
     else
     {
-        const auto &[times, positions] = path;
-        const auto &[x, y, z] = positions;
+        const auto &[x, y, z] = path.positions;
         const auto source = std::tie(x, y, z);
         std::size_t i = 0;
         const auto copy = [&](const auto &values) {
@@ -300,7 +292,7 @@ void add_timeline(auto &fig, const auto &source, const auto &path, const std::st
     }
     else if constexpr (!std::ranges::input_range<decltype(path)>)
     {
-        const auto &[times, positions] = path;
+        const auto &times = path.times;
         fig.timeline(timeline(times.size(), unit, [&](auto i) { return times[i]; }));
     }
 }
@@ -316,8 +308,7 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
     auto &[unit, time_unit, names, counts] = labels;
     if constexpr (Unit != nullptr)
     {
-        const auto &[meters, symbol] = *Unit;
-        unit = symbol;
+        unit = Unit->symbol;
     }
     constexpr auto &coordinates = plots::detail::axis_names;
     constexpr std::array selected{coordinates[axes]...};
@@ -339,9 +330,8 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         }
         /* Each column is finished here, so the series below take the buffers instead of copying them. */
         const auto name = std::string(prefix) + labels.label(body);
-        const auto [key] = body;
         const auto &cycle = theme::dark.series_colors();
-        const auto ink = prefix.empty() ? style().color(cycle[key % cycle.size()]) : style{};
+        const auto ink = prefix.empty() ? style().color(cycle[body.value % cycle.size()]) : style{};
         if constexpr (sizeof...(axes) == 2)
         {
             auto &[x, y] = columns;

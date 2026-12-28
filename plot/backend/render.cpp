@@ -203,8 +203,7 @@ bool begin_plot(const figure &fig, ImVec2 size, detail::linked_axes &links, deta
     {
         return false;
     }
-    const auto &[angles, manual] = camera;
-    detail::setup_axes(fig, links, settings, manual, reset);
+    detail::setup_axes(fig, links, settings, camera.manual_zoom, reset);
     return true;
 }
 
@@ -228,8 +227,7 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
         }
         const point_style empty;
         const auto &[colors, fills, edges, sizes, opacity] = points ? *points : empty;
-        const auto &[name, x, y, z] = *fig.lines()[i];
-        const auto n = x.size();
+        const auto n = fig.lines()[i]->x.size();
         auto &buffer = buffers[i];
         if (!mapped && colors.empty() && opacity.empty())
         {
@@ -245,8 +243,7 @@ void prepare_colors(const figure &fig, detail::figure_cache &cache, ImPlotColorm
             }
             else if (mapped)
             {
-                const auto &[field, bounds] = *mapped;
-                const double value = field.values()[j];
+                const double value = mapped->field.values()[j];
                 color = ImPlot::SampleColormap(detail::normalize(value, *range, scaling), map);
             }
             auto &[r, g, b, alpha] = color;
@@ -292,9 +289,8 @@ void draw_colorbar(const figure &fig, const std::string &label, limits range, Im
 {
     const auto [lo, hi] = range;
     const auto numbers = fig.color_format();
-    const auto [mode, digits] = numbers;
     /* ImPlot takes a printf format, such as "%.3e". */
-    const auto format = std::format("%.{}{}", digits, numbers.specifier());
+    const auto format = std::format("%.{}{}", numbers.precision, numbers.specifier());
     ImGui::PushID("colorbar");
     if (fig.log_colors())
     {
@@ -316,7 +312,7 @@ detail::viewport draw_figure(const figure &fig, detail::figure_cache &cache, det
     const auto map = detail::colormap_id(fig.colormap(), fig.reversed());
     prepare_colors(fig, cache, map);
     const auto [width, height] = size;
-    const auto [spacing, vertical] = ImGui::GetStyle().ItemSpacing;
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float bar_width = 8 * ImGui::GetFontSize();
     const bool bar = fig.has_colorbar() && range && width > 2 * bar_width + spacing;
     const float plot_width = bar ? width - bar_width - spacing : width;

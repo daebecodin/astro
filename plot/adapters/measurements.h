@@ -101,7 +101,7 @@ struct diagnostics
     explicit diagnostics(const auto &history)
     {
         const auto &[times, steps, calls, rejected] = history.diagnostics();
-        const auto [length, mass, unit] = detail::labels(history);
+        const auto unit = detail::labels(history).time;
         time = detail::numeric_column("Diagnostic time", times, unit);
         if (!steps.empty())
         {

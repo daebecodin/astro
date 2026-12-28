@@ -27,8 +27,7 @@ struct drawing
     /// Borrow the native legend identifier for the visible dataset.
     [[nodiscard]] const char *name() const
     {
-        const auto &[label, x, y, z] = *fig.lines()[index];
-        return label.c_str();
+        return fig.lines()[index]->label.c_str();
     }
     /// Borrow the rendering options for the current item.
     [[nodiscard]] const item_style &settings() const

@@ -70,8 +70,7 @@ class dataset
     /// Borrow the dataset's unique legend label.
     [[nodiscard]] const std::string &name() const & noexcept
     {
-        const auto &[label, x, y, z] = *data_;
-        return label;
+        return data_->label;
     }
     /// Prevent a borrowed view from outliving its temporary owner.
     const std::string &name() const && = delete;
@@ -79,8 +78,7 @@ class dataset
     /// Return the number of coordinate tuples.
     [[nodiscard]] std::size_t size() const noexcept
     {
-        const auto &[label, x, y, z] = *data_;
-        return x.size();
+        return data_->x.size();
     }
 
     /// Share the immutable coordinate record with a figure.
@@ -97,9 +95,7 @@ class dataset
     /** Apply independent colors, fills, edges, sizes and opacity in sample order. */
     template <class Self> decltype(auto) points(this Self &&self, point_style values)
     {
-        auto &[data, settings] = self;
-        auto &[type, appearance, mapped] = settings;
-        appearance.points(std::move(values), self.size());
+        self.settings_.appearance.points(std::move(values), self.size());
         return chain(std::forward<Self>(self));
     }
 
@@ -108,9 +104,7 @@ class dataset
     decltype(auto) size_by(this Self &&self, const series &field, float small = point_radius::small,
                            float large = point_radius::large)
     {
-        auto &[data, settings] = self;
-        auto &[type, appearance, mapped] = settings;
-        appearance.size_by(field, self.size(), small, large);
+        self.settings_.appearance.size_by(field, self.size(), small, large);
         return chain(std::forward<Self>(self));
     }
 
@@ -118,9 +112,7 @@ class dataset
     template <class Self> decltype(auto) color_by(this Self &&self, series field)
     {
         throw_if(field.size() != self.size(), "Expected one color sample per point");
-        auto &[data, settings] = self;
-        auto &[type, appearance, mapped] = settings;
-        mapped = mapping::make(std::move(field));
+        self.settings_.mapped = mapping::make(std::move(field));
         return chain(std::forward<Self>(self));
     }
 

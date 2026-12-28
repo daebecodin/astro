@@ -160,7 +160,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 {
     const auto &[start, stride] = selection;
     const auto &[fig, index, count, colors, rect, clip] = item;
-    const auto &[kind, appearance, mapped] = item.settings();
+    const auto &appearance = item.settings().appearance;
     const auto [x, y, z] = item.coordinates();
     auto &list = *ImGui::GetWindowDrawList();
     const auto radius = marker_radius(appearance);
@@ -189,7 +189,7 @@ void symbols_2d(const drawing &item, marker shape, marked_samples selection)
 std::optional<marked_samples> select_markers(const drawing &item)
 {
     const auto &[fig, index, count, colors, rect, clip] = item;
-    const auto &[kind, appearance, mapped] = item.settings();
+    const auto &appearance = item.settings().appearance;
     const auto shape = appearance.marker().value_or(marker::circle);
     if (shape == marker::none || marker_alpha(appearance) == 0 || hides_endpoint(fig, item.settings(), count))
     {
@@ -207,7 +207,7 @@ std::optional<marked_samples> select_markers(const drawing &item)
 void collect_styles(const drawing &item, auto selected, batch &scratch)
 {
     const auto &[fig, index, count, colors, rect, clip] = item;
-    const auto &[kind, appearance, mapped] = item.settings();
+    const auto &appearance = item.settings().appearance;
     auto &[x, y, z, ink, fills, edges, sizes] = scratch;
     const auto base = ImGui::ColorConvertFloat4ToU32(item_color(appearance, fig.spatial(), index, true));
     for (const auto i : selected)
@@ -227,7 +227,7 @@ void collect_styles(const drawing &item, auto selected, batch &scratch)
 /// Build the native marker settings, replacing the shared style with collected per-sample styles.
 template <class Spec> Spec marker_spec(const drawing &item, ImU32 *paint, batch &scratch)
 {
-    const auto &[kind, appearance, mapped] = item.settings();
+    const auto &appearance = item.settings().appearance;
     auto &[x, y, z, ink, fills, edges, sizes] = scratch;
     auto spec = specification<Spec>(appearance, paint, true, item.index);
     if (!sizes.empty())
@@ -252,7 +252,7 @@ void draw_markers(const drawing &item, batch &scratch)
         return;
     }
     const auto &[fig, index, count, colors, rect, clip] = item;
-    const auto &[kind, appearance, mapped] = item.settings();
+    const auto &appearance = item.settings().appearance;
     const auto shape = appearance.marker().value_or(marker::circle);
     if (!fig.spatial() && marker_id(shape, false) == ImPlotMarker_None)
     {

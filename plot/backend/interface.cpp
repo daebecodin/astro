@@ -28,8 +28,7 @@ bool edit_color(const char *label, rgb &color)
 /// Adjust orientation and box proportions for the active spatial pane.
 void camera_controls(camera &state, std::array<double, 3> &box)
 {
-    auto &[angles, manual] = state;
-    auto &[elevation, azimuth] = angles;
+    auto &[elevation, azimuth] = state.angles;
     constexpr double min = -full_turn, max = full_turn, small = .05, large = 5;
     ImGui::SliderScalar("Elevation", ImGuiDataType_Double, &elevation, &min, &max, "%.1f");
     ImGui::SliderScalar("Azimuth", ImGuiDataType_Double, &azimuth, &min, &max, "%.1f");
@@ -133,10 +132,8 @@ class controls
     static void axis_panel(figure &fig, int i, bool linked, camera &state)
     {
         auto [axis, options] = fig.axis_settings(i);
-        auto &[display, fallback, name, unit, manual_label, grouped, mixed] = axis;
-        auto &[label, range, mode] = display;
+        auto &[label, range, mode] = axis.display;
         auto &[fit, invert, bounds, zoom, ticks, numbers] = options;
-        auto &[angles, manual] = state;
         ImGui::BeginDisabled(linked || fig.focus().has_value() || fig.equal_scale());
         int selection = std::to_underlying(mode);
         if (ImGui::Combo("Scale", &selection, "Linear\0Log10\0Symmetric log\0"))
@@ -150,7 +147,7 @@ class controls
             else
             {
                 mode = next;
-                manual = false;
+                state.manual_zoom = false;
             }
         }
         auto [lo, hi] = range.value_or(mode == scale::logarithmic ? limits{.1, 10} : limits{-1, 1});
@@ -177,11 +174,11 @@ class controls
         }
         else
         {
-            bool automatic = fit.value_or(fig.auto_fit()) && !manual;
+            bool automatic = fit.value_or(fig.auto_fit()) && !state.manual_zoom;
             if (ImGui::Checkbox("Auto fit", &automatic))
             {
                 fit = automatic;
-                manual = false;
+                state.manual_zoom = false;
             }
         }
         ImGui::EndDisabled();

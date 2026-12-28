@@ -72,8 +72,7 @@ template <math::floating_point R> void measurements<R>::compute_energy() const
     const analysis::detail::recorded_system system(source_);
     for (std::size_t i = 0; i < frames_.size(); ++i)
     {
-        auto &[t, k, u, p, l, c, v] = frames_[i];
-        u = system.at(i).potential_energy();
+        frames_[i].potential = system.at(i).potential_energy();
     }
     computed_energy_ = true;
 }
@@ -88,8 +87,8 @@ series measurements<R>::column(std::string name, std::string unit, auto project)
 /// Require the first frame to coincide with the run start for drift calculations.
 template <math::floating_point R> void measurements<R>::check_baseline() const
 {
-    const auto &[settings, start, end, counts, samples, interrupted] = *source_.metadata();
-    detail::throw_if(source_.time(0) != start, "Drift requires the run start. Record with initial = true");
+    detail::throw_if(source_.time(0) != source_.metadata()->start_time,
+                     "Drift requires the run start. Record with initial = true");
 }
 
 /// Compare each frame with the recorded run start using the requested conservation metric.
@@ -150,46 +149,31 @@ template <math::floating_point R> series measurements<R>::energy_error() const
 /// Return the XYZ components of the sum of mass times velocity.
 template <math::floating_point R> group measurements<R>::linear_momentum() const
 {
-    return components("Linear momentum", momentum_, [](const auto &frame) {
-        const auto &[t, k, u, p, l, c, v] = frame;
-        return p;
-    });
+    return components("Linear momentum", momentum_, [](const auto &frame) { return frame.momentum; });
 }
 
 /// Return angular momentum components about the center of mass.
 template <math::floating_point R> group measurements<R>::angular_momentum() const
 {
-    return components("Angular momentum", angular_, [](const auto &frame) {
-        const auto &[t, k, u, p, l, c, v] = frame;
-        return l;
-    });
+    return components("Angular momentum", angular_, [](const auto &frame) { return frame.angular_momentum; });
 }
 
 /// Return the magnitude of the linear momentum change since the initial frame.
 template <math::floating_point R> series measurements<R>::momentum_error() const
 {
-    return drift("Linear momentum drift", momentum_, [](const auto &error) {
-        const auto &[t, e, r, p, l, c] = error;
-        return p;
-    });
+    return drift("Linear momentum drift", momentum_, [](const auto &error) { return error.momentum_drift; });
 }
 
 /// Return the magnitude of the angular momentum change since the initial frame.
 template <math::floating_point R> series measurements<R>::angular_momentum_error() const
 {
-    return drift("Angular momentum drift", angular_, [](const auto &error) {
-        const auto &[t, e, r, p, l, c] = error;
-        return l;
-    });
+    return drift("Angular momentum drift", angular_, [](const auto &error) { return error.angular_momentum_drift; });
 }
 
 /// Measure displacement from the expected inertial path R₀ + V₀ (t − t₀).
 template <math::floating_point R> series measurements<R>::center_of_mass_drift() const
 {
-    return drift("Center of mass drift", length_, [](const auto &error) {
-        const auto &[t, e, r, p, l, c] = error;
-        return c;
-    });
+    return drift("Center of mass drift", length_, [](const auto &error) { return error.center_of_mass_drift; });
 }
 
 /** Recover target elements relative to the primary, using radians and gaps for undefined values. */

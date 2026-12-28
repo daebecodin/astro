@@ -62,7 +62,7 @@ template <class R> bool ends_at(const hdf5_reader<R> &file, R end, R target)
     {
         return false;
     }
-    const auto &[previous, positions, velocities] = file.frame(frames - 2);
+    const auto previous = file.frame(frames - 2).time;
     return ode::detail::solve_done(end, end - previous, target);
 }
 

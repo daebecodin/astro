@@ -165,7 +165,7 @@ template <math::floating_point R> struct bench_result
         {
             sampled_energy = analysis::total_energy(*sampled);
         }
-        const auto &[times, energies] = sampled ? sampled_energy : accepted_energy;
+        const auto &energies = (sampled ? sampled_energy : accepted_energy).values;
         const R initial = energies.front();
         const auto [largest, rms_change] = detail::changes_from_first(std::span<const R>(energies));
         absolute_peak = largest;

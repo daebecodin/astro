@@ -208,20 +208,17 @@ class simulation
     /// Return the gravitational softening length in system coordinates.
     [[nodiscard]] real softening() const
     {
-        const auto &[gravity, length, method, opening] = system().config();
-        return length;
+        return system().config().softening;
     }
     /// Return the position of the specified particle in the active frame.
     [[nodiscard]] vec3<real> position(particle::particle_id id) const
     {
-        const auto &[positions, velocities] = state();
-        return positions.at(system().particles().slot_for(id));
+        return state().pos.at(system().particles().slot_for(id));
     }
     /// Return the velocity of the specified particle in the active frame.
     [[nodiscard]] vec3<real> velocity(particle::particle_id id) const
     {
-        const auto &[positions, velocities] = state();
-        return velocities.at(system().particles().slot_for(id));
+        return state().vel.at(system().particles().slot_for(id));
     }
     /// Look up the particle mass by stable identifier.
     [[nodiscard]] real mass(particle::particle_id id) const
@@ -238,8 +235,8 @@ class simulation
     /// Compute the gravitational parameter G m for one particle.
     [[nodiscard]] auto mu(particle::particle_id id) const
     {
-        const auto &[gravity, length, method, opening] = system().config();
-        return math::grav::gravitational_parameter(static_cast<units::output_real<real>>(mass(id)), gravity);
+        const auto body_mass = static_cast<units::output_real<real>>(mass(id));
+        return math::grav::gravitational_parameter(body_mass, system().config().G);
     }
 
     /** Borrow the live solution. Copy it to retain a snapshot across steps. */
@@ -255,8 +252,7 @@ class simulation
     /// Borrow the immutable system shared by independent simulations.
     [[nodiscard]] const nbody::system<real> &system() const noexcept
     {
-        const auto &[source, tree] = forces_;
-        return *source;
+        return *forces_.system;
     }
     /// Inspect the active integrator and its cumulative counters.
     [[nodiscard]] const Solver &solver() const noexcept

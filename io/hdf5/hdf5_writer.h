@@ -15,7 +15,6 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -56,24 +55,6 @@ template <math::floating_point real = double> class hdf5_writer
         real last{};
         std::optional<HighFive::Group> statistics;
         bool dirty{};
-
-        /// Borrow only the fields used for each stage of a buffered write.
-        auto frame_buffer() noexcept
-        {
-            return std::tie(chunk, capacity, last, dirty);
-        }
-        auto storage() noexcept
-        {
-            return std::tie(file, options, datasets, capacity);
-        }
-        auto diagnostic_buffer() noexcept
-        {
-            return std::tie(diagnostics, pending, diagnostics_written, last_diagnostic, last_counts, run, dirty);
-        }
-        auto checkpoint() noexcept
-        {
-            return std::tie(file, options, run, statistics, diagnostics, dirty);
-        }
 
         std::size_t diagnostic_count() const noexcept
         {

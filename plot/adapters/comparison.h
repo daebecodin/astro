@@ -44,8 +44,7 @@ class bench_series
         const auto [accepted, sampled, wall] = result.energies();
         const auto labels = detail::labels(result.history());
         const auto &[length, mass, unit] = labels;
-        const auto &[sample_times, sample_values] = sampled;
-        const bool grid = !sample_times.empty();
+        const bool grid = !sampled.times.empty();
         const auto &[times, energies] = grid ? sampled : accepted;
         const auto [position, velocity] = result.deviations();
         if (!position.empty())

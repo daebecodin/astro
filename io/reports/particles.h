@@ -15,10 +15,9 @@ namespace detail
 inline void row(const format &fmt, particle::particle_id id, std::string_view name, std::string_view mass,
                 const auto &position, const auto &velocity)
 {
-    const auto [key] = id;
     const auto &[x, y, z] = position;
     auto &out = fmt.stream();
-    std::print(out, "{:<6} {:<14} {:>14} {:>14} {:>14} {:>14}", key, name, mass, fmt.number(x), fmt.number(y),
+    std::print(out, "{:<6} {:<14} {:>14} {:>14} {:>14} {:>14}", id.value, name, mass, fmt.number(x), fmt.number(y),
                fmt.number(z));
     if (velocity)
     {

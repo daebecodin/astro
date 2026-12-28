@@ -164,7 +164,7 @@ struct picked_sample
 /// Select the samples of a dataset that are drawn, or nothing when it is invisible.
 std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
 {
-    const auto &[name, x, y, z] = *fig.lines()[item];
+    const auto count = fig.lines()[item]->x.size();
     const auto &settings = fig.styles()[item];
     const auto &[kind, ink, mapped] = settings;
     const bool stroked = kind == primitive::line && ink.pattern() != pattern::none && ink.opacity() != 0.f;
@@ -172,7 +172,7 @@ std::optional<marked_samples> drawn_samples(const figure &fig, std::size_t item)
     {
         return marked_samples{};
     }
-    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || hides_endpoint(fig, settings, x.size()))
+    if (ink.marker() == marker::none || marker_alpha(ink) == 0 || hides_endpoint(fig, settings, count))
     {
         return std::nullopt;
     }
@@ -187,8 +187,7 @@ std::span<const float> sample_opacity(const item_appearance &ink)
     {
         return {};
     }
-    const auto &[colors, fills, edges, sizes, opacity] = *points;
-    return opacity;
+    return points->opacity;
 }
 
 /** Find the visible sample nearest to the pointer, in projected pixels, across all datasets. */
@@ -206,8 +205,7 @@ std::optional<picked_sample> nearest_sample(const figure &fig, const std::vector
         }
         const auto &[start, stride] = *selection;
         const auto [x, y, z] = fig.lines()[item]->coordinates();
-        const auto &[kind, ink, mapped] = fig.styles()[item];
-        const auto opacity = sample_opacity(ink);
+        const auto opacity = sample_opacity(fig.styles()[item].appearance);
         for (const auto i : strided_indices(start, count ? count : x.size(), stride))
         {
             const double depth = fig.spatial() ? z[i] : 0;
@@ -249,8 +247,7 @@ void sample_tooltip(const figure &fig, std::size_t item, std::size_t sample)
     {
         row("z", z);
     }
-    const auto &[kind, ink, mapping] = fig.styles()[item];
-    if (const auto *extra = ink.tooltip())
+    if (const auto *extra = fig.styles()[item].appearance.tooltip())
     {
         row(extra->name().c_str(), *extra);
     }
@@ -266,8 +263,7 @@ void draw_overlay(const figure &fig, const figure_cache &cache, viewport rect, s
         return;
     }
     const auto mouse = ImGui::GetMousePos();
-    const auto &[scale, buffers, hidden, camera, labels, extent] = cache;
-    const auto nearest = nearest_sample(fig, hidden, rect, count, mouse);
+    const auto nearest = nearest_sample(fig, cache.hidden, rect, count, mouse);
     if (!nearest)
     {
         return;

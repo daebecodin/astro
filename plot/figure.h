@@ -225,13 +225,13 @@ class figure : public detail::displayable<figure>
     {
         detail::axis_state state{"Value"};
         std::optional<limits> extent;
-        for (const auto &[kind, appearance, mapped] : styles_)
+        for (const auto &item : styles_)
         {
-            if (!mapped)
+            if (!item.mapped)
             {
                 continue;
             }
-            const auto &[field, bounds] = *mapped;
+            const auto &[field, bounds] = *item.mapped;
             state.inherit(field);
             if (!extent)
             {
@@ -343,14 +343,10 @@ class figure : public detail::displayable<figure>
     /// Require the scalar field to agree with the existing shared color scale.
     void check_color_unit(const series &field, std::size_t count) const
     {
-        for (const auto &[kind, appearance, mapped] : std::span(styles_).first(count))
+        for (const auto &item : std::span(styles_).first(count))
         {
-            if (!mapped)
-            {
-                continue;
-            }
-            const auto &[other, bounds] = *mapped;
-            detail::throw_if(other.unit() != field.unit(), "Shared color scales require matching units");
+            detail::throw_if(item.mapped && item.mapped->field.unit() != field.unit(),
+                             "Shared color scales require matching units");
         }
     }
 
@@ -361,10 +357,9 @@ class figure : public detail::displayable<figure>
         const auto &[label, x, y, z] = *data;
         detail::throw_if(find(label) != lines_.end(), "Use a unique series label");
         detail::throw_if(!times_.empty() && times_.size() != x.size(), "Playback requires one timestamp per point");
-        const auto &[kind, appearance, mapped] = settings;
-        if (mapped)
+        if (settings.mapped)
         {
-            const auto &[field, bounds] = *mapped;
+            const auto &field = settings.mapped->field;
             if (log_colors_)
             {
                 detail::axis_state::check_positive(field.values());
@@ -507,8 +502,7 @@ class figure : public detail::displayable<figure>
         detail::throw_if(!valid, "Playback needs lines, two samples and a positive duration");
         for (const auto &line : lines_)
         {
-            const auto &[label, x, y, z] = *line;
-            detail::throw_if(x.size() != times.size(), "Playback requires one timestamp per point");
+            detail::throw_if(line->x.size() != times.size(), "Playback requires one timestamp per point");
         }
         detail::throw_if(!detail::increasing(times), "Timestamps must be finite and strictly increasing");
     }
@@ -1015,8 +1009,7 @@ class figure::builder final : public figure
         auto items = last();
         for (const auto &item : std::span(lines_).subspan(last_begin_))
         {
-            const auto &[label, x, y, z] = *item;
-            detail::throw_if(field.size() != x.size(), "Expected one color sample per point");
+            detail::throw_if(field.size() != item->x.size(), "Expected one color sample per point");
         }
         if (log_colors_)
         {
@@ -1024,9 +1017,9 @@ class figure::builder final : public figure
         }
         check_color_unit(field, last_begin_);
         const auto mapping = detail::mapping::make(std::move(field));
-        for (auto &[kind, appearance, mapped] : items)
+        for (auto &item : items)
         {
-            mapped = mapping;
+            item.mapped = mapping;
         }
         return *this;
     }
@@ -1059,12 +1052,11 @@ class figure::builder final : public figure
             const auto &[lo, hi] = *color_limits_;
             detail::checked_range(lo, hi, true);
         }
-        for (const auto &[kind, appearance, mapped] : styles_)
+        for (const auto &item : styles_)
         {
-            if (mapped)
+            if (item.mapped)
             {
-                const auto &[field, range] = *mapped;
-                detail::axis_state::check_positive(field.values());
+                detail::axis_state::check_positive(item.mapped->field.values());
             }
         }
         log_colors_ = true;
@@ -1136,9 +1128,7 @@ class figure::builder final : public figure
         std::vector<detail::item_style> next(items.begin(), items.end());
         for (std::size_t i = 0; i < next.size(); ++i)
         {
-            auto &[kind, ink, mapped] = next[i];
-            const auto &[name, x, y, z] = *lines_[last_begin_ + i];
-            update(ink, x.size());
+            update(next[i].appearance, lines_[last_begin_ + i]->x.size());
         }
         std::ranges::move(next, items.begin());
         return *this;
@@ -1165,16 +1155,14 @@ class figure::builder final : public figure
     /// Override automatic fitting for one coordinate.
     builder &fit_axis(std::size_t i, bool on)
     {
-        auto &[fit, inverted, bounds, zoom, ticks, numbers] = options_[i];
-        fit = on;
+        options_[i].fit = on;
         return *this;
     }
 
     /// Reverse the selected coordinate's display direction.
     builder &invert(std::size_t i, bool on)
     {
-        auto &[fit, inverted, bounds, zoom, ticks, numbers] = options_[i];
-        inverted = on;
+        options_[i].invert = on;
         return *this;
     }
 
@@ -1191,8 +1179,7 @@ class figure::builder final : public figure
     {
         const detail::tick_format next{mode, digits};
         next.validate();
-        auto &[fit, inverted, bounds, zoom, ticks, numbers] = options_[i];
-        numbers = next;
+        options_[i].numbers = next;
         return *this;
     }
 
@@ -1200,10 +1187,9 @@ class figure::builder final : public figure
     builder &ticks(std::size_t i, detail::tick_set next)
     {
         next.validate(axes_[i].logarithmic());
-        auto &[fit, inverted, bounds, zoom, ticks, numbers] = options_[i];
         auto data = std::make_shared<detail::tick_set>(std::move(next));
         data->index_labels();
-        ticks = std::move(data);
+        options_[i].ticks = std::move(data);
         return *this;
     }
 

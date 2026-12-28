@@ -12,12 +12,11 @@ namespace
 /// Check a projected coordinate against any explicit axis limits.
 bool in_range(const axis &settings, double value)
 {
-    const auto &[label, range, scaling] = settings;
-    if (!range)
+    if (!settings.range)
     {
         return true;
     }
-    const auto &[lo, hi] = *range;
+    const auto &[lo, hi] = *settings.range;
     return lo <= value && value <= hi;
 }
 
@@ -96,7 +95,7 @@ void draw_note(ImDrawList &list, const note &label, ImVec2 anchor)
     const ImVec2 center{x + dx, y + dy};
     for (int i = begin; i < list.VtxBuffer.Size; ++i)
     {
-        auto &[pos, uv, tint] = list.VtxBuffer[i];
+        auto &pos = list.VtxBuffer[i].pos;
         pos = rotate(pos, center, cosine, sine);
     }
 }

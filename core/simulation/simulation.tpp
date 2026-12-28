@@ -123,8 +123,7 @@ simulation<real, Solver>::simulation(std::shared_ptr<const nbody::system<real>> 
                                      std::type_identity_t<real> t0)
     : forces_{std::move(system)}, solver_(std::move(solver)), initial_time_(t0), initial_dt_(solver_.get_dt())
 {
-    const auto &[source, tree] = forces_;
-    throw_if(!source, "Simulation requires a system");
+    throw_if(!forces_.system, "Simulation requires a system");
     solver_.initialize(initial_time_, this->system().initial_state());
 }
 
@@ -199,9 +198,7 @@ template <math::floating_point real, typename Solver>
     requires std::derived_from<Solver, ode::ode_base<Solver, real>>
 void simulation<real, Solver>::record_run(recorder<real> &recorder, recording_storage<real> auto &storage, auto &&run)
 {
-    const auto &[source, tree] = forces_;
-    const auto &[identity] = run_id_;
-    recorder.begin_run(source, solver_, identity);
+    recorder.begin_run(forces_.system, solver_, run_id_.value);
     recorder.initial(time(), state(), storage);
     auto accepted = [&] { recorder.sample(solver_, storage); };
     const auto record_frames = [&] {

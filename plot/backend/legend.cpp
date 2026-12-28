@@ -43,9 +43,8 @@ struct legend_metrics
     /// Measure an entry with its sample and label.
     [[nodiscard]] float length(std::string_view label) const
     {
-        const auto [width, height] =
-            ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0, label.data(), label.data() + label.size());
-        return width + sample + gap;
+        const auto text = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0, label.data(), label.data() + label.size());
+        return text.x + sample + gap;
     }
 };
 
@@ -91,12 +90,11 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
     item_style reference{primitive::line, {}};
     if (guide)
     {
-        const auto &[axis, value, label, ink, show] = fig.guides()[index - fig.styles().size()];
-        auto &[type, appearance, field] = reference;
-        appearance = ink;
+        const auto &ink = fig.guides()[index - fig.styles().size()].appearance;
+        reference.appearance = ink;
         if (!ink.color())
         {
-            appearance.color(gray);
+            reference.appearance.color(gray);
         }
     }
     const auto &[kind, appearance, mapping] = guide ? reference : fig.styles()[index];
@@ -123,10 +121,7 @@ void swatch(const figure &fig, int index, std::span<const ImU32> colors, ImVec2 
 /// Show or hide an entry in every pane that contains it.
 void toggle(const legend_entry &entry, std::span<figure_cache> caches)
 {
-    const auto visibility = [&](std::size_t pane, std::size_t item) {
-        auto &[scale, buffers, hidden, camera, labels, extent] = caches[pane];
-        return hidden[item];
-    };
+    const auto visibility = [&](std::size_t pane, std::size_t item) { return caches[pane].hidden[item]; };
     const auto [first, item] = entry.front();
     const bool hide = !visibility(first, item);
     for (const auto &[pane, series] : entry)
@@ -178,8 +173,7 @@ std::string_view entry_name(const figure &fig, std::size_t item)
 {
     if (item < fig.lines().size())
     {
-        const auto &[name, x, y, z] = *fig.lines()[item];
-        return name;
+        return fig.lines()[item]->label;
     }
     const auto &[axis, value, label, ink, show] = fig.guides()[item - fig.lines().size()];
     return show ? std::string_view(label) : std::string_view{};

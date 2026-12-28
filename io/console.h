@@ -39,9 +39,8 @@ struct console
         {
             detail::settings(fmt, run, target, clock, endpoint);
         }
-        const auto &[config, start, end, counts, frames, interrupted] = run;
         const auto now = std::chrono::steady_clock::now();
-        state = {now, now, start, target, clock};
+        state = {now, now, run.start_time, target, clock};
     }
 
     /// Update only after an accepted step and successful sample.

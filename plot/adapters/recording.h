@@ -15,7 +15,7 @@ namespace plots::detail
 inline auto recording_fields(const auto &source)
 {
     throw_if(!source.metadata(), "Missing run metadata");
-    const auto &[settings, start, end, counts, samples, interrupted] = *source.metadata();
+    const auto &settings = source.metadata()->settings;
     throw_if(!settings, "Missing run settings");
     const auto &[gravity, units, references, size, bodies] = settings->source();
     return std::tie(units, references, bodies);

@@ -51,9 +51,9 @@ template <std::size_t N> struct steps
     constexpr explicit steps(auto... dt) : values{time_input(dt)...}
     {
         static_assert(N > 0 && sizeof...(dt) == N);
-        for (const auto &[value, physical] : values)
+        for (const auto &step : values)
         {
-            ode::check_timestep(value);
+            ode::check_timestep(step.value);
         }
     }
 };

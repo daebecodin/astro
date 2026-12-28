@@ -21,17 +21,13 @@ struct clock_units
 
 inline clock_units display_clock(const auto &run, std::optional<units::time> requested = {})
 {
-    const auto &[settings, start, end, counts, frames, interrupted] = run;
-    const auto &[gravity, labels, refs, size, bodies] = settings->source();
-    const auto &[length, mass, time] = labels;
+    const auto &[gravity, labels, refs, size, bodies] = run.settings->source();
     if (!requested)
     {
-        return {1, time};
+        return {1, labels.time};
     }
     astro::throw_if(!refs, "A physical clock requires recorded reference scales");
-    const auto &[l, m, source, mode] = refs->system();
-    const auto &[seconds, symbol] = *requested;
-    return {units::conversion_factor(source, *requested), std::string(symbol)};
+    return {units::conversion_factor(refs->system().time, *requested), std::string(requested->symbol)};
 }
 
 /**

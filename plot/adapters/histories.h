@@ -33,9 +33,8 @@ template <class R = double> class comparison
         {
             return;
         }
-        const auto &[name, first, data] = runs_.front();
-        detail::throw_if(detail::labels(*first) != detail::labels(source) ||
-                         !analysis::same_units(*first, source),
+        const auto &first = *runs_.front().source;
+        detail::throw_if(detail::labels(first) != detail::labels(source) || !analysis::same_units(first, source),
                          "Compare recordings with the same unit system");
     }
 
@@ -49,7 +48,7 @@ template <class R = double> class comparison
     template <std::size_t... Axes> auto projection(auto fig) const
     {
         check_runs();
-        const auto &[first_label, first, first_data] = runs_.front();
+        const auto *first = runs_.front().source;
         bool shared_clock = true;
         for (const auto &[label, source, data] : runs_)
         {

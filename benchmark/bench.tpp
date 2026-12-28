@@ -217,8 +217,7 @@ template <math::floating_point R>
 template <class Solver>
 bench<R> &bench<R>::reference(time_input step, std::optional<tolerance> error)
 {
-    const auto &[count, warmup, every, interval, diagnostics] = options_;
-    throw_if(!interval, "Reference comparison needs a common save_interval");
+    throw_if(!options_.save_interval, "Reference comparison needs a common save_interval");
     add<Solver>(system_->time_value(step), error);
     reference_ = std::move(jobs_.back());
     jobs_.pop_back();

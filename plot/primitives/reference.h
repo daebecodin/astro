@@ -35,8 +35,8 @@ class reference
     explicit reference(double value, std::string label = {}, style appearance = {})
         : line_{axis, value, std::move(label), appearance}
     {
-        const auto &[dimension, coordinate, text, ink, show] = line_;
-        detail::throw_if(!std::isfinite(value) || text.contains('\0'), "Expected a finite reference and a valid label");
+        detail::throw_if(!std::isfinite(value) || line_.label.contains('\0'),
+                         "Expected a finite reference and a valid label");
     }
     /// Construct a constant-coordinate guide in data units.
     reference(double value, style appearance) : reference(value, {}, appearance)

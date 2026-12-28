@@ -87,29 +87,25 @@ struct axis_state
     /// Check whether coordinates use the untransformed scale.
     [[nodiscard]] bool linear() const noexcept
     {
-        const auto &[label, range, scaling] = display;
-        return scaling == scale::linear;
+        return display.scaling == scale::linear;
     }
 
     /// Check whether every coordinate must be strictly positive.
     [[nodiscard]] bool logarithmic() const noexcept
     {
-        const auto &[label, range, scaling] = display;
-        return scaling == scale::logarithmic;
+        return display.scaling == scale::logarithmic;
     }
 
     /// Select the symmetric log transform, allowing zero and signed values.
     void set_symlog() noexcept
     {
-        auto &[label, range, scaling] = display;
-        scaling = scale::symlog;
+        display.scaling = scale::symlog;
     }
 
     /// Select the positive log transform after checking existing data.
     void set_logarithmic() noexcept
     {
-        auto &[label, range, scaling] = display;
-        scaling = scale::logarithmic;
+        display.scaling = scale::logarithmic;
     }
 
     /// Merge series metadata while preserving explicit axis labels.
@@ -173,8 +169,7 @@ struct axis_state
     /// Replace the displayed axis label and suppress later inference.
     void set_label(std::string text)
     {
-        auto &[label, range, scaling] = display;
-        label = std::move(text);
+        display.label = std::move(text);
         manual = true;
     }
 

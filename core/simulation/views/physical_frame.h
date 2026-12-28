@@ -53,7 +53,7 @@ template <typename History> class physical_frame
     }
     [[nodiscard]] auto velocities() const
     {
-        const auto [time, positions, velocities] = history_.frame(index_);
+        const auto velocities = history_.frame(index_).velocities;
         detail::check_velocities(velocities.has_value());
         return materialize<units::meter_per_second>(*velocities);
     }

@@ -34,6 +34,9 @@ These decisions can evolve. Ask the project owner for approval before changing t
   for reads and `auto&` for updates. Use values for small returned views. Keep
   method calls intact and keep direct access to unions or layout-sensitive
   third-party fields at the library boundary.
+- Use plain member access for a single field: `options_[i].fit = on`, not a binding with
+  five unused names. Keep the binding for pairs, tuples and arrays, where a name says more
+  than `.second` or `[0]`.
 - Apply the same structured-binding rules to plotting builders, renderer
   state, controls and tests. Prefer named accessors for individual properties
   of large configuration objects.

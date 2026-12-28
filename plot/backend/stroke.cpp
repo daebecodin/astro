@@ -9,13 +9,6 @@ namespace plots::detail
 {
 namespace
 {
-/// Read the active transform for one coordinate.
-scale axis_scale(const axis &settings)
-{
-    const auto &[label, range, scaling] = settings;
-    return scaling;
-}
-
 /// Dispatch coordinate buffers to the native line primitive for this dimension.
 template <class Spec>
 void submit(const drawing &item, const double *x, const double *y, const double *z, int count, Spec spec)
@@ -58,8 +51,8 @@ template <class Spec> void render(const drawing &item, batch &scratch)
     const auto [left, top] = origin;
     const auto [width, height] = size;
     const auto pad = spec.LineWeight;
-    const auto x_scale = axis_scale(fig.xaxis()), y_scale = axis_scale(fig.yaxis());
-    const auto z_scale = axis_scale(fig.zaxis());
+    const auto x_scale = fig.xaxis().scaling, y_scale = fig.yaxis().scaling;
+    const auto z_scale = fig.zaxis().scaling;
     if constexpr (spatial)
     {
         spec.Flags = ImPlot3DLineFlags_Segments | ImPlot3DLineFlags_NoFit;
@@ -130,8 +123,7 @@ template <class Spec> void render(const drawing &item, batch &scratch)
 /// Submit the line using its preset pattern and the visible sample prefix.
 void draw_stroke(const drawing &item, batch &scratch)
 {
-    const auto &[fig, index, count, colors, rect, clip] = item;
-    if (fig.spatial())
+    if (item.fig.spatial())
     {
         render<ImPlot3DSpec>(item, scratch);
     }

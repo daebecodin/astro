@@ -77,7 +77,7 @@ class item_appearance : public style
         const auto values = field.values();
         const auto [lo, hi] = std::ranges::minmax(values);
         auto next = points_ ? *points_ : point_style{};
-        auto &[colors, fills, edges, sizes, opacity] = next;
+        auto &sizes = next.sizes;
         sizes.resize(count);
         std::ranges::transform(values, sizes.begin(), [&](double value) {
             throw_if(!std::isfinite(value), "Expected finite size samples");
