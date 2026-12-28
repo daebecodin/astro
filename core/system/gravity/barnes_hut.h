@@ -8,13 +8,14 @@
 
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <span>
 #include <type_traits>
 #include <vector>
 
 namespace astro::nbody
 {
-/** Rebuild from each stage's positions while retaining the three work buffers. */
+/** Rebuild from each stage's positions while retaining the work buffers. */
 template <math::floating_point real = double> class barnes_hut
 {
     using calc = math::grav::constant_type<real>;
@@ -26,6 +27,8 @@ template <math::floating_point real = double> class barnes_hut
 
     static constexpr std::size_t leaf_capacity = 8;
     static constexpr std::size_t max_depth = 64;
+    /** The place of a tracer, which is never one of the sources. */
+    static constexpr std::size_t not_a_source = std::numeric_limits<std::size_t>::max();
 
     /** Index zero is the root and can never be a child. Only leaves have a count. */
     struct node_type
@@ -34,6 +37,13 @@ template <math::floating_point real = double> class barnes_hut
         monopole source;
         octants children{};
         std::size_t begin{}, count{};
+    };
+
+    /** The body whose force is summed. Its place in sources_ lets it skip itself. */
+    struct target_type
+    {
+        point_type point;
+        std::size_t place = not_a_source;
     };
 
     /** Borrow inputs only for the duration of a single force evaluation. */
@@ -59,12 +69,16 @@ template <math::floating_point real = double> class barnes_hut
 
     std::vector<node_type> nodes_;
     std::vector<std::size_t> indices_, scratch_;
+    /* Mass and position in the order of indices_. The bodies of a leaf are then neighbours in memory. */
+    std::vector<monopole> sources_;
 
     cube root_cube(const stage_view &stage) const;
     octants partition(const stage_view &stage, indices_view sources, point_type center);
     std::size_t build(const stage_view &stage, cube bounds, indices_view sources, std::size_t depth);
-    void walk(const stage_view &stage, const node_type &node, std::size_t target, bool inside,
+    void walk(const stage_view &stage, const node_type &node, const target_type &target, bool inside,
               point_type &result) const;
+    vec3<real> acceleration_at(const stage_view &stage, const target_type &target, bool inside) const;
+    void accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration) const;
 
   public:
     /** Supply separate, equally sized fields. θ = 0 opens every internal node. */

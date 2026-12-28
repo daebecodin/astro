@@ -110,18 +110,28 @@ template <typename real> class DirectGravityTest : public ::testing::Test
         pos.set(n - 1, pos.at(0));
     }
 
-    /** Visit pairs one at a time, as the unsoftened loop and small systems do. */
+    /** Store both updates after every pair. The library keeps body i in local variables for a whole row. */
     vec3_soa<real> pairwise(real softening)
     {
         using calc = math::grav::constant_type<real>;
         const calc eps = softening;
         vec3_soa<real> expected;
         expected.resize(pos.size());
+        const auto &[x, y, z] = pos;
+        auto &[ax, ay, az] = expected;
         for (std::size_t i = 0; i < pos.size(); ++i)
         {
             for (std::size_t j = i + 1; j < pos.size(); ++j)
             {
-                nbody::detail::accumulate_pair(pos, std::span<const real>{masses}, expected, i, j, calc{2}, eps * eps);
+                const calc dx = calc{x[j]} - x[i], dy = calc{y[j]} - y[i], dz = calc{z[j]} - z[i];
+                const calc scale = nbody::detail::pair_scale(dx, dy, dz, calc{2}, eps * eps);
+                const calc ai = scale * masses[j], aj = scale * masses[i];
+                ax[i] += ai * dx;
+                ay[i] += ai * dy;
+                az[i] += ai * dz;
+                ax[j] -= aj * dx;
+                ay[j] -= aj * dy;
+                az[j] -= aj * dz;
             }
         }
         return expected;
@@ -193,19 +203,29 @@ TYPED_TEST(DirectGravityTest, SoftenedRowsAgreeWithPairs)
     }
 }
 
-/// Small systems take the pair loop, so softening cannot change their results in any bit.
-TYPED_TEST(DirectGravityTest, SmallSoftenedSystemsUseTheExactPairLoop)
+/// Small softened systems and all unsoftened ones keep every bit of a plain pair loop.
+TYPED_TEST(DirectGravityTest, RowsWithoutSimdMatchPairsExactly)
 {
-    for (std::size_t n = 2; n < nbody::detail::min_softened_row_bodies; ++n)
-    {
-        this->prepare_cluster(n);
-        this->evaluate(TypeParam{0.05});
-        const auto expected = this->pairwise(TypeParam{0.05});
+    using real = TypeParam;
+    const auto expect_exact = [this](std::size_t n, real softening) {
+        this->evaluate(softening);
+        const auto expected = this->pairwise(softening);
         for (std::size_t i = 0; i < n; ++i)
         {
             EXPECT_EQ(this->acc.at(i), expected.at(i)) << n;
         }
+    };
+    for (std::size_t n = 2; n < nbody::detail::min_softened_row_bodies; ++n)
+    {
+        this->prepare_cluster(n);
+        expect_exact(n, real{0.05});
     }
+
+    constexpr std::size_t unsoftened = 17;
+    this->prepare_cluster(unsoftened);
+    /* Without softening the last body needs a place of its own. */
+    this->pos.set(unsoftened - 1, {2, 0, 0});
+    expect_exact(unsoftened, 0);
 }
 
 /* These rules do not depend on the number type, so each one is checked once. */

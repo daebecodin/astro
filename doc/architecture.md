@@ -310,6 +310,10 @@ contribute no mass. Subdivision stops at eight sources, depth 64 or a vanishing 
 The depth limit can leave larger groups in a leaf. Leaves sum individual sources and skip
 self-interactions. Coincident massive sources require positive softening.
 
+After the build, the mass and position of every source are copied in tree order, so the sources
+of a leaf are neighbours in memory. The sources also receive their accelerations in that order.
+This makes the walk about twice as fast and changes no result.
+
 An internal cell of width $s$ at distance $d$ from its center of mass to the target is
 approximated by a single point mass when $s/d < \theta$ and the target lies outside the cell.
 The opening test uses geometric distance. Direct interactions and accepted cells use the

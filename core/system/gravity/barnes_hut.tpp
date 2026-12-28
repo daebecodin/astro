@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <ranges>
 
 namespace astro::nbody
 {
@@ -101,21 +102,24 @@ void barnes_hut<real>::stage_view::add(point_type &result, point_type target, mo
 
 /** Follow the target's octant on split planes so its own mass is never approximated. */
 template <math::floating_point real>
-void barnes_hut<real>::walk(const stage_view &stage, const node_type &node, std::size_t target, bool inside,
+void barnes_hut<real>::walk(const stage_view &stage, const node_type &node, const target_type &target, bool inside,
                             point_type &result) const
 {
     const auto &[bounds, source, children, begin, count] = node;
     const auto &[center, half_width] = bounds;
-    const auto point = stage.point(target);
+    const auto &[point, place] = target;
     if (count)
     {
-        for (auto i : std::span(indices_).subspan(begin, count))
+        /* Keep the sum in registers. Clang 23 stores it after every body when it is behind a reference. */
+        point_type sum = result;
+        for (std::size_t k = begin; k < begin + count; ++k)
         {
-            if (i != target)
+            if (k != place)
             {
-                stage.add(result, point, stage.source(i));
+                stage.add(sum, point, sources_[k]);
             }
         }
+        result = sum;
         return;
     }
 
@@ -132,6 +136,40 @@ void barnes_hut<real>::walk(const stage_view &stage, const node_type &node, std:
         if (const auto child = children[k])
         {
             walk(stage, nodes_[child], target, inside && k == path, result);
+        }
+    }
+}
+
+/** Sum in the wider pair precision and round once. */
+template <math::floating_point real>
+vec3<real> barnes_hut<real>::acceleration_at(const stage_view &stage, const target_type &target, bool inside) const
+{
+    point_type sum{};
+    walk(stage, nodes_.front(), target, inside, sum);
+    const auto &[ax, ay, az] = sum;
+    return {static_cast<real>(ax), static_cast<real>(ay), static_cast<real>(az)};
+}
+
+/**
+ * Evaluate the sources in tree order, then the tracers.
+ *
+ * Sources that follow each other in the tree visit almost the same cells, so most of what they read
+ * is still in the cache. The order changes no result, because every body has its own sum.
+ */
+template <math::floating_point real>
+void barnes_hut<real>::accelerate(const stage_view &stage, const cube &root, vec3_soa<real> &acceleration) const
+{
+    for (std::size_t k = 0; k < sources_.size(); ++k)
+    {
+        /* The root encloses every source, so each one starts inside it. */
+        acceleration.set(indices_[k], acceleration_at(stage, {.point = sources_[k].center, .place = k}, true));
+    }
+    for (std::size_t i = 0; i < stage.masses.size(); ++i)
+    {
+        if (!numeric::positive(stage.masses[i]))
+        {
+            const auto point = stage.point(i);
+            acceleration.set(i, acceleration_at(stage, {.point = point}, math::octree::contains(root, point)));
         }
     }
 }
@@ -164,13 +202,7 @@ void barnes_hut<real>::operator()(const vec3_soa<real> &positions, std::span<con
     const auto root = root_cube(stage);
     scratch_.resize(indices_.size());
     build(stage, root, indices_, 0);
-    for (std::size_t i = 0; i < masses.size(); ++i)
-    {
-        point_type sum{};
-        const bool inside = masses[i] > 0 || math::octree::contains(root, stage.point(i));
-        walk(stage, nodes_.front(), i, inside, sum);
-        const auto &[ax, ay, az] = sum;
-        acceleration.set(i, {static_cast<real>(ax), static_cast<real>(ay), static_cast<real>(az)});
-    }
+    sources_.assign_range(indices_ | std::views::transform([&](std::size_t i) { return stage.source(i); }));
+    accelerate(stage, root, acceleration);
 }
 } // namespace astro::nbody

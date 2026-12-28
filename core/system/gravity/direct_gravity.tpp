@@ -88,37 +88,42 @@ template <math::floating_point real> real pair_scale(real dx, real dy, real dz, 
     return inverse_cube(r2, G);
 }
 
-/** The displacement points from i to j, so the two updates have opposite signs. */
-template <math::floating_point real, math::floating_point calc>
-void apply_pair(vec3_soa<real> &acceleration, std::size_t i, std::size_t j, calc ai, calc aj, calc dx, calc dy, calc dz)
-{
-    auto &[ax, ay, az] = acceleration;
-    ax[i] += ai * dx;
-    ay[i] += ai * dy;
-    az[i] += ai * dz;
-    ax[j] -= aj * dx;
-    ay[j] -= aj * dy;
-    az[j] -= aj * dz;
-}
-
-/** Each acceleration depends on the other mass. A tracer feels gravity without exerting it. */
+/**
+ * Apply every pair (i, j) with j > i. A tracer feels gravity without exerting it.
+ *
+ * The acceleration of body i stays in local variables until the row is done. In the array, the
+ * compiler has to store it after every pair, because writing body j could overwrite it.
+ */
 template <math::floating_point real>
-void accumulate_pair(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
-                     std::size_t i, std::size_t j, grav::constant_type<real> G,
-                     grav::constant_type<real> eps2)
+void accumulate_row(const vec3_soa<real> &positions, std::span<const real> masses, vec3_soa<real> &acceleration,
+                    std::size_t i, grav::constant_type<real> G, grav::constant_type<real> eps2)
 {
     using calc = grav::constant_type<real>;
     const auto &[x, y, z] = positions;
-    const calc dx = static_cast<calc>(x[j]) - x[i];
-    const calc dy = static_cast<calc>(y[j]) - y[i];
-    const calc dz = static_cast<calc>(z[j]) - z[i];
-    const calc scale = pair_scale(dx, dy, dz, G, eps2);
-    apply_pair(acceleration, i, j, scale * masses[j], scale * masses[i], dx, dy, dz);
+    auto &[ax, ay, az] = acceleration;
+    const auto n = positions.size();
+    const calc xi = x[i], yi = y[i], zi = z[i], mi = masses[i];
+    real sum_x = ax[i], sum_y = ay[i], sum_z = az[i];
+    for (std::size_t j = i + 1; j < n; ++j)
+    {
+        const calc dx = x[j] - xi, dy = y[j] - yi, dz = z[j] - zi;
+        const calc scale = pair_scale(dx, dy, dz, G, eps2);
+        const calc ai = scale * masses[j], aj = scale * mi;
+        sum_x += ai * dx;
+        sum_y += ai * dy;
+        sum_z += ai * dz;
+        ax[j] -= aj * dx;
+        ay[j] -= aj * dy;
+        az[j] -= aj * dz;
+    }
+    ax[i] = sum_x;
+    ay[i] = sum_y;
+    az[i] = sum_z;
 }
 
 /**
  * Fewest bodies for which accumulate_softened_row() is used. Preparing the SIMD loop costs more
- * than it saves below this, so smaller systems keep the pair loop and its exact results.
+ * than it saves below this, so smaller systems keep accumulate_row() and its exact results.
  */
 inline constexpr std::size_t min_softened_row_bodies = 8;
 
@@ -128,7 +133,7 @@ inline constexpr std::size_t min_softened_row_bodies = 8;
  * Softening keeps s² = |d|² + ε² above zero, so no pair can be singular. Without that check the
  * loop has no early exit, and the compiler can evaluate several pairs at once with SIMD.
  *
- * Body j receives one update per pass, in the same order as accumulate_pair(). Body i receives
+ * Body j receives one update per pass, in the same order as accumulate_row(). Body i receives
  * a sum over all j. Adding several lanes at once changes the order of that sum, and with it the
  * last bits of the result. The pragma permits this for the arithmetic written in the loop body.
  * It does not reach into squared_magnitude() or inverse_cube(), which keep strict evaluation.
@@ -185,10 +190,7 @@ void direct_acceleration(const vec3_soa<real> &positions, std::span<const real> 
     }
     for (std::size_t i = 0; i < positions.size(); ++i)
     {
-        for (std::size_t j = i + 1; j < positions.size(); ++j)
-        {
-            detail::accumulate_pair(positions, masses, acceleration, i, j, G, eps2);
-        }
+        detail::accumulate_row(positions, masses, acceleration, i, G, eps2);
     }
 }
 } // namespace astro::nbody
