@@ -422,18 +422,6 @@ TEST_F(WriterRules, FixedExportAndExplicitOverwrite)
     EXPECT_FALSE(file.exist("statistics"));
 }
 
-/// Streaming to a file uses the same velocity default as run() and record().
-TEST_F(WriterRules, StreamedRecordingsSaveVelocitiesByDefault)
-{
-    const auto saves_velocities = [&](const nbody::run_options &options) {
-        const nbody::simulation sim(system(), ode::ode_leapfrog<double>(0.125));
-        io::hdf5(path).run(sim, {.duration = 0.25, .sampling = options, .overwrite = true});
-        return io::hdf5_reader<double>(path).metadata()->settings->velocities;
-    };
-    EXPECT_TRUE(saves_velocities({}));
-    EXPECT_FALSE(saves_velocities({.save_velocities = false}));
-}
-
 /// An impossible request is refused before any file is created.
 TEST_F(WriterRules, InvalidRequestsCreateNoFile)
 {

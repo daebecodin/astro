@@ -658,9 +658,11 @@ for the trajectory. What it does depends on the file:
 | Holds another run, an unfinished one or only particles | Throws `std::invalid_argument`, names the difference and leaves the file alone |
 
 Two runs are the same if the number type, solver settings, particles, units, gravity, sampling, start
-and end agree exactly. The end may differ by the solver's roundoff tolerance. The file must hold the
-complete start for this check. Runs saved without velocities, without the initial frame or with only
-some particles therefore throw the second time.
+and end agree exactly. The end may differ by the solver's roundoff tolerance.
+
+The file always holds the complete start, for this check and for restarts. `file.run` therefore throws
+before it integrates if the sampling leaves out velocities, the initial frame or some of the particles.
+Use `file.write(sim.run(...))` for such files, or `sim.record` with a writer if they do not fit in memory.
 
 `file.write` and `file.run` first write to `binary.partial.h5` and rename it when it is complete. An
 existing `binary.h5` can therefore never be damaged, and it is always complete. If `file.write` fails,

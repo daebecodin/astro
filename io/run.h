@@ -10,6 +10,7 @@
 #include "core/simulation/simulation.h"
 #include "files.h"
 #include "io/namespaces.h"
+#include "math/throw_if.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -39,6 +40,17 @@ template <math::floating_point R> struct run_plan
     R target;
 };
 
+/**
+ * Require a complete first frame: every particle with its position and velocity.
+ *
+ * A file without it could neither restart the run nor show later that it holds the same one.
+ */
+inline void check_complete_start(const nbody::run_options &sampling, bool every_particle)
+{
+    astro::throw_if(!sampling.initial || !sampling.save_velocities || !every_particle,
+                    "A run into a file needs its complete start: the initial frame, velocities and every particle");
+}
+
 template <math::floating_point R, class Solver>
 [[nodiscard]] run_plan<R> plan_run(const nbody::simulation<R, Solver> &sim, astro::time_input duration,
                                    nbody::run_options sampling)
@@ -49,6 +61,7 @@ template <math::floating_point R, class Solver>
     nbody::detail::resolve_endpoint<R, Solver>(endpoint);
     nbody::recorder<R> capture(std::move(sampling));
     capture.initialize(sim.system());
+    check_complete_start(capture.options(), capture.ids().size() == sim.system().particles().size());
     return {std::move(capture), endpoint, target};
 }
 
@@ -143,11 +156,8 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
     require(metadata->start_time == sim.time(), "holds a run from another start time");
     require(!metadata->interrupted && ends_as_planned(*metadata, plan), "holds an unfinished run or another duration");
 
-    /* The settings match, so from here on the request itself decides what the file can show. */
-    const bool shows_start = wanted.initial && wanted.velocities && wanted.particles.size() == wanted.system_size;
-    require(shows_start && file.frame_count() != 0,
-            "does not hold the full starting state, so it cannot be compared with this run");
-    require(starts_from(file, sim), "holds a run from other positions or velocities");
+    /* The request includes the complete start and the settings match, so the file has it as well. */
+    require(file.frame_count() != 0 && starts_from(file, sim), "holds a run from other positions or velocities");
 }
 
 /**

@@ -131,8 +131,9 @@ class hdf5
      * The run is written to `name.partial.h5` first. If it fails after its first step, the frames so
      * far stay there. The next run() then throws until `overwrite` is set or that file is removed.
      *
-     * To recognize a run, the file needs its complete start. Runs that are saved without velocities,
-     * without the initial frame or with only some of the particles therefore throw the second time.
+     * The file always holds the complete start, so it can restart the run and be recognized later.
+     * Sampling without velocities, without the initial frame or with only some of the particles
+     * therefore throws before anything is integrated. For such files, use write(sim.run(...)).
      */
     template <math::floating_point R, class Solver>
     void run(const nbody::simulation<R, Solver> &sim, hdf5_run request) const

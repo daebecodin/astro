@@ -208,13 +208,16 @@ TEST_F(FileTest, RecognizesARunByItsSampling)
     recording.run(sim, {.duration = 1, .overwrite = true});
     EXPECT_EQ(problem({.diagnostics = {.timesteps = false}}), "none");
 
-    /* These files do not hold the whole start, so nobody can tell whether it was the same. */
+    /* A file without its complete start could never be recognized, so it is not even created. */
+    const auto modified = std::filesystem::last_write_time(file);
     for (const run_options &sampling :
          {run_options{.save_velocities = false}, {.initial = false}, {.particles = {ids[0]}}})
     {
-        recording.run(sim, {.duration = 1, .sampling = sampling, .overwrite = true});
-        EXPECT_TRUE(problem(sampling).contains("full starting state"));
+        EXPECT_TRUE(problem(sampling).contains("complete start"));
+        EXPECT_THROW(recording.run(sim, {.duration = 1, .sampling = sampling, .overwrite = true}),
+                     std::invalid_argument);
     }
+    EXPECT_EQ(std::filesystem::last_write_time(file), modified);
 }
 
 /** Full steps end before or after the requested time, so the duration alone cannot identify them. */
