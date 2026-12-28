@@ -35,6 +35,14 @@ if(ASTRO_HDF5)
     target_compile_definitions(astro_hdf5 INTERFACE ASTRO_HAS_HDF5=1)
 endif()
 
+# EleFits is under the LGPL, unlike the other libraries. Only programs that link astro_fits contain it.
+option(ASTRO_FITS "Enable FITS files" OFF)
+if(ASTRO_FITS)
+    find_package(EleFits CONFIG REQUIRED)
+    add_library(astro_fits INTERFACE)
+    target_link_libraries(astro_fits INTERFACE astro EleFits::EleFits)
+endif()
+
 # Give clangd a compile command while the project is header-only.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # Exercise the minimum supported standard even with a newer Conan profile.

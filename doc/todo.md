@@ -49,6 +49,7 @@ and its tests first, then HDF5, then the plotting GUI.
 - [ ] The patched ImPlot3D package must be created on every machine that builds the GUI.
 - [ ] The csv-parser package must be created on every machine that uses Conan. Delete the recipe once
   ConanCenter has version 5.11.
+- [ ] The patched EleFits package must be created for every compiler that builds FITS files.
 
 **Rules**
 

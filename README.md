@@ -195,12 +195,19 @@ Add these options to the Conan command for the optional parts.
 | Option | Enables |
 |---|---|
 | `-o '&:with_hdf5=True'` | HDF5 storage |
+| `-o '&:with_fits=True'` | [EleFits](https://github.com/CNES/EleFits), for FITS files. The `io::fits` calls are still to come |
 | `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
 
 Plots need a patched version of ImPlot3D. Install it once, before the first build with plots.
 
 ```sh
 conan create plot/conan/implot3d --build=missing
+```
+
+FITS needs EleFits, which is not on ConanCenter. Install it once as well. It is under the LGPL 3, so read the [license notes](doc/build.md#fits) before you share a program that contains it.
+
+```sh
+conan create io/conan/elefits --build=missing
 ```
 
 To use Astro in your own CMake project, add it as a subdirectory.

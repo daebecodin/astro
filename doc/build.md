@@ -36,6 +36,27 @@ ctest --preset conan-release --output-on-failure
 ConanCenter has csv-parser only up to 5.3, so [the recipe here](../io/conan/csv-parser/conanfile.py)
 packages the newer release. One package serves every compiler, because it holds only a header.
 
+### FITS
+
+```sh
+conan create io/conan/elefits --build=missing      # once for each compiler, installs EleFits 5.3.1
+conan build . --build=missing -o '&:with_fits=True'
+```
+
+This installs [EleFits](https://github.com/CNES/EleFits) with CFITSIO and the headers of Boost, and adds the
+CMake target `astro_fits`. The `io::fits` calls are still to come, so for now the target only provides
+EleFits itself.
+
+[The recipe](../io/conan/elefits/conanfile.py) compiles EleFits without its Elements framework, which
+normally has to be installed by hand. [One patch](../io/conan/elefits/patches/astro.patch) lists every
+change and the reason for it. One of them fixes a crash when a file with tables is closed.
+
+EleFits is under the LGPL 3, unlike the other libraries. This does not matter as long as you only run your
+programs. If you give one that links `astro_fits` to others, include the license and the patch, and let them
+replace EleFits with their own version, for example by sharing your source code. Both files are in the
+`licenses` folder of the package. This is only a summary, and the license itself has the exact conditions.
+Programs that do not link `astro_fits` are not affected.
+
 ### Options
 
 Pass the options on every run. Conan does not remember them.
@@ -44,6 +65,7 @@ Pass the options on every run. Conan does not remember them.
 |---|---|---|
 | `-o '&:with_tests=False'` | on | Turns the tests off |
 | `-o '&:with_hdf5=True'` | off | HDF5 storage |
+| `-o '&:with_fits=True'` | off | [EleFits](#fits) for FITS files |
 | `-o '&:with_plots=True'` | off | Plots, the window and the plotting examples |
 | `-s build_type=Debug` | `Release` | A debug build in `build/Debug` |
 | `-pr:a <profile> -of <folder>` | `default` | Another compiler in its own folder |
@@ -102,6 +124,7 @@ The Conan options set these for you.
 | `BUILD_TESTING` | Tests | GoogleTest |
 | `ASTRO_CSV` | CSV files. Always on with Conan | csv-parser 5 |
 | `ASTRO_HDF5` | HDF5 storage | HighFive 3 and HDF5 |
+| `ASTRO_FITS` | FITS files | The patched EleFits, CFITSIO and Boost headers |
 | `ASTRO_PLOT` | Plotting headers, without a window | nothing |
 | `PLOTS_GUI` | The window, image export and plotting examples. Set `ASTRO_PLOT` too | SDL3, Dear ImGui, ImPlot and the patched ImPlot3D |
 
@@ -166,6 +189,8 @@ image export need Clang on macOS.
 ## Problems
 
 - **Conan cannot find `vincentlaucsb-csv-parser/5.11.0`.** Run `conan create io/conan/csv-parser` once.
+- **Conan cannot find `elefits/5.3.1`.** Run `conan create io/conan/elefits --build=missing` once with the
+  same profile.
 - **`from_chars` is unavailable.** With Apple's standard library, CSV files need macOS 26 or newer as
   the deployment target.
 - **A plotting program never finishes linking.** This happens with the macOS LLVM 20 toolchain. Use

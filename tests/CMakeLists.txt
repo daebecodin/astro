@@ -71,6 +71,12 @@ if(ASTRO_HDF5)
     gtest_discover_tests(hdf5_tests)
 endif()
 
+if(ASTRO_FITS)
+    add_executable(fits_tests io/fits/test_elefits.cpp)
+    target_link_libraries(fits_tests PRIVATE astro_fits GTest::gtest_main)
+    gtest_discover_tests(fits_tests)
+endif()
+
 if(ASTRO_PLOT)
     add_executable(trajectory_plot_tests plot/test_trajectory.cpp)
     target_link_libraries(trajectory_plot_tests PRIVATE astro_plots GTest::gtest_main)

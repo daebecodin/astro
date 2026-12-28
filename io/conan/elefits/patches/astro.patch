@@ -1,0 +1,96 @@
+Changes that astro makes to EleFits 5.3.1. EleFits and these changes are under the LGPL-3.0-or-later.
+
+1. An empty list has no first element, so &shape[0] is undefined for the empty image at the start of
+   every file with tables. Clang 23 then reads past the end of the memory when the file is closed.
+
+--- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/HduWrapper.hpp
++++ b/EleCfitsioWrapper/EleCfitsioWrapper/impl/HduWrapper.hpp
+@@ -20,5 +20,5 @@
+   int status = 0;
+   auto nonconst_shape = shape; // const-correctness issue
+-  fits_create_img(fptr, TypeCode<T>::bitpix(), shape.size(), &nonconst_shape[0], &status);
++  fits_create_img(fptr, TypeCode<T>::bitpix(), shape.size(), nonconst_shape.data(), &status);
+   CfitsioError::may_throw(status, fptr, "Cannot create image extension: " + name);
+   update_name(fptr, name);
+--- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/ImageWrapper.hpp
++++ b/EleCfitsioWrapper/EleCfitsioWrapper/impl/ImageWrapper.hpp
+@@ -23,5 +23,5 @@
+   Fits::Position<N> shape;
+   int status = 0;
+-  fits_get_img_size(fptr, N, &shape[0], &status);
++  fits_get_img_size(fptr, N, shape.data(), &status);
+   CfitsioError::may_throw(status, fptr, "Cannot read raster shape.");
+   return shape;
+--- a/EleCfitsioWrapper/src/lib/ImageWrapper.cpp
++++ b/EleCfitsioWrapper/src/lib/ImageWrapper.cpp
+@@ -41,5 +41,5 @@
+   fits_get_img_dim(fptr, &naxis, &status);
+   Fits::Position<-1> shape(naxis);
+-  fits_get_img_size(fptr, naxis, &shape[0], &status);
++  fits_get_img_size(fptr, naxis, shape.data(), &status);
+   CfitsioError::may_throw(status, fptr, "Cannot read raster shape");
+   return shape;
+
+2. Compile with current compilers, and with std::int64_t on macOS, where it is a long long.
+
+--- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/BintableWrapper.hpp
++++ b/EleCfitsioWrapper/EleCfitsioWrapper/impl/BintableWrapper.hpp
+@@ -71,5 +71,5 @@
+    * @brief Get the max number of rows of the columns.
+    */
+-  static void max_row_count(const std::tuple<const TColumns&...>& columns, long& count = 0) {
++  static void max_row_count(const std::tuple<const TColumns&...>& columns, long& count) {
+     count = std::max(std::get<i>(columns).row_count(), count);
+     ColumnLooperImpl<i - 1, TColumns...>::max_row_count(columns, count);
+--- a/EleCfitsioWrapper/EleCfitsioWrapper/impl/TypeWrapper.hpp
++++ b/EleCfitsioWrapper/EleCfitsioWrapper/impl/TypeWrapper.hpp
+@@ -73,4 +73,5 @@
+ DEF_TABLE_TYPE_CODE(int, TINT)
+ DEF_TABLE_TYPE_CODE(long, TLONG)
++DEF_TABLE_TYPE_CODE(long long, TLONGLONG)
+ DEF_TABLE_TYPE_CODE(float, TFLOAT)
+ DEF_TABLE_TYPE_CODE(double, TDOUBLE)
+--- a/EleFitsUtils/EleFitsUtils/impl/StringUtils.hpp
++++ b/EleFitsUtils/EleFitsUtils/impl/StringUtils.hpp
+@@ -8,4 +8,5 @@
+ 
+ #include <algorithm>
++#include <cstring>
+ 
+ namespace Euclid {
+
+3. Do without the Elements framework, which only gives the version number and a folder for help texts.
+
+--- a/EleFits/src/lib/FitsFile.cpp
++++ b/EleFits/src/lib/FitsFile.cpp
+@@ -7,5 +7,4 @@
+ #include "EleCfitsioWrapper/FileWrapper.h"
+ #include "EleFitsData/FitsError.h"
+-#include "ElementsKernel/Project.h"
+ 
+ #include <fstream>
+@@ -15,5 +14,5 @@
+ 
+ std::string version() {
+-  return Elements::Project::versionString();
++  return ELEFITS_VERSION;
+ }
+ 
+--- a/EleFitsUtils/EleFitsUtils/StringUtils.h
++++ b/EleFitsUtils/EleFitsUtils/StringUtils.h
+@@ -6,6 +6,4 @@
+ #define _ELEFITSUTILS_STRINGUTILS_H
+ 
+-#include "ElementsKernel/Auxiliary.h"
+-
+ #include <memory>
+ #include <string>
+--- a/EleFitsUtils/src/lib/StringUtils.cpp
++++ b/EleFitsUtils/src/lib/StringUtils.cpp
+@@ -31,5 +31,5 @@
+ 
+ std::string read_aux_file(const std::string& filename) {
+-  return read_file(Elements::getAuxiliaryPath(filename).string());
++  return read_file(filename);
+ }
+ 

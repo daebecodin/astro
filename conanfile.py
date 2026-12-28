@@ -6,10 +6,11 @@ class Astro(ConanFile):
     name = "astro"
     settings = "os", "compiler", "build_type", "arch"
     options = {"with_tests": [True, False], "with_hdf5": [True, False],
-               "with_plots": [True, False]}
+               "with_fits": [True, False], "with_plots": [True, False]}
     default_options = {
         "with_tests": True,
         "with_hdf5": False,
+        "with_fits": False,
         "with_plots": False,
         "highfive/*:with_eigen": False,
         "highfive/*:with_xtensor": False,
@@ -32,6 +33,9 @@ class Astro(ConanFile):
             self.requires("highfive/3.1.1")
             # HighFive's Conan recipe pins 1.14.3. Keep Astro on 1.14.6.
             self.requires("hdf5/1.14.6", override=True)
+        if self.options.with_fits:
+            # Not on ConanCenter. The recipe in io/conan/elefits packages it with some fixes.
+            self.requires("elefits/5.3.1")
 
     def layout(self):
         cmake_layout(self)
@@ -41,6 +45,7 @@ class Astro(ConanFile):
         toolchain.cache_variables["BUILD_TESTING"] = bool(self.options.with_tests)
         toolchain.cache_variables["ASTRO_CSV"] = True
         toolchain.cache_variables["ASTRO_HDF5"] = bool(self.options.with_hdf5)
+        toolchain.cache_variables["ASTRO_FITS"] = bool(self.options.with_fits)
         toolchain.cache_variables["ASTRO_PLOT"] = bool(self.options.with_plots)
         toolchain.cache_variables["PLOTS_GUI"] = bool(self.options.with_plots)
         toolchain.generate()
