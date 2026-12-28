@@ -273,6 +273,26 @@ TEST(Stage19, OrdinaryComparisonUsesIndependentClocks)
     EXPECT_EQ(drift.lines().size(), 2u);
 }
 
+/// Runs in different physical scales cannot share axes, whichever way they are added.
+TEST(Stage19, ComparisonRejectsDifferentUnits)
+{
+    using namespace astro;
+    const auto record = [](const unit_system &scales) {
+        const auto binary =
+            presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)}, scales);
+        return make_sim(binary, fixed::leapfrog(hours(1))).run(hours(2));
+    };
+    /* Both label their axes "L0" and "T0", so only the scales can tell them apart. */
+    const auto close = record(units::normalized(au(1), solar_masses(1)));
+    const auto wide = record(units::normalized(au(2), solar_masses(1)));
+    const auto plain = make_sim(presets::binary(), fixed::leapfrog(.01)).run(.02);
+    plots::comparison compare(close);
+    EXPECT_NO_THROW(compare.add("Same", close));
+    EXPECT_THROW(compare.add("Wide", wide), std::invalid_argument);
+    EXPECT_THROW(compare.reference(wide), std::invalid_argument);
+    EXPECT_THROW(compare.add("Plain", plain), std::invalid_argument);
+}
+
 TEST(Stage19, ReferenceComparisonUsesMatchingClocks)
 {
     using namespace astro;

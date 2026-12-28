@@ -31,9 +31,7 @@ template <class R = double> class comparison
             return;
         }
         const auto &[name, first, data] = runs_.front();
-        if (detail::labels(*first) != detail::labels(source) ||
-            first->has_physical_units() != source.has_physical_units() ||
-            (source.has_physical_units() && first->units() != source.units()))
+        if (detail::labels(*first) != detail::labels(source) || !astro::analysis::same_units(*first, source))
         {
             throw std::invalid_argument("Compare recordings with the same unit system");
         }

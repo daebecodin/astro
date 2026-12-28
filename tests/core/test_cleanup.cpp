@@ -8,6 +8,7 @@
 
 namespace
 {
+using astro::detail::capture_failure;
 using astro::detail::cleanup_on_failure;
 
 TEST(CleanupOnFailure, SuccessReturnsTheResultWithoutCleanup)
@@ -51,5 +52,24 @@ TEST(CleanupOnFailure, FailureCleansUpOnceAndKeepsTheException)
 TEST(CleanupOnFailure, FailingCleanupDoesNotHideTheFirstException)
 {
     EXPECT_EQ(message_after([] { throw std::logic_error("cleanup"); }), "solver");
+}
+
+TEST(CaptureFailure, SuccessHasNoMessage)
+{
+    bool ran = false;
+    EXPECT_EQ(capture_failure([&] { ran = true; }), std::nullopt);
+    EXPECT_TRUE(ran);
+}
+
+TEST(CaptureFailure, FailureReturnsItsMessage)
+{
+    EXPECT_EQ(capture_failure([] { throw std::range_error("solver"); }), "solver");
+    /* An empty message is still a failure. */
+    EXPECT_EQ(capture_failure([] { throw std::runtime_error(""); }), "");
+}
+
+TEST(CaptureFailure, OtherExceptionTypesReachTheCaller)
+{
+    EXPECT_THROW((void)capture_failure([] { throw 1; }), int);
 }
 } // namespace

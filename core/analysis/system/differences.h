@@ -17,6 +17,26 @@ template <math::floating_point R> constexpr bool same_epoch(R first, R second) n
     return std::abs(first - second) <= tolerance;
 }
 
+/**
+ * Check that two recordings store their numbers in the same units.
+ *
+ * Recordings with physical scales match when their length, mass and time scales and their unit
+ * system mode are equal. Two recordings without physical scales also match, because both hold plain
+ * numbers. A recording with scales never matches one without.
+ *
+ * This ignores display labels. Different scales can share a label such as "L0".
+ */
+template <math::floating_point R>
+[[nodiscard]] bool same_units(const nbody::trajectory<R> &first, const nbody::trajectory<R> &second)
+{
+    const bool physical = first.has_physical_units();
+    if (physical != second.has_physical_units())
+    {
+        return false;
+    }
+    return !physical || first.units() == second.units();
+}
+
 /** Per-epoch maxima of Euclidean differences in the common coordinate system. */
 template <math::floating_point R> struct state_errors
 {
@@ -33,7 +53,7 @@ state_errors<R> differences(const nbody::trajectory<R> &a, const nbody::trajecto
     {
         throw std::invalid_argument("Reference dimensions differ");
     }
-    if (a.has_physical_units() != b.has_physical_units() || (a.has_physical_units() && a.units() != b.units()))
+    if (!same_units(a, b))
     {
         throw std::invalid_argument("Reference units differ");
     }

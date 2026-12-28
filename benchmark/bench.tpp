@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "core/cleanup.h"
+
 namespace astro
 {
 /// Retain the immutable source and validate trial counts and sampling intervals.
@@ -254,8 +256,8 @@ auto bench<R>::run(time_input span) const -> std::vector<result>
             {
                 continue;
             }
-            try
-            {
+            /* A failed method keeps its message and is skipped from then on. The others still run. */
+            const auto error = astro::detail::capture_failure([&] {
                 execute(row, duration, round == warmup + trials);
                 if (round < warmup)
                 {
@@ -265,11 +267,8 @@ auto bench<R>::run(time_input span) const -> std::vector<result>
                 {
                     row.compare(baseline);
                 }
-            }
-            catch (const std::exception &error)
-            {
-                failure = error.what();
-            }
+            });
+            failure = error.value_or("");
         }
     }
     return rows;

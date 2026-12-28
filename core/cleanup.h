@@ -1,10 +1,13 @@
 /** @file
- * Run an operation that must leave nothing half finished when it throws.
+ * Run an operation that may throw: undo its partial work, or keep its error message.
  */
 #pragma once
 
 #include <concepts>
+#include <exception>
 #include <functional>
+#include <optional>
+#include <string>
 #include <utility>
 
 namespace astro::detail
@@ -37,6 +40,33 @@ decltype(auto) cleanup_on_failure(Action &&action, Cleanup &&cleanup)
         { /* The first failure is the one to report. */
         }
         throw;
+    }
+}
+
+/**
+ * Run `action` and return its error message, or an empty optional if it succeeded.
+ *
+ *     if (const auto error = capture_failure([&] { row.solve(); }))
+ *     {
+ *         row.failure = *error;
+ *     }
+ *
+ * Use it when one failure must not stop the rest of the work, such as one method in a benchmark.
+ * Use cleanup_on_failure() when the caller still has to see the exception.
+ *
+ * - An exception with no text returns an empty string, which still differs from success.
+ * - Only std::exception and its derived types are captured. Anything else reaches the caller.
+ */
+template <std::invocable Action> [[nodiscard]] std::optional<std::string> capture_failure(Action &&action)
+{
+    try
+    {
+        std::invoke(std::forward<Action>(action));
+        return std::nullopt;
+    }
+    catch (const std::exception &error)
+    {
+        return error.what();
     }
 }
 } // namespace astro::detail

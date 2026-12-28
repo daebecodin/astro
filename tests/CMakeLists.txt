@@ -19,6 +19,7 @@ add_executable(ode_tests
     core/ode/test_gr_15.cpp
     core/ode/test_adams_bashforth.cpp
     core/ode/test_whfast.cpp
+    math/test_throw_if.cpp
     math/numeric/test_numerical.cpp
     math/statistics/test_distribution.cpp
     core/physics/gravity/test_gravity.cpp
@@ -28,6 +29,7 @@ add_executable(ode_tests
     core/physics/orbit/test_quantity_orbit.cpp
     core/physics/mechanics/test_mechanics.cpp
     core/analysis/system/test_conservation.cpp
+    core/analysis/system/test_differences.cpp
     core/analysis/system/test_measurements.cpp
     core/analysis/orbit/test_orbital.cpp
     math/storage/test_vec3_soa.cpp

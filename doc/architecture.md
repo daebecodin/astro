@@ -56,6 +56,13 @@ These decisions can evolve. Ask the project owner for approval before changing t
 - Write one chained setter with an explicit object parameter instead of a pair
   of `&` and `&&` overloads, and finish it with
   [chain](../plot/detail/chain.h).
+- Check a precondition with `throw_if(problem, "message")` from
+  [math/throw_if.h](../math/throw_if.h). Keep an `if` for messages built at
+  runtime and inside force and integrator loops. When one failure must not stop
+  the rest of the work, use `capture_failure` from
+  [core/cleanup.h](../core/cleanup.h).
+- Build a third-party flag mask from a list of settings with
+  [combine_flags](../plot/detail/flags.h).
 - Use named predicates for validation and `constexpr` where appropriate. Check
   dimensions, numerical conversions and size narrowing before use.
 - Document public interfaces with Doxygen. For scientific calculations, state
