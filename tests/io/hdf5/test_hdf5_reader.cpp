@@ -69,25 +69,26 @@ TEST_F(FileTest, CreatesAndReusesAnExactRecording)
     const io::hdf5 recording(file);
     EXPECT_FALSE(recording.exists());
     const auto source = system();
-    const auto first = recording.load_or_run(source, fixed::leapfrog(.125), .3);
-    ASSERT_TRUE(recording.exists());
-    ASSERT_EQ(first.frame_count(), 4u);
-    EXPECT_DOUBLE_EQ(first.time(3), .3);
+    const auto original = make_sim(source, fixed::leapfrog(.125));
+    recording.run(original, {.duration = .3});
+    EXPECT_EQ(original.time(), 0) << "The simulation itself stays where it is";
+    EXPECT_FALSE(std::filesystem::exists(io::detail::partial_path(file)));
+    const auto reused = recording.read();
+    ASSERT_EQ(reused.frame_count(), 4u);
+    EXPECT_DOUBLE_EQ(reused.time(3), .3);
     const auto modified = std::filesystem::last_write_time(file);
-    const auto reused = recording.load_or_run(source, fixed::leapfrog(.125), .3);
-    EXPECT_EQ(reused.frame_count(), first.frame_count());
-    EXPECT_EQ(reused.time(3), first.time(3));
+    recording.run(original, {.duration = .3});
     EXPECT_EQ(std::filesystem::last_write_time(file), modified);
 
     const auto sim = make_sim(recording.load(), adaptive::dopri54(.01, {.rtol = 1e-10, .atol = 1e-12}));
     EXPECT_EQ(sim.time(), 0);
     EXPECT_EQ(sim.softening(), .25);
-    EXPECT_EQ(make_sim(recording.load(3), fixed::rk4(.1)).time(), .3);
+    EXPECT_EQ(make_sim(recording.load({.index = 3}), fixed::rk4(.1)).time(), .3);
 
     /* A file prints the same text as the trajectory that it holds. */
     std::ostringstream from_file, from_memory;
     io::print(recording, {.output = &from_file});
-    io::print(recording, 3, {.output = &from_file});
+    io::print(recording, {.index = 3, .format = {.output = &from_file}});
     io::print(reused, {.output = &from_memory});
     io::print(reused, 3, {.output = &from_memory});
     EXPECT_EQ(from_file.str(), from_memory.str());
@@ -142,31 +143,149 @@ TEST_F(FileTest, FailedWritesLeaveNoPartialFile)
     recording.write(history);
     EXPECT_THROW(recording.write(broken), std::filesystem::filesystem_error);
     const io::hdf5_reader<> reader(file);
-    HighFive::SilenceHDF5 quiet;
-    EXPECT_THROW(recording.write(broken, {.overwrite = true}), HighFive::FileException) << "The file is still open";
-    EXPECT_EQ(recording.read().frame_count(), history.frame_count());
+    EXPECT_THROW(recording.write(broken, {.overwrite = true}), std::invalid_argument);
+    EXPECT_EQ(recording.read().frame_count(), history.frame_count()) << "The previous file stays";
+    EXPECT_FALSE(std::filesystem::exists(io::detail::partial_path(file)));
+
+    /* The new file replaces the name only, so an open reader keeps the old contents. */
+    recording.write(sim.run(.05), {.overwrite = true});
+    EXPECT_EQ(recording.read().frame_count(), 6u);
+    EXPECT_EQ(reader.frame(10).time, history.time(10));
 }
 
-/// record() saves the same frames as load_or_run(), so a streamed file can be reused later.
-TEST_F(FileTest, StreamedFilesCanBeReused)
+/** The name of a file can be a link, and its permissions can forbid any change. */
+TEST_F(FileTest, OverwritingRespectsLinksAndPermissions)
+{
+    const auto link = file.parent_path() / (file.stem().string() + "-link.h5");
+    const io::hdf5 recording(file), linked(link);
+    recording.write(presets::binary());
+    std::filesystem::create_symlink(file, link);
+    linked.run(make_sim(presets::binary(), fixed::leapfrog(.01)), {.duration = .1, .overwrite = true});
+    EXPECT_TRUE(std::filesystem::is_symlink(link));
+    EXPECT_EQ(recording.read().frame_count(), 11u);
+    std::filesystem::remove(link);
+
+    using std::filesystem::perms;
+    std::filesystem::permissions(file, perms::owner_read);
+    if (!std::fstream(file, std::ios::in | std::ios::out)) /* An administrator can write anyway. */
+    {
+        EXPECT_THROW(recording.write(presets::binary(), {.overwrite = true}), std::filesystem::filesystem_error);
+        EXPECT_EQ(recording.read().frame_count(), 11u);
+    }
+    std::filesystem::permissions(file, perms::owner_all);
+}
+
+/** The same options find the saved run again. Any other choice of frames is another recording. */
+TEST_F(FileTest, RecognizesARunByItsSampling)
 {
     const io::hdf5 recording(file);
-    const auto source = system();
-    const auto method = fixed::leapfrog(.125);
-    auto sim = astro::make_sim(source, method);
-    recording.record(sim, .3);
-    EXPECT_EQ(sim.time(), .3);
-    const auto modified = std::filesystem::last_write_time(file);
-    const auto reused = recording.load_or_run(source, method, .3);
-    EXPECT_EQ(reused.frame_count(), 4u);
-    EXPECT_EQ(reused.time(3), .3);
-    EXPECT_EQ(std::filesystem::last_write_time(file), modified);
+    const auto sim = make_sim(presets::binary(), fixed::leapfrog(.01));
+    const auto ids = sim.system().particles().ids();
+    const auto problem = [&](const run_options &sampling) {
+        const auto error = common::capture_failure([&] { recording.run(sim, {.duration = 1, .sampling = sampling}); });
+        return error.value_or("none");
+    };
+    const std::vector<run_options> choices{{},
+                                           {.save = every_steps(2)},
+                                           {.save = every(.1)},
+                                           {.save = at_times({.2, .7})},
+                                           {.particles = {ids[1], ids[0]}},
+                                           {.final = false},
+                                           {.diagnostics = {.save_every = 5}},
+                                           {.diagnostics = {.save_every = 5, .timesteps = false}}};
+    for (const auto &saved : choices)
+    {
+        recording.run(sim, {.duration = 1, .sampling = saved, .overwrite = true});
+        const auto modified = std::filesystem::last_write_time(file);
+        for (const auto &wanted : choices)
+        {
+            EXPECT_TRUE(problem(wanted).contains(saved == wanted ? "none" : "holds a run"));
+        }
+        EXPECT_EQ(std::filesystem::last_write_time(file), modified);
+    }
 
-    /* An existing file is refused before the simulation moves. */
-    EXPECT_THROW(recording.record(sim, .3), std::filesystem::filesystem_error);
-    EXPECT_EQ(sim.time(), .3);
-    recording.record(sim, .3, {}, {.overwrite = true});
-    EXPECT_EQ(make_sim(recording.load(), method).time(), .3);
+    /* Without step data, the choice of its columns has no effect. */
+    recording.run(sim, {.duration = 1, .overwrite = true});
+    EXPECT_EQ(problem({.diagnostics = {.timesteps = false}}), "none");
+
+    /* These files do not hold the whole start, so nobody can tell whether it was the same. */
+    for (const run_options &sampling :
+         {run_options{.save_velocities = false}, {.initial = false}, {.particles = {ids[0]}}})
+    {
+        recording.run(sim, {.duration = 1, .sampling = sampling, .overwrite = true});
+        EXPECT_TRUE(problem(sampling).contains("full starting state"));
+    }
+}
+
+/** Full steps end before or after the requested time, so the duration alone cannot identify them. */
+TEST_F(FileTest, RecognizesARunByItsEndpoint)
+{
+    using enum endpoint;
+    const io::hdf5 recording(file);
+    const auto sim = make_sim(system(), fixed::leapfrog(.125));
+    for (const auto saved : {exact, fixed_step_before, fixed_step_after})
+    {
+        recording.run(sim, {.duration = .3, .sampling = {.endpoint = saved}, .overwrite = true});
+        for (const auto wanted : {exact, fixed_step_before, fixed_step_after})
+        {
+            const auto error = common::capture_failure(
+                [&] { recording.run(sim, {.duration = .3, .sampling = {.endpoint = wanted}}); });
+            EXPECT_EQ(error.has_value(), saved != wanted);
+        }
+    }
+}
+
+/** A run that fails after some steps keeps them under its temporary name and never touches the old file. */
+TEST_F(FileTest, UnfinishedRunsKeepTheirFramesAndTheOldFile)
+{
+    particle::particle_batch<double> bodies(units::normalized());
+    bodies.add({"A", 1, 0, {-1, 0, 0}, {1, 0, 0}});
+    bodies.add({"B", 1, 0, {1, 0, 0}, {-1, 0, 0}});
+    const auto collision = make_sim(bodies, fixed::euler(1));
+    const auto good = make_sim(presets::binary(), fixed::leapfrog(.01));
+    const io::hdf5 recording(file), partial(io::detail::partial_path(file));
+
+    EXPECT_THROW(recording.run(collision, {.duration = 5}), std::domain_error);
+    EXPECT_FALSE(recording.exists());
+    ASSERT_TRUE(partial.exists());
+    EXPECT_EQ(partial.read().frame_count(), 2u);
+    EXPECT_TRUE(partial.read().metadata()->interrupted);
+
+    /* Only `overwrite` gives up these frames, for write() as well. */
+    const auto refused = common::capture_failure([&] { recording.run(good, {.duration = 1}); });
+    EXPECT_TRUE(refused.value_or("").contains("An earlier write was stopped")) << "The message says what to do";
+    EXPECT_THROW(recording.write(bodies), std::filesystem::filesystem_error);
+    EXPECT_EQ(partial.read().frame_count(), 2u);
+    recording.run(good, {.duration = 1, .overwrite = true});
+    EXPECT_FALSE(partial.exists());
+
+    EXPECT_THROW(recording.run(collision, {.duration = 5, .overwrite = true}), std::domain_error);
+    EXPECT_EQ(recording.read().frame_count(), 101u);
+    EXPECT_NO_THROW(recording.run(good, {.duration = 1})) << "The finished run is still there";
+    std::filesystem::remove(io::detail::partial_path(file));
+
+    /* Under its real name, an unfinished run is refused as well. */
+    nbody::trajectory<double> interrupted = make_sim(bodies, fixed::euler(1)).run(1);
+    auto summary = *interrupted.metadata();
+    summary.interrupted = true;
+    interrupted.set_metadata(summary);
+    recording.write(interrupted, {.overwrite = true});
+    EXPECT_THROW(recording.run(collision, {.duration = 1}), std::invalid_argument);
+}
+
+/** A double run must not end up with the rounded results of a float run. */
+TEST_F(FileTest, NumberTypesAreDifferentRuns)
+{
+    const io::hdf5 recording(file);
+    const auto run = [&]<class R>(R step) {
+        particle::particle_batch<R> bodies(units::normalized());
+        bodies.add({"A", 1, 0, {1, 0, 0}, {0, .5, 0}});
+        bodies.add({"B", 1, 0, {-1, 0, 0}, {0, -.5, 0}});
+        recording.run(make_sim(bodies, nbody::method<ode::ode_leapfrog<R>>(step)), {.duration = 1});
+    };
+    run(.125f);
+    EXPECT_NO_THROW(run(.125f));
+    EXPECT_THROW(run(.125), std::invalid_argument);
 }
 
 TEST_F(FileTest, RejectsConflictsWithoutReplacingTheFile)
@@ -174,16 +293,31 @@ TEST_F(FileTest, RejectsConflictsWithoutReplacingTheFile)
     const io::hdf5 recording(file.string());
     const auto binary = presets::binary();
     const auto method = fixed::leapfrog(.01);
-    const auto original = recording.load_or_run(binary, method, 20);
-    EXPECT_THROW((void)recording.load_or_run(binary, method, 21), std::invalid_argument);
-    EXPECT_THROW((void)recording.load_or_run(binary, fixed::rk4(.01), 20), std::invalid_argument);
-    EXPECT_THROW((void)recording.load_or_run(binary, fixed::leapfrog(.02), 20), std::invalid_argument);
-    const initial_conditions softened{binary, 0, {.softening = .01}};
-    EXPECT_THROW((void)recording.load_or_run(softened, method, 20), std::invalid_argument);
-    const auto other = presets::binary({"A", .5}, {"B", .5}, {.semi_major_axis = 2});
-    EXPECT_THROW((void)recording.load_or_run(other, method, 20), std::invalid_argument);
-    EXPECT_EQ(recording.read().frame_count(), original.frame_count());
-    EXPECT_EQ(recording.load_or_run(binary, method, 20).frame_count(), original.frame_count());
+    const auto sim = make_sim(binary, method);
+    recording.run(sim, {.duration = 20});
+    const auto modified = std::filesystem::last_write_time(file);
+    const auto refuse = [&](const auto &other, std::string_view reason, double duration = 20) {
+        const auto error = common::capture_failure([&] { recording.run(other, {.duration = duration}); });
+        EXPECT_TRUE(error.value_or("").contains(reason)) << error.value_or("accepted");
+    };
+    refuse(sim, "another duration", 21);
+    refuse(make_sim(binary, fixed::rk4(.01)), "another integrator");
+    refuse(make_sim(binary, fixed::leapfrog(.02)), "other solver settings");
+    refuse(make_sim(initial_conditions{binary, 0, {.softening = .01}}, method), "gravity settings");
+    refuse(make_sim(initial_conditions{binary, 1}, method), "another start time");
+    refuse(make_sim(presets::binary({"A", .5}, {"B", .5}, {.semi_major_axis = 2}), method), "other positions");
+    refuse(make_sim(presets::binary({"A", .5}, {"C", .5}), method), "other particles");
+
+    /* Only the velocity of the first particle differs. */
+    const auto &[positions, velocities] = binary.initial_state();
+    auto faster = particle::particle_batch<double>::restore(binary.resolved_units(), binary.ids(), [&](std::size_t i) {
+        const auto speed = i == 0 ? 2 * velocities.at(i) : velocities.at(i);
+        return particle::particle<double>{binary.names()[i], binary.masses()[i], binary.radii()[i], positions.at(i),
+                                          speed};
+    });
+    refuse(make_sim(faster, method), "or velocities");
+    EXPECT_NO_THROW(recording.run(sim, {.duration = 20}));
+    EXPECT_EQ(std::filesystem::last_write_time(file), modified);
 }
 
 TEST_F(FileTest, ChecksPhysicalDurationAndAdaptiveTolerances)
@@ -191,52 +325,46 @@ TEST_F(FileTest, ChecksPhysicalDurationAndAdaptiveTolerances)
     const io::hdf5 recording(file);
     const auto binary = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)}, {.semi_major_axis = au(2)},
                                         units::astronomical);
-    const auto method = adaptive::dopri54(hours(1), {.rtol = 1e-9, .atol = 1e-12});
-    const auto first = recording.load_or_run(binary, method, days(1));
-    EXPECT_EQ(recording.load_or_run(binary, method, hours(24)).frame_count(), first.frame_count());
-    const auto different = adaptive::dopri54(hours(1), {.rtol = 1e-8, .atol = 1e-12});
-    EXPECT_THROW((void)recording.load_or_run(binary, different, days(1)), std::invalid_argument);
+    const auto sim = make_sim(binary, adaptive::dopri54({.dt = hours(1), .rtol = 1e-9, .atol = 1e-12}));
+    recording.run(sim, {.duration = days(1)});
+    EXPECT_NO_THROW(recording.run(sim, {.duration = hours(24)}));
+    const auto different = make_sim(binary, adaptive::dopri54({.dt = hours(1), .rtol = 1e-8, .atol = 1e-12}));
+    EXPECT_THROW(recording.run(different, {.duration = days(1)}), std::invalid_argument);
 }
 
 TEST_F(FileTest, OversizedInitialStepCannotHideADifferentDuration)
 {
-    const auto binary = presets::binary();
-    const auto check = [&](const std::string &path, auto method) {
-        const io::hdf5 recording(path);
-        const auto original = recording.load_or_run(binary, method, 1);
-        EXPECT_THROW((void)recording.load_or_run(binary, method, 2), std::invalid_argument);
-        EXPECT_EQ(recording.load_or_run(binary, method, 1).frame_count(), original.frame_count());
+    const io::hdf5 recording(file);
+    const auto check = [&](const auto &method) {
+        const auto sim = make_sim(presets::binary(), method);
+        recording.run(sim, {.duration = 1, .overwrite = true});
+        EXPECT_THROW(recording.run(sim, {.duration = 2}), std::invalid_argument);
+        EXPECT_NO_THROW(recording.run(sim, {.duration = 1}));
     };
-    check(file.string(), fixed::leapfrog(1e14));
-    std::filesystem::remove(file);
-    check(file.string(), adaptive::dopri54(1e14));
+    check(fixed::leapfrog(1e14));
+    check(adaptive::dopri54(1e14));
 }
 
 TEST_F(FileTest, ZeroStepRecordingNeverSatisfiesADuration)
 {
     const io::hdf5 recording(file.string());
-    const auto binary = presets::binary();
-    const auto method = fixed::leapfrog(1e14);
-    const auto history = make_sim(binary, method).run(1, {.endpoint = ode::endpoint::fixed_step_nearest});
+    auto sim = make_sim(presets::binary(), fixed::leapfrog(1e14));
+    const auto history = sim.run(1, {.endpoint = ode::endpoint::fixed_step_nearest});
     ASSERT_EQ(history.frame_count(), 1u);
     recording.write(history);
-    EXPECT_THROW((void)recording.load_or_run(binary, method, 1), std::invalid_argument);
+    EXPECT_THROW(recording.run(sim, {.duration = 1}), std::invalid_argument);
 }
 
 /// Full steps reproduce the accumulated endpoint of recordings made before solves landed on the target.
 TEST_F(FileTest, ReusesARecordingThatStopsWithinRoundoff)
 {
     const io::hdf5 recording(file.string());
-    const auto binary = presets::binary();
-    const auto method = fixed::leapfrog(.01);
-    const auto history = make_sim(binary, method).run(3, {.endpoint = ode::endpoint::fixed_step_nearest});
-    const auto last = history.frame_count() - 1;
-    ASSERT_NE(history.time(last), 3);
-    recording.write(history);
-    const auto reused = recording.load_or_run(binary, method, 3);
-    EXPECT_EQ(reused.frame_count(), history.frame_count());
-    EXPECT_EQ(reused.time(last), history.time(last));
-    EXPECT_THROW((void)recording.load_or_run(binary, method, 3.01), std::invalid_argument);
+    const auto sim = make_sim(presets::binary(), fixed::leapfrog(.01));
+    recording.run(sim, {.duration = 3, .sampling = {.endpoint = ode::endpoint::fixed_step_nearest}});
+    const auto history = recording.read();
+    ASSERT_NE(history.time(history.frame_count() - 1), 3);
+    EXPECT_NO_THROW(recording.run(sim, {.duration = 3}));
+    EXPECT_THROW(recording.run(sim, {.duration = 3.01}), std::invalid_argument);
 }
 
 /// Coincident bodies fail on the first force evaluation, so a file error proves that no step ran.
@@ -246,15 +374,17 @@ TEST_F(FileTest, UnusablePathFailsBeforeIntegrating)
     bodies.add({"A", 1, 0, {1, 0, 0}, {}});
     bodies.add({"B", 1, 0, {1, 0, 0}, {}});
     const auto method = fixed::leapfrog(.01);
+    const auto broken = make_sim(bodies, method);
     const io::hdf5 missing(file / "missing.h5");
-    EXPECT_THROW((void)missing.load_or_run(bodies, method, 1), std::filesystem::filesystem_error);
+    EXPECT_THROW(missing.run(broken, {.duration = 1}), std::filesystem::filesystem_error);
     EXPECT_FALSE(missing.exists());
 
-    /* A failed run leaves the path free for the next attempt. */
+    /* A run without a single step leaves nothing, so the next attempt needs no `overwrite`. */
     const io::hdf5 recording(file);
-    EXPECT_THROW((void)recording.load_or_run(bodies, method, 1), std::domain_error);
+    EXPECT_THROW(recording.run(broken, {.duration = 1}), std::domain_error);
     EXPECT_FALSE(recording.exists());
-    EXPECT_EQ(recording.load_or_run(presets::binary(), method, 1).frame_count(), recording.read().frame_count());
+    recording.run(make_sim(presets::binary(), method), {.duration = 1});
+    EXPECT_EQ(recording.read().frame_count(), 101u);
 }
 
 TEST_F(FileTest, DistinguishesInitialConditionsFromACompletedRecording)
@@ -264,7 +394,7 @@ TEST_F(FileTest, DistinguishesInitialConditionsFromACompletedRecording)
     recording.write(binary);
     const auto sim = make_sim(recording.load(), fixed::leapfrog(.01));
     EXPECT_EQ(sim.time(), 0);
-    EXPECT_THROW((void)recording.load_or_run(binary, fixed::leapfrog(.01), 20), std::invalid_argument);
+    EXPECT_THROW(recording.run(sim, {.duration = 20}), std::invalid_argument);
     EXPECT_EQ(recording.read().frame_count(), 1u);
 }
 
@@ -769,7 +899,7 @@ TEST(InitialState, RoundTripAndSelectedRestart)
     const auto history = sim.run(years(1000), {.initial = false});
     file.write(history, {.overwrite = true});
     EXPECT_THROW((void)file.load(), std::invalid_argument);
-    const auto resumed = make_sim(file.load(0), fixed::leapfrog(years(10)));
+    const auto resumed = make_sim(file.load({.index = 0}), fixed::leapfrog(years(10)));
     EXPECT_EQ(resumed.time(), history.time(0));
     file.write(sim.run(.01, {.save_velocities = false}), {.overwrite = true});
     EXPECT_THROW((void)file.load(), std::invalid_argument);
@@ -784,5 +914,41 @@ TEST(InitialState, RoundTripAndSelectedRestart)
     const auto &[positions, velocities] = restored.particles.initial_state();
     EXPECT_EQ(positions.at(0), (vec3<double>{}));
     EXPECT_EQ(velocities.at(0), (vec3<double>{}));
+    std::filesystem::remove(path);
+}
+
+/** The epoch and the softening are plain numbers in the units of the file, so they need converting too. */
+TEST(InitialState, LoadsInOtherUnits)
+{
+    using namespace astro;
+    const auto path =
+        std::filesystem::temp_directory_path() / ("astro-units-" + std::to_string(std::random_device{}()) + ".h5");
+    const io::hdf5 file(path);
+    const auto binary = presets::binary({"A", solar_masses(1), au(.01)}, {"B", solar_masses(.5)},
+                                        {.semi_major_axis = au(2)}, units::astronomical);
+    const initial_conditions start{binary, years(3), {.softening = au(.01)}};
+    file.run(make_sim(start, fixed::leapfrog(days(1))), {.duration = days(5)});
+
+    const auto state = file.load(units::si);
+    EXPECT_EQ(state.particles.resolved_units(), units::si);
+    auto native = make_sim(file.load(), fixed::leapfrog(days(1)));
+    auto metric = make_sim(state, fixed::leapfrog(days(1)));
+    EXPECT_NEAR(metric.time() / seconds(years(3)).value(), 1, 1e-14);
+    EXPECT_NEAR(metric.softening() / meters(au(.01)).value(), 1, 1e-14);
+    EXPECT_NEAR(state.particles.radii()[0] / meters(au(.01)).value(), 1, 1e-14);
+    EXPECT_NEAR(state.particles.masses()[1] / kilograms(solar_masses(.5)).value(), 1, 1e-14);
+
+    /* The same physics gives the same orbit. */
+    native.solve(years(1));
+    metric.solve(years(1));
+    EXPECT_NEAR(metric.state().pos.x[0] / meters(au(native.state().pos.x[0])).value(), 1, 1e-10);
+
+    const auto later = file.load(units::si, {.index = 5});
+    EXPECT_NEAR(make_sim(later, fixed::leapfrog(days(1))).time() / seconds(years(3) + days(5)).value(), 1, 1e-14);
+    const auto unchanged = file.load(units::astronomical);
+    EXPECT_EQ(unchanged.particles.initial_state().pos, file.load().particles.initial_state().pos);
+
+    file.write(presets::binary(), {.overwrite = true});
+    EXPECT_THROW((void)file.load(units::si), std::invalid_argument) << "Plain numbers have no units to convert";
     std::filesystem::remove(path);
 }

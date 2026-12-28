@@ -5,13 +5,14 @@
 #include "io.h"
 #include "plot.h"
 
-/// Create the reference recording once and reuse its initial conditions.
+/// Run the reference once, then reuse its file and its initial conditions.
 int main()
 {
     using namespace astro;
 
     const io::hdf5 file("binary.h5");
-    const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
+    file.run(make_sim(presets::binary(), fixed::leapfrog(.01)), {.duration = 20});
+    const auto reference = file.read();
     io::print(file.load());
 
     auto dopri = make_sim(file.load(), adaptive::dopri54({

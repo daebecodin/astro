@@ -186,24 +186,39 @@ template <math::floating_point real = double> class hdf5_writer
 namespace detail
 {
 /**
- * Create a file and let `write(writer)` fill it. A failure leaves no partial file behind.
+ * Create a file and let `write(writer)` fill it. A failure leaves no partial file behind, and an
+ * existing file stays as it was.
  *
- * Creating the writer is not part of the guarded action. If that fails, the path may belong to an
- * existing file, which must stay.
+ * `bytes` is the expected size, or zero if it is unknown. It is checked before anything is created.
  */
-template <class R> void save_hdf5(const std::filesystem::path &path, hdf5_options options, const auto &write)
+template <class R>
+void save_hdf5(const std::filesystem::path &path, hdf5_options options, std::uintmax_t bytes, const auto &write)
 {
-    std::optional<hdf5_writer<R>> file(std::in_place, path, options);
+    const unfinished_file file(path, options.overwrite);
+    check_new_file(file.path(), bytes, options.overwrite);
+    std::optional<hdf5_writer<R>> writer(std::in_place, file.path(), options);
     const auto save = [&] {
-        write(*file);
-        file->close();
+        write(*writer);
+        writer->close();
+        file.finish();
     };
     const auto remove_partial_file = [&] {
         /* The writer has to release the file before it can be removed. */
-        file.reset();
-        std::filesystem::remove(path);
+        writer.reset();
+        file.remove();
     };
     astro::detail::cleanup_on_failure(save, remove_partial_file);
+}
+
+/**
+ * Save a complete trajectory. With compression its size is unknown, so the writer checks the space
+ * for one batch at a time.
+ */
+template <class R>
+void write_file(const std::filesystem::path &path, const nbody::trajectory<R> &history, hdf5_options options)
+{
+    const auto bytes = options.compression ? 0 : recording_bytes(history);
+    save_hdf5<R>(path, options, bytes, [&](auto &file) { file.write(history); });
 }
 } // namespace detail
 } // namespace io

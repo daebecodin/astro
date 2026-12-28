@@ -47,8 +47,8 @@ void write_state(const std::filesystem::path &path, const particle::particle_bat
                                .velocities = true,
                                .initial = true,
                                .final = true});
-    check_new_file(path, frames_bytes<R>(1, bodies.size(), true) + settings_bytes(*settings), options.overwrite);
-    save_hdf5<R>(path, options, [&](auto &file) {
+    const auto bytes = frames_bytes<R>(1, bodies.size(), true) + settings_bytes(*settings);
+    save_hdf5<R>(path, options, bytes, [&](auto &file) {
         file.initialize(bodies.ids(), true);
         file.append(time, bodies.initial_state());
         file.set_metadata({settings, time, time, {}, 1, false});

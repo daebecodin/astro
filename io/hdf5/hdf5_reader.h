@@ -128,6 +128,12 @@ template <math::floating_point real = double> class hdf5_reader
     {
         return frames_;
     }
+
+    /** Bytes of one stored number. A double reader also opens files that were saved as float. */
+    [[nodiscard]] std::size_t number_size() const
+    {
+        return datasets_.times.getDataType().getSize();
+    }
     [[nodiscard]] std::size_t particle_count() const noexcept
     {
         return ids_.size();

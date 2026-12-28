@@ -404,7 +404,7 @@ because a shortened step in every part of a run hurts methods that reuse earlier
 Adams–Bashforth. Pass `endpoint::exact` as the last argument to change that.
 
 [run_options](../core/simulation/recording/run_options.h) holds the settings for `sim.run()`,
-`sim.run_steps()`, `recorder` and `io::hdf5::record()`.
+`sim.run_steps()`, `recorder` and `io::hdf5::run()`.
 
 | `run_options` field | Default | Behavior |
 |---|---|---|
@@ -573,9 +573,10 @@ Use `flush()` for intermediate manual output and `close()` to report pending wri
 
 HDF5 1.14 crashes the program if a write fails on a full disk. The writer therefore [checks the free space](../io/hdf5/disk_space.h) before it opens a file and before every write. If the data and a reserve of 16 MiB do not fit, it throws `std::filesystem::filesystem_error` with the code `std::errc::no_space_on_device`. Opening a new file needs twice that reserve. What happens to the file depends on the call:
 
-- `file.write(data)` checks the complete size first. Nothing is written, and `overwrite` leaves the previous recording intact.
-- `file.record()` and compressed trajectories are checked one batch at a time. The frames written so far stay readable, but the run settings are missing.
-- `file.load_or_run()` checks the reserve before it integrates and removes a partial file.
+- `file.write(data)` checks the complete size first, so nothing is written. A compressed trajectory is checked one batch at a time, and the partial file is removed.
+- `file.run()` checks the reserve before it integrates and then one batch at a time. The frames written so far stay readable in the partial file, but the run settings can be missing.
+
+In both cases an existing file stays as it was. With `overwrite`, the disk needs room for the old and the new file at the same time.
 
 Another program can still fill the disk between a check and the write that follows it.
 
@@ -618,43 +619,57 @@ Link `astro_hdf5` to enable `io::hdf5` in `io.h`. Paths accept
 
 | Call | What it does |
 |---|---|
-| `file.load_or_run(source, method, duration)` | Return the saved run, or integrate once and save it |
-| `file.record(sim, duration, options)` | Advance a simulation and write its frames straight to disk |
+| `file.run(sim, {.duration = years(2)})` | Integrate straight into the file, or do nothing if it already holds this run |
 | `file.write(data)` | Save particles, initial conditions or a trajectory |
 | `file.read()` | Read the whole trajectory |
-| `file.load()`, `file.load(5)` | Load the start or one saved frame for a restart |
+| `file.load()`, `file.load({.index = 5})` | Load the start or one saved frame for a restart |
+| `file.load(units::si)`, `file.load(units::si, {.index = 5})` | The same in other units |
 | `file.exists()` | Check for the file |
-| `io::print(file)`, `io::print(file, 5)` | Print the summary or one saved frame |
+| `io::print(file)`, `io::print(file, {.index = 5})` | Print the summary or one saved frame |
 
 ```cpp
 using namespace astro;
 const io::hdf5 file("binary.h5");
-const auto reference = file.load_or_run(presets::binary(), fixed::leapfrog(.01), 20);
+file.run(make_sim(presets::binary(), fixed::leapfrog(.01)), {.duration = 20});
+const auto reference = file.read();
 io::print(file.load());
 auto dp = make_sim(file.load(), adaptive::dopri54({.dt = .01, .rtol = 1e-10, .atol = 1e-12}));
 const auto history = dp.run(20, {.save = every(.01)});
-auto restart = make_sim(file.load(5), fixed::leapfrog(.01));
+auto restart = make_sim(file.load({.index = 5}), fixed::leapfrog(.01));
 ```
 
-`file.load_or_run(source, method, duration)` accepts a batch, shared system or initial
-conditions. If the path is missing, it integrates to the requested endpoint with
-the exact endpoint policy and saves every accepted step with velocities. It returns
-the complete trajectory in memory. For large runs, use
-`file.record(sim, duration, options)`. It also ends at the requested time by default.
-Set `endpoint` in the options to keep full steps:
-`file.record(sim, duration, {.endpoint = endpoint::fixed_step_nearest})`.
+`file.run` takes these named settings. Only `.duration` is required.
 
-For an existing file, the wrapper checks the system, particle order and initial
-state, units, gravity, solver settings, recording cadence and time bounds. It
-compares the recorded endpoint with the requested target using the solver's
-roundoff tolerance, scaled by the last recorded step. It reuses a matching
-trajectory without integrating again. An incomplete or conflicting recording
-raises an exception and remains untouched.
+| Setting | Default | Meaning |
+|---|---|---|
+| `.duration` | | How long to integrate from the current time of `sim` |
+| `.sampling` | Every accepted step, exact end | The [run options](#recording-trajectories), such as `{.save = every(days(10))}` |
+| `.compression` | 0 | The gzip level, up to 9 |
+| `.overwrite` | `false` | Run again and replace the file, whatever it holds |
+| `.flush_on_record` | `true` | See [HDF5 output](#hdf5-output) |
 
-For a new recording, the wrapper checks that the file can be created before it
-integrates. If `file.load_or_run()` or `file.write()` fails while writing, it removes the
-partial file and rethrows the error. An interrupted `file.record()` keeps the frames that
-it has already saved.
+It uses a copy of the simulation, so `sim` does not move, and it returns nothing. Call `file.read()`
+for the trajectory. What it does depends on the file:
+
+| The file | Without `.overwrite` |
+|---|---|
+| Is missing | Runs and writes the file |
+| Holds the same finished run | Does nothing |
+| Holds another run, an unfinished one or only particles | Throws `std::invalid_argument`, names the difference and leaves the file alone |
+
+Two runs are the same if the number type, solver settings, particles, units, gravity, sampling, start
+and end agree exactly. The end may differ by the solver's roundoff tolerance. The file must hold the
+complete start for this check. Runs saved without velocities, without the initial frame or with only
+some particles therefore throw the second time.
+
+`file.write` and `file.run` first write to `binary.partial.h5` and rename it when it is complete. An
+existing `binary.h5` can therefore never be damaged, and it is always complete. If `file.write` fails,
+it removes the partial file. If `file.run` fails after its first step, the frames so far stay there.
+Later calls then throw until `.overwrite` is set or the partial file is removed. A program that was
+stopped from outside also leaves this file behind.
+
+[io/run.h](../io/run.h) and `unfinished_file` in [io/files.h](../io/files.h) hold these rules. They do not
+depend on HDF5.
 
 A missing file, a missing folder or an existing file throws
 `std::filesystem::filesystem_error` with the reason, as for CSV files. An HDF5 file from
@@ -669,7 +684,8 @@ original system, even if the recording selected them in another order. A restart
 fresh solver at the selected epoch. It does not restore internal step or controller history.
 
 `file.load()` without an index verifies the first timestamp against the recorded start. Use
-`io::print(file, 0)` to inspect the first available sample even when the start was omitted.
+`io::print(file, {.index = 0})` to inspect the first available sample even when the start was omitted.
+`file.load(units)` also converts the epoch and the softening, which the file stores as plain numbers.
 Indexed loads use zero-based frame numbers. Subsets and position-only files cannot restart a
 simulation.
 

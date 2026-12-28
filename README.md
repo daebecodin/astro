@@ -88,13 +88,15 @@ time [yr],id,name,x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
 
 ## Save, reuse and restart
 
-`load_or_run` integrates once and saves the run. Later calls with the same settings read the file instead of integrating again. Different settings raise an exception and leave the file unchanged. Saving also throws if the recording does not fit on the disk.
+`file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
 
 ```cpp
 #include "io.h"
 
 const io::hdf5 file("binary.h5");
-const auto reference = file.load_or_run(stars, fixed::leapfrog(days(1)), years(2));
+const auto sim = make_sim(stars, fixed::leapfrog(days(1)));
+file.run(sim, {.duration = years(2)});
+const auto reference = file.read();
 
 auto precise = make_sim(file.load(), adaptive::dopri54(days(1)));
 const auto comparison = precise.run(years(2), {.save = every(days(10))});

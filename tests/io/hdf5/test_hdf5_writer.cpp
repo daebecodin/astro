@@ -123,17 +123,16 @@ TYPED_TEST(WriterTest, CompressedSegmentsPreserveSelectionAndMetadata)
     EXPECT_EQ(file.getGroup("units").getAttribute("length").read<std::string>(), "km");
 }
 
-/// Both HDF5 entry points end at the requested time. The streaming form can still select another policy.
+/// A run into a file ends at the requested time, unless the sampling selects another policy.
 TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
 {
     using real = TypeParam;
     using enum ode::endpoint;
     const real target = 0.3;
     const auto last_time = [&](std::optional<ode::endpoint> endpoint = {}) {
-        nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
-        io::hdf5(this->path).record(sim, 0.3, {.endpoint = endpoint}, {.overwrite = true});
+        const nbody::simulation sim(this->system(), ode::ode_leapfrog<real>(0.125));
+        io::hdf5(this->path).run(sim, {.duration = 0.3, .sampling = {.endpoint = endpoint}, .overwrite = true});
         const io::hdf5_reader<real> file(this->path);
-        EXPECT_EQ(file.metadata()->end_time, sim.time());
         return file.frame(file.frame_count() - 1).time;
     };
     EXPECT_EQ(last_time(), target);
@@ -141,11 +140,6 @@ TYPED_TEST(WriterTest, StreamedRecordingsEndAtTheRequestedTime)
     EXPECT_EQ(last_time(fixed_step_nearest), real{0.25});
     EXPECT_EQ(last_time(fixed_step_before), real{0.25});
     EXPECT_EQ(last_time(fixed_step_after), real{0.375});
-
-    std::filesystem::remove(this->path);
-    const nbody::method<ode::ode_leapfrog<real>> method(0.125);
-    const auto history = io::hdf5(this->path).load_or_run(this->system(), method, 0.3);
-    EXPECT_EQ(history.time(history.frame_count() - 1), target);
 }
 
 /* These rules do not depend on the number type, so each one is checked once. */
@@ -432,24 +426,24 @@ TEST_F(WriterRules, FixedExportAndExplicitOverwrite)
 TEST_F(WriterRules, StreamedRecordingsSaveVelocitiesByDefault)
 {
     const auto saves_velocities = [&](const nbody::run_options &options) {
-        nbody::simulation sim(system(), ode::ode_leapfrog<double>(0.125));
-        io::hdf5(path).record(sim, 0.25, options, {.overwrite = true});
+        const nbody::simulation sim(system(), ode::ode_leapfrog<double>(0.125));
+        io::hdf5(path).run(sim, {.duration = 0.25, .sampling = options, .overwrite = true});
         return io::hdf5_reader<double>(path).metadata()->settings->velocities;
     };
     EXPECT_TRUE(saves_velocities({}));
     EXPECT_FALSE(saves_velocities({.save_velocities = false}));
 }
 
-/// Opening with overwrite truncates the file, so an invalid policy must be rejected first.
-TEST_F(WriterRules, InvalidEndpointKeepsTheExistingRecording)
+/// An impossible request is refused before any file is created.
+TEST_F(WriterRules, InvalidRequestsCreateNoFile)
 {
-    nbody::simulation sim(system(), ode::ode_dopri54<double>(0.125));
-    io::hdf5(path).record(sim, 1, {}, {.overwrite = true});
-    const auto frames = io::hdf5_reader<double>(path).frame_count();
+    const nbody::simulation sim(system(), ode::ode_dopri54<double>(0.125));
+    const io::hdf5 file(path);
     const nbody::run_options nearest{.endpoint = ode::endpoint::fixed_step_nearest};
-    EXPECT_THROW(io::hdf5(path).record(sim, 1, nearest, {.overwrite = true}), std::invalid_argument);
-    EXPECT_EQ(sim.time(), 1);
-    EXPECT_EQ(io::hdf5_reader<double>(path).frame_count(), frames);
+    EXPECT_THROW(file.run(sim, {.duration = 1, .sampling = nearest}), std::invalid_argument);
+    EXPECT_THROW(file.run(sim, {.duration = -1}), std::invalid_argument);
+    EXPECT_THROW(file.run(sim, {.duration = 1, .compression = 10}), std::invalid_argument);
+    EXPECT_FALSE(file.exists() || std::filesystem::exists(io::detail::partial_path(path)));
 }
 
 TEST_F(WriterRules, DestructorDrainsManualSamples)

@@ -193,7 +193,7 @@ TEST_F(FileProjection, FileConvenience)
     EXPECT_EQ(saved.total_energy().front(), -.125);
     EXPECT_THROW((void)plots::trajectory::xy<units::au>(history), std::invalid_argument);
     EXPECT_EQ(history.frame_count(), 11u);
-    saved_run.record(sim, .1, {}, {.overwrite = true});
+    saved_run.run(sim, {.duration = .1, .overwrite = true});
     EXPECT_EQ(saved_run.read().time(0), history.time(10));
 }
 #endif
