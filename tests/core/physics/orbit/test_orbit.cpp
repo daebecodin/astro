@@ -46,9 +46,9 @@ TYPED_TEST(OrbitTest, EllipticAnomaliesPreserveQuadrants)
 }
 
 /** Recorded histories contain collisions and radial motion, so these come back as values. */
-TYPED_TEST(OrbitTest, StatesWithoutAnOrbitReportTheReason)
+TEST(Orbit, StatesWithoutAnOrbitReportTheReason)
 {
-    using T = TypeParam;
+    using T = double;
     using astro::vec3;
     using detail::orbit_error;
     constexpr vec3<T> origin{0, 0, 0}, right{1, 0, 0}, up{0, 1, 0};

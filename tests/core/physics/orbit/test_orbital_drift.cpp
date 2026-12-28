@@ -107,17 +107,6 @@ TYPED_TEST(OrbitalDriftTest, InteriorBarycentersAndTracer)
     this->expect_round_trip(q, original, transform);
 }
 
-TYPED_TEST(OrbitalDriftTest, RejectsInvalidMassesAndSizes)
-{
-    this->reject_invalid_inputs();
-    const std::array<TypeParam, 2> masses{1, 0};
-    const jacobi_transform<TypeParam> transform(masses, 1);
-    vec3_soa<TypeParam> q;
-    q.resize(1);
-    EXPECT_THROW(transform.to_jacobi(q), std::invalid_argument);
-    EXPECT_THROW((void)transform.gravitational_parameter(0), std::out_of_range);
-}
-
 TYPED_TEST(OrbitalDriftTest, CircularBinaryWithMovingBarycenter)
 {
     const std::array<TypeParam, 2> masses{3, 1};
@@ -153,15 +142,29 @@ TYPED_TEST(OrbitalDriftTest, HyperbolicDriftIsReversible)
     expect_vector(back_v, v);
 }
 
-TYPED_TEST(OrbitalDriftTest, ZeroDurationAndInvalidInputs)
+/* These rules do not depend on the number type, so each one is checked once. */
+using OrbitalDriftRules = OrbitalDriftTest<double>;
+
+TEST_F(OrbitalDriftRules, RejectsInvalidMassesAndSizes)
 {
-    const vec3<TypeParam> r{1, 0, 0}, v{0, 1, 0}, zero{};
-    const auto [same_r, same_v] = propagate_kepler<TypeParam>(r, v, 1, 0);
+    reject_invalid_inputs();
+    const std::array<double, 2> masses{1, 0};
+    const jacobi_transform<double> transform(masses, 1);
+    vec3_soa<double> q;
+    q.resize(1);
+    EXPECT_THROW(transform.to_jacobi(q), std::invalid_argument);
+    EXPECT_THROW((void)transform.gravitational_parameter(0), std::out_of_range);
+}
+
+TEST_F(OrbitalDriftRules, ZeroDurationAndInvalidInputs)
+{
+    const vec3<double> r{1, 0, 0}, v{0, 1, 0}, zero{};
+    const auto [same_r, same_v] = propagate_kepler<double>(r, v, 1, 0);
     expect_vector(same_r, r);
     expect_vector(same_v, v);
-    EXPECT_THROW((void)propagate_kepler<TypeParam>(zero, v, 1, 1), std::invalid_argument);
-    EXPECT_THROW((void)propagate_kepler<TypeParam>(r, v, 0, 1), std::invalid_argument);
-    EXPECT_THROW((void)propagate_kepler<TypeParam>(r, v, 1, std::numeric_limits<TypeParam>::infinity()),
+    EXPECT_THROW((void)propagate_kepler<double>(zero, v, 1, 1), std::invalid_argument);
+    EXPECT_THROW((void)propagate_kepler<double>(r, v, 0, 1), std::invalid_argument);
+    EXPECT_THROW((void)propagate_kepler<double>(r, v, 1, std::numeric_limits<double>::infinity()),
                  std::invalid_argument);
 }
 } // namespace

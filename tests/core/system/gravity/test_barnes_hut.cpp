@@ -82,22 +82,17 @@ TYPED_TEST(BarnesHutTest, RebuildsAtNewPositionsAndSizes)
     EXPECT_LT(this->relative_error(0), tolerance);
 }
 
-TYPED_TEST(BarnesHutTest, DistantTracerSeesMonopoleAndNeverContributesMass)
+TYPED_TEST(BarnesHutTest, CoincidentClusterWithOutlierTerminatesAtDepthLimit)
 {
-    using real = TypeParam;
-    this->populate(10);
-    for (int i = 0; i < 10; ++i)
+    this->populate(20);
+    std::ranges::fill(this->masses, 1);
+    for (std::size_t i = 0; i < this->pos.size(); ++i)
     {
-        this->pos.set(i, {static_cast<real>(i - 4), 0, 0});
-        this->masses[i] = 1;
+        this->pos.set(i, {});
     }
-    this->pos.x[9] = 32;
-    this->masses[9] = 0;
-    nbody::barnes_hut_acceleration(this->pos, this->masses, this->acc, 1, 0);
-    EXPECT_EQ(this->acc.x[9], -9.0 / 1024);
-    EXPECT_NEAR(this->acc.x[4], 0, 1e-14);
-    this->tree(this->pos, this->masses, this->acc, 1, 0, 0);
-    EXPECT_LT(this->acc.x[9], -9.0 / 1024);
+    this->pos.x.back() = 1;
+    EXPECT_LT(this->relative_error(0), 32 * std::numeric_limits<TypeParam>::epsilon());
+    EXPECT_THROW(this->tree(this->pos, this->masses, this->acc, 1, 0), std::domain_error);
 }
 
 TYPED_TEST(BarnesHutTest, HandlesCoincidentSourcesAndEmptyTrees)
@@ -119,43 +114,50 @@ TYPED_TEST(BarnesHutTest, HandlesCoincidentSourcesAndEmptyTrees)
     this->tree(this->pos, this->masses, this->acc, 1, 0);
 }
 
-TYPED_TEST(BarnesHutTest, CoincidentClusterWithOutlierTerminatesAtDepthLimit)
+/* These rules do not depend on the number type, so each one is checked once. */
+using BarnesHutRules = BarnesHutTest<double>;
+
+TEST_F(BarnesHutRules, DistantTracerSeesMonopoleAndNeverContributesMass)
 {
-    this->populate(20);
-    std::ranges::fill(this->masses, 1);
-    for (std::size_t i = 0; i < this->pos.size(); ++i)
+    populate(10);
+    for (int i = 0; i < 10; ++i)
     {
-        this->pos.set(i, {});
+        pos.set(i, {static_cast<double>(i - 4), 0, 0});
+        masses[i] = 1;
     }
-    this->pos.x.back() = 1;
-    EXPECT_LT(this->relative_error(0), 32 * std::numeric_limits<TypeParam>::epsilon());
-    EXPECT_THROW(this->tree(this->pos, this->masses, this->acc, 1, 0), std::domain_error);
+    pos.x[9] = 32;
+    masses[9] = 0;
+    nbody::barnes_hut_acceleration(pos, masses, acc, 1, 0);
+    EXPECT_EQ(acc.x[9], -9.0 / 1024);
+    EXPECT_NEAR(acc.x[4], 0, 1e-14);
+    tree(pos, masses, acc, 1, 0, 0);
+    EXPECT_LT(acc.x[9], -9.0 / 1024);
 }
 
-TYPED_TEST(BarnesHutTest, SingleSourceExcludesSelfAndAcceleratesTracers)
+TEST_F(BarnesHutRules, SingleSourceExcludesSelfAndAcceleratesTracers)
 {
-    this->populate(3);
-    this->masses = {0, 2, 0};
-    this->pos.set(0, {-1, 0, 0});
-    this->pos.set(1, {0, 0, 0});
-    this->pos.set(2, {2, 0, 0});
-    this->tree(this->pos, this->masses, this->acc, 2, 0);
-    EXPECT_EQ(this->acc.x[0], 4);
-    EXPECT_EQ(this->acc.x[1], 0);
-    EXPECT_EQ(this->acc.x[2], -1);
+    populate(3);
+    masses = {0, 2, 0};
+    pos.set(0, {-1, 0, 0});
+    pos.set(1, {0, 0, 0});
+    pos.set(2, {2, 0, 0});
+    tree(pos, masses, acc, 2, 0);
+    EXPECT_EQ(acc.x[0], 4);
+    EXPECT_EQ(acc.x[1], 0);
+    EXPECT_EQ(acc.x[2], -1);
 }
 
-TYPED_TEST(BarnesHutTest, RejectsInvalidInputsBeforeWriting)
+TEST_F(BarnesHutRules, RejectsInvalidInputsBeforeWriting)
 {
-    this->populate(20);
-    const auto invalid = std::numeric_limits<TypeParam>::quiet_NaN();
-    auto evaluate = [&](TypeParam theta) { this->tree(this->pos, this->masses, this->acc, 1, 0, theta); };
-    this->acc.x[0] = 9;
+    populate(20);
+    const auto invalid = std::numeric_limits<double>::quiet_NaN();
+    auto evaluate = [&](double theta) { tree(pos, masses, acc, 1, 0, theta); };
+    acc.x[0] = 9;
     EXPECT_THROW(evaluate(-1), std::invalid_argument);
     EXPECT_THROW(evaluate(invalid), std::invalid_argument);
-    EXPECT_THROW(this->tree(this->pos, this->masses, this->pos, 1, 0), std::invalid_argument);
-    this->masses[0] = -1;
+    EXPECT_THROW(tree(pos, masses, pos, 1, 0), std::invalid_argument);
+    masses[0] = -1;
     EXPECT_THROW(evaluate(0), std::invalid_argument);
-    EXPECT_EQ(this->acc.x[0], 9);
+    EXPECT_EQ(acc.x[0], 9);
 }
 } // namespace

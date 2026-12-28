@@ -98,8 +98,13 @@ These decisions can evolve. Ask the project owner for approval before changing t
   introducing stronger alignment or explicit SIMD, profile representative
   optimized builds and inspect compiler vectorization reports. Verify alignment
   for each accessed slice before assuming it. Test tails and unaligned inputs.
-- Use GoogleTest for correctness and regressions. Exercise both float and double
-  for generic numerical code. Test the plotting library independently of Astro.
+- Use GoogleTest for correctness and regressions. Test the plotting library
+  independently of Astro.
+- Test each rule once. Before writing a test, look for one that already covers the
+  rule and extend it. Run a test in both `float` and `double` only when the number
+  type can change the result, as with rounding, tolerances, limits and stored files.
+  [test_float.cpp](../tests/core/test_float.cpp) builds every member of the main
+  classes for `float`, so the other tests need only `double`.
   Study reference implementations and implement the algorithms in project style.
 
 ## Simulation ownership

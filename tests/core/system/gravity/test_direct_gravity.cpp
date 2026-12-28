@@ -155,54 +155,6 @@ template <typename real> class DirectGravityTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(DirectGravityTest, Scalars);
 
-TYPED_TEST(DirectGravityTest, EmptyAndSingleBodyClearOutput)
-{
-    for (std::size_t n : {0u, 1u})
-    {
-        this->resize_fields(n);
-        this->evaluate();
-        EXPECT_EQ(this->acc.size(), n);
-        if (n == 1)
-        {
-            EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
-        }
-    }
-}
-
-TYPED_TEST(DirectGravityTest, PairBalancesForcesAndReusesStorage)
-{
-    const auto *storage = this->acc.x.data();
-    for (int step = 0; step < 2; ++step)
-    {
-        this->evaluate();
-        EXPECT_EQ(this->acc.x.data(), storage);
-        this->expect_balanced_pair();
-    }
-}
-
-TYPED_TEST(DirectGravityTest, TracerFeelsGravityWithoutBackReaction)
-{
-    this->masses[0] = 0;
-    this->evaluate();
-    EXPECT_EQ(this->acc.x[0], 1.5);
-    EXPECT_TRUE(astro::numeric::zero(this->acc.at(1)));
-    this->masses = {2, 0};
-    this->evaluate();
-    EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
-    EXPECT_EQ(this->acc.x[1], -1);
-}
-
-TYPED_TEST(DirectGravityTest, SoftenedPairsMatchIndependentSourceSummation)
-{
-    this->prepare_triple();
-    constexpr TypeParam eps = 0.5;
-    this->evaluate(eps);
-    for (std::size_t i = 0; i < 3; ++i)
-    {
-        this->compare_sources(i, eps);
-    }
-}
-
 /// Cover complete SIMD blocks and every possible number of bodies left over after them.
 TYPED_TEST(DirectGravityTest, SoftenedRowsAgreeWithPairs)
 {
@@ -256,42 +208,90 @@ TYPED_TEST(DirectGravityTest, SmallSoftenedSystemsUseTheExactPairLoop)
     }
 }
 
-/// The unsoftened loop still detects a collision among many bodies.
-TYPED_TEST(DirectGravityTest, LargeCoincidentSystemsRequireSoftening)
+/* These rules do not depend on the number type, so each one is checked once. */
+using DirectGravityRules = DirectGravityTest<double>;
+
+TEST_F(DirectGravityRules, EmptyAndSingleBodyClearOutput)
 {
-    this->prepare_cluster(64);
-    EXPECT_THROW(this->evaluate(), std::domain_error);
-    EXPECT_NO_THROW(this->evaluate(TypeParam{0.05}));
-    EXPECT_TRUE(astro::numeric::finite(this->acc.at(0)));
+    for (std::size_t n : {0u, 1u})
+    {
+        resize_fields(n);
+        evaluate();
+        EXPECT_EQ(acc.size(), n);
+        if (n == 1)
+        {
+            EXPECT_TRUE(astro::numeric::zero(acc.at(0)));
+        }
+    }
 }
 
-TYPED_TEST(DirectGravityTest, CoincidentBodiesRequireSoftening)
+TEST_F(DirectGravityRules, PairBalancesForcesAndReusesStorage)
 {
-    this->pos.set(1, {});
-    EXPECT_THROW(this->evaluate(), std::domain_error);
-    this->evaluate(TypeParam{0.25});
-    EXPECT_TRUE(astro::numeric::zero(this->acc.at(0)));
-    EXPECT_TRUE(astro::numeric::zero(this->acc.at(1)));
+    const auto *storage = acc.x.data();
+    for (int step = 0; step < 2; ++step)
+    {
+        evaluate();
+        EXPECT_EQ(acc.x.data(), storage);
+        expect_balanced_pair();
+    }
 }
 
-TYPED_TEST(DirectGravityTest, RejectsInvalidStorageBeforeWriting)
+TEST_F(DirectGravityRules, TracerFeelsGravityWithoutBackReaction)
 {
-    this->reject_aliasing();
-    this->reject_mismatched_sizes();
-    this->masses.push_back(3);
-    this->pos.z.clear();
-    EXPECT_THROW(this->evaluate(), std::invalid_argument);
-    EXPECT_EQ(this->acc.x[0], 7);
+    masses[0] = 0;
+    evaluate();
+    EXPECT_EQ(acc.x[0], 1.5);
+    EXPECT_TRUE(astro::numeric::zero(acc.at(1)));
+    masses = {2, 0};
+    evaluate();
+    EXPECT_TRUE(astro::numeric::zero(acc.at(0)));
+    EXPECT_EQ(acc.x[1], -1);
 }
 
-TYPED_TEST(DirectGravityTest, RejectsInvalidPhysicalInputsBeforeWriting)
+TEST_F(DirectGravityRules, SoftenedPairsMatchIndependentSourceSummation)
 {
-    this->reject_invalid_config();
-    this->masses[0] = -1;
-    EXPECT_THROW(this->evaluate(), std::invalid_argument);
-    this->masses[0] = 2;
-    this->pos.y[1] = std::numeric_limits<TypeParam>::quiet_NaN();
-    EXPECT_THROW(this->evaluate(), std::invalid_argument);
-    EXPECT_EQ(this->acc.x[0], 7);
+    prepare_triple();
+    constexpr double eps = 0.5;
+    evaluate(eps);
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        compare_sources(i, eps);
+    }
+}
+
+TEST_F(DirectGravityRules, RejectsInvalidStorageBeforeWriting)
+{
+    reject_aliasing();
+    reject_mismatched_sizes();
+    masses.push_back(3);
+    pos.z.clear();
+    EXPECT_THROW(evaluate(), std::invalid_argument);
+    EXPECT_EQ(acc.x[0], 7);
+}
+
+TEST_F(DirectGravityRules, RejectsInvalidPhysicalInputsBeforeWriting)
+{
+    reject_invalid_config();
+    masses[0] = -1;
+    EXPECT_THROW(evaluate(), std::invalid_argument);
+    masses[0] = 2;
+    pos.y[1] = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(evaluate(), std::invalid_argument);
+    EXPECT_EQ(acc.x[0], 7);
+}
+
+/// Both loops find a collision: the pair loop of small systems and the unsoftened loop of large ones.
+TEST_F(DirectGravityRules, CoincidentBodiesRequireSoftening)
+{
+    pos.set(1, {});
+    EXPECT_THROW(evaluate(), std::domain_error);
+    evaluate(0.25);
+    EXPECT_TRUE(numeric::zero(acc.at(0)));
+    EXPECT_TRUE(numeric::zero(acc.at(1)));
+
+    prepare_cluster(64);
+    EXPECT_THROW(evaluate(), std::domain_error);
+    EXPECT_NO_THROW(evaluate(0.05));
+    EXPECT_TRUE(numeric::finite(acc.at(0)));
 }
 } // namespace

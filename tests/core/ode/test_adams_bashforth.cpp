@@ -1,5 +1,6 @@
 /* Check AB4 startup, history, restart and fourth-order accuracy. */
 #include "core/ode/fixed/ode_adams_bashforth.h"
+#include "test_system.h"
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -9,11 +10,14 @@
 namespace
 {
 using namespace astro;
-template <typename real> class AdamsBashforthTest : public ::testing::Test
+
+/* The number type does not matter here, so every rule is checked in double. */
+class AdamsBashforthTest : public ::testing::Test
 {
   protected:
-    ode::state<real> initial;
-    ode::ode_adams_bashforth<real> solver{real{0.25}};
+    ode::state<double> initial;
+    ode::ode_adams_bashforth<double> solver{0.25};
+    const ode::testing::Oscillator oscillator{};
 
     void SetUp() override
     {
@@ -22,18 +26,7 @@ template <typename real> class AdamsBashforthTest : public ::testing::Test
         solver.initialize(0, initial);
     }
 
-    static void oscillator(real, const ode::state<real> &state, ode::derivative<real> &out)
-    {
-        const auto &[pos, vel] = state;
-        auto &[drdt, dvdt] = out;
-        drdt = vel;
-        for (std::size_t i = 0; i < state.size(); ++i)
-        {
-            dvdt.set(i, {-pos.x[i], 0, 0});
-        }
-    }
-
-    static void quadratic_acceleration(real t, const ode::state<real> &state, ode::derivative<real> &out)
+    static void quadratic_acceleration(double t, const ode::state<double> &state, ode::derivative<double> &out)
     {
         auto &[drdt, dvdt] = out;
         drdt = state.vel;
@@ -43,7 +36,7 @@ template <typename real> class AdamsBashforthTest : public ::testing::Test
     void expect_polynomial_solution()
     {
         const auto &[pos, vel] = solver.get_sol();
-        const auto tolerance = 256 * std::numeric_limits<real>::epsilon();
+        const auto tolerance = 256 * std::numeric_limits<double>::epsilon();
         EXPECT_NEAR(pos.y[0], 16, tolerance);
         EXPECT_NEAR(vel.y[0], 32, tolerance);
         EXPECT_NEAR(pos.z[0], -16, tolerance);
@@ -59,14 +52,14 @@ template <typename real> class AdamsBashforthTest : public ::testing::Test
 
     void expect_failed_steps()
     {
-        auto fail = [](real, const auto &, auto &) { throw std::runtime_error("Evaluation failed"); };
+        auto fail = [](double, const auto &, auto &) { throw std::runtime_error("Evaluation failed"); };
         EXPECT_THROW(solver.step(fail), std::runtime_error);
-        EXPECT_THROW(solver.step(fail, real{0.125}), std::runtime_error);
+        EXPECT_THROW(solver.step(fail, 0.125), std::runtime_error);
         EXPECT_EQ(solver.get_t(), 1);
         EXPECT_EQ(solver.get_nstep(), 4u);
     }
 
-    void expect_same_solution(const ode::ode_adams_bashforth<real> &reference)
+    void expect_same_solution(const ode::ode_adams_bashforth<double> &reference)
     {
         const auto &[ref_pos, ref_vel] = reference.get_sol();
         const auto &[sol_pos, sol_vel] = solver.get_sol();
@@ -75,61 +68,46 @@ template <typename real> class AdamsBashforthTest : public ::testing::Test
     }
 };
 
-using Scalars = ::testing::Types<float, double>;
-TYPED_TEST_SUITE(AdamsBashforthTest, Scalars);
-
-TYPED_TEST(AdamsBashforthTest, ReusesHistoryAcrossSolveCalls)
+TEST_F(AdamsBashforthTest, ReusesHistoryAcrossSolveCalls)
 {
-    this->solver.solve_steps(this->quadratic_acceleration, 3);
-    EXPECT_EQ(this->solver.get_neval(), 12u);
-    this->solver.solve_steps(this->quadratic_acceleration, 5);
-    EXPECT_EQ(this->solver.get_neval(), 17u);
-    EXPECT_EQ(this->solver.get_nstep(), 8u);
-    EXPECT_EQ(this->solver.get_t(), 2);
-    this->expect_polynomial_solution();
+    solver.solve_steps(quadratic_acceleration, 3);
+    EXPECT_EQ(solver.get_neval(), 12u);
+    solver.solve_steps(quadratic_acceleration, 5);
+    EXPECT_EQ(solver.get_neval(), 17u);
+    EXPECT_EQ(solver.get_nstep(), 8u);
+    EXPECT_EQ(solver.get_t(), 2);
+    expect_polynomial_solution();
 }
 
-TYPED_TEST(AdamsBashforthTest, ShortenedEndpointAndReturnRestartHistory)
+TEST_F(AdamsBashforthTest, ShortenedEndpointAndReturnRestartHistory)
 {
-    this->solver.solve(this->oscillator, TypeParam{1.125}, ode::endpoint::exact);
-    EXPECT_EQ(this->solver.get_t(), 1.125);
-    EXPECT_EQ(this->solver.get_neval(), 17u);
-    this->solver.solve_steps(this->oscillator, 4);
-    EXPECT_EQ(this->solver.get_neval(), 30u);
-    EXPECT_EQ(this->solver.get_t(), 2.125);
+    solver.solve(oscillator, 1.125, ode::endpoint::exact);
+    EXPECT_EQ(solver.get_t(), 1.125);
+    EXPECT_EQ(solver.get_neval(), 17u);
+    solver.solve_steps(oscillator, 4);
+    EXPECT_EQ(solver.get_neval(), 30u);
+    EXPECT_EQ(solver.get_t(), 2.125);
 }
 
-TYPED_TEST(AdamsBashforthTest, ResetRebuildsHistoryForNewParticleCount)
+TEST_F(AdamsBashforthTest, ResetRebuildsHistoryForNewParticleCount)
 {
-    this->solver.solve_steps(this->oscillator, 5);
-    this->reset_pair();
-    this->solver.solve_steps(this->oscillator, 4);
-    EXPECT_EQ(this->solver.get_neval(), 13u);
-    const auto &state = this->solver.get_sol();
+    solver.solve_steps(oscillator, 5);
+    reset_pair();
+    solver.solve_steps(oscillator, 4);
+    EXPECT_EQ(solver.get_neval(), 13u);
+    const auto &state = solver.get_sol();
     EXPECT_NEAR(state.pos.x[1], -std::cos(1.0), 0.001);
     EXPECT_EQ(state.pos.x[1], -state.pos.x[0]);
 }
 
-TYPED_TEST(AdamsBashforthTest, FailedStepsPreservePreviousHistory)
+TEST_F(AdamsBashforthTest, FailedStepsPreservePreviousHistory)
 {
-    this->solver.solve_steps(this->oscillator, 4);
-    auto reference = this->solver;
-    this->expect_failed_steps();
-    this->solver.step(this->oscillator);
-    reference.step(this->oscillator);
-    EXPECT_EQ(this->solver.get_neval(), 14u);
-    this->expect_same_solution(reference);
-}
-
-TYPED_TEST(AdamsBashforthTest, OscillatorConvergesAtFourthOrder)
-{
-    const auto error = [&](std::size_t steps) {
-        ode::ode_adams_bashforth<TypeParam> solver(TypeParam{4} / static_cast<TypeParam>(steps));
-        solver.initialize(0, this->initial);
-        solver.solve_steps(this->oscillator, steps);
-        const auto &[pos, vel] = solver.get_sol();
-        return std::hypot(pos.x[0] - std::cos(4.0), vel.x[0] + std::sin(4.0));
-    };
-    EXPECT_NEAR(error(32) / error(64), 16.0, 2.0);
+    solver.solve_steps(oscillator, 4);
+    auto reference = solver;
+    expect_failed_steps();
+    solver.step(oscillator);
+    reference.step(oscillator);
+    EXPECT_EQ(solver.get_neval(), 14u);
+    expect_same_solution(reference);
 }
 } // namespace

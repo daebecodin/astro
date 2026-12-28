@@ -35,7 +35,7 @@ template <typename One, typename Real> void check_unit(auto unit)
     EXPECT_EQ(collect(value(unit(converted))), numbers);
 }
 
-TYPED_TEST(QuantityRange, EveryTimeAndMassUnitConvertsLists)
+TYPED_TEST(QuantityRange, EveryUnitConvertsLists)
 {
     using R = TypeParam;
     check_unit<quantity<units::second_t, R>, R>(seconds);
@@ -49,11 +49,7 @@ TYPED_TEST(QuantityRange, EveryTimeAndMassUnitConvertsLists)
     check_unit<quantity<units::earth_mass_t, R>, R>(earth_masses);
     check_unit<quantity<units::jupiter_mass_t, R>, R>(jupiter_masses);
     check_unit<quantity<units::solar_mass_t, R>, R>(solar_masses);
-}
 
-TYPED_TEST(QuantityRange, EveryLengthAndMotionUnitConvertsLists)
-{
-    using R = TypeParam;
     check_unit<quantity<units::meter_t, R>, R>(meters);
     check_unit<quantity<units::kilometer_t, R>, R>(kilometers);
     check_unit<quantity<units::au_t, R>, R>(au);
@@ -66,11 +62,7 @@ TYPED_TEST(QuantityRange, EveryLengthAndMotionUnitConvertsLists)
     check_unit<quantity<units::au_per_year, R>, R>(au_per_year);
     check_unit<quantity<units::meter_per_second_squared, R>, R>(meters_per_second_squared);
     check_unit<quantity<units::kilometer_per_second_squared, R>, R>(kilometers_per_second_squared);
-}
 
-TYPED_TEST(QuantityRange, EveryDerivedUnitConvertsLists)
-{
-    using R = TypeParam;
     check_unit<quantity<units::meter_cubed_per_second_squared, R>, R>(meters_cubed_per_second_squared);
     check_unit<quantity<units::kilometer_cubed_per_second_squared, R>, R>(kilometers_cubed_per_second_squared);
     check_unit<quantity<units::au_cubed_per_year_squared, R>, R>(au_cubed_per_year_squared);
@@ -78,11 +70,7 @@ TYPED_TEST(QuantityRange, EveryDerivedUnitConvertsLists)
     check_unit<quantity<units::joule, R>, R>(joules);
     check_unit<quantity<units::kilogram_per_cubic_meter, R>, R>(kilograms_per_cubic_meter);
     check_unit<quantity<units::pascal, R>, R>(pascals);
-}
 
-TYPED_TEST(QuantityRange, EveryAngleUnitConvertsLists)
-{
-    using R = TypeParam;
     check_unit<angle<angle_unit::radian, R>, R>(radians);
     check_unit<angle<angle_unit::degree, R>, R>(degrees);
     check_unit<angle<angle_unit::arcminute, R>, R>(arcminutes);

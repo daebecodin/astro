@@ -56,38 +56,41 @@ TYPED_TEST(WHFastTest, KeplerMotionIsCountedOnceAndOutputIsSynchronized)
     EXPECT_EQ(this->solver.get_neval(), 4u);
 }
 
-TYPED_TEST(WHFastTest, InvalidPrimaryDoesNotPublishTrial)
+/* These rules do not depend on the number type, so each one is checked once. */
+using WHFastRules = WHFastTest<double>;
+
+TEST_F(WHFastRules, InvalidPrimaryDoesNotPublishTrial)
 {
-    const auto invalid = binary<TypeParam>(0, 1);
-    EXPECT_THROW(this->solver.step(invalid), std::invalid_argument);
-    EXPECT_EQ(this->solver.get_t(), 0);
-    EXPECT_EQ(this->solver.get_nstep(), 0u);
-    this->check_orbit(0);
-    this->solver.step(this->system);
-    this->check_orbit(0.25);
+    const auto invalid = binary<double>(0, 1);
+    EXPECT_THROW(solver.step(invalid), std::invalid_argument);
+    EXPECT_EQ(solver.get_t(), 0);
+    EXPECT_EQ(solver.get_nstep(), 0u);
+    check_orbit(0);
+    solver.step(system);
+    check_orbit(0.25);
 }
 
-TYPED_TEST(WHFastTest, MasslessTracerAndMovingPrimary)
+TEST_F(WHFastRules, MasslessTracerAndMovingPrimary)
 {
-    const auto system = binary<TypeParam>(1, 0);
-    this->solver.step(system);
-    const auto &[pos, vel] = this->solver.get_sol();
-    EXPECT_NEAR(pos.y[0], -0.125, this->tolerance);
-    EXPECT_NEAR(pos.y[1], std::sin(0.25) - 0.125, this->tolerance);
-    EXPECT_NEAR(vel.x[1], -std::sin(0.25), this->tolerance);
-    EXPECT_NEAR(vel.y[0], -0.5, this->tolerance);
+    const auto system = binary<double>(1, 0);
+    solver.step(system);
+    const auto &[pos, vel] = solver.get_sol();
+    EXPECT_NEAR(pos.y[0], -0.125, tolerance);
+    EXPECT_NEAR(pos.y[1], std::sin(0.25) - 0.125, tolerance);
+    EXPECT_NEAR(vel.x[1], -std::sin(0.25), tolerance);
+    EXPECT_NEAR(vel.y[0], -0.5, tolerance);
 }
 
-TYPED_TEST(WHFastTest, ResetToSingleBodyAndRejectWrongMassCount)
+TEST_F(WHFastRules, ResetToSingleBodyAndRejectWrongMassCount)
 {
-    particle::particle_batch<TypeParam> batch;
+    particle::particle_batch<double> batch;
     batch.add({"Single", 1, 0, {1, 2, 3}, {2, 0, 0}});
-    const nbody::system<TypeParam> single(std::move(batch));
-    this->solver.step(this->system);
-    EXPECT_THROW(this->solver.step(single), std::invalid_argument);
-    this->solver.reset(0, single.initial_state());
-    this->solver.step(single);
-    EXPECT_EQ(this->solver.get_sol().pos.x[0], 1.5);
+    const nbody::system<double> single(std::move(batch));
+    solver.step(system);
+    EXPECT_THROW(solver.step(single), std::invalid_argument);
+    solver.reset(0, single.initial_state());
+    solver.step(single);
+    EXPECT_EQ(solver.get_sol().pos.x[0], 1.5);
 }
 
 nbody::system<> triple()

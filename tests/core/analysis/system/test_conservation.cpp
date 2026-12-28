@@ -51,45 +51,6 @@ TYPED_TEST(ConservationTest, MovingBinaryMatchesReorderedHistory)
     EXPECT_LT(drift.center_of_mass_drift, 1e-5);
 }
 
-TYPED_TEST(ConservationTest, ZeroBaselineStillReportsAbsoluteErrors)
-{
-    analysis::measurements<TypeParam> initial{};
-    auto current = initial;
-    current.kinetic = 3;
-    current.momentum = {3, 4, 0};
-    current.angular_momentum = {0, 0, -2};
-    current.center = {0, 1, 0};
-    const auto drift = analysis::conservation(initial, current);
-    EXPECT_FALSE(drift.relative_energy_error);
-    EXPECT_EQ(drift.energy_error, 3);
-    EXPECT_EQ(drift.momentum_drift, 5);
-    EXPECT_EQ(drift.angular_momentum_drift, 2);
-    EXPECT_EQ(drift.center_of_mass_drift, 1);
-}
-
-TYPED_TEST(ConservationTest, RelativeChangeKeepsTheSignOfTheChange)
-{
-    using real = TypeParam;
-    /* A bound orbit has negative energy. Gaining energy is still a positive change. */
-    EXPECT_EQ(analysis::relative_change(real{-3}, real{-4}), real{0.25});
-    EXPECT_EQ(analysis::relative_change(real{-5}, real{-4}), real{-0.25});
-    EXPECT_EQ(analysis::relative_change(real{5}, real{4}), real{0.25});
-    EXPECT_EQ(analysis::relative_change(real{4}, real{4}), real{0});
-    EXPECT_FALSE(analysis::relative_change(real{1}, real{0}));
-    EXPECT_FALSE(analysis::relative_change(real{0}, -real{0}));
-    static_assert(analysis::relative_change(real{-3}, real{-4}) == real{0.25});
-}
-
-TYPED_TEST(ConservationTest, RejectsMissingVelocitiesAndIncompleteSelections)
-{
-    auto sim = this->simulation();
-    nbody::recorder<TypeParam> positions({.save_velocities = false});
-    nbody::recorder<TypeParam> subset({.particles = {{0}}, .save_velocities = true});
-    auto history = sim.record_steps(1, positions);
-    EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);
-    history = sim.record_steps(1, subset);
-    EXPECT_THROW((void)analysis::measure(history, 0), std::invalid_argument);
-}
 TYPED_TEST(ConservationTest, RoundoffAndScaledVectorsMatchTheirFormulas)
 {
     using real = TypeParam;
@@ -103,5 +64,47 @@ TYPED_TEST(ConservationTest, RoundoffAndScaledVectorsMatchTheirFormulas)
     constexpr vec3<real> start{1, 2, 3}, direction{4, -2, 0};
     static_assert(math::vec::add_scaled(start, direction, real{0.5}) == vec3<real>{3, 1, 3});
     static_assert(math::vec::weighted_sum(2, start, real{0.5}, direction) == vec3<real>{4, 3, 6});
+}
+
+/* These rules do not depend on the number type, so each one is checked once. */
+using ConservationRules = ConservationTest<double>;
+
+TEST_F(ConservationRules, ZeroBaselineStillReportsAbsoluteErrors)
+{
+    analysis::measurements<double> initial{};
+    auto current = initial;
+    current.kinetic = 3;
+    current.momentum = {3, 4, 0};
+    current.angular_momentum = {0, 0, -2};
+    current.center = {0, 1, 0};
+    const auto drift = analysis::conservation(initial, current);
+    EXPECT_FALSE(drift.relative_energy_error);
+    EXPECT_EQ(drift.energy_error, 3);
+    EXPECT_EQ(drift.momentum_drift, 5);
+    EXPECT_EQ(drift.angular_momentum_drift, 2);
+    EXPECT_EQ(drift.center_of_mass_drift, 1);
+}
+
+TEST_F(ConservationRules, RelativeChangeKeepsTheSignOfTheChange)
+{
+    /* A bound orbit has negative energy. Gaining energy is still a positive change. */
+    EXPECT_EQ(analysis::relative_change(-3., -4.), 0.25);
+    EXPECT_EQ(analysis::relative_change(-5., -4.), -0.25);
+    EXPECT_EQ(analysis::relative_change(5., 4.), 0.25);
+    EXPECT_EQ(analysis::relative_change(4., 4.), 0.);
+    EXPECT_FALSE(analysis::relative_change(1., 0.));
+    EXPECT_FALSE(analysis::relative_change(0., -0.));
+    static_assert(analysis::relative_change(-3., -4.) == 0.25);
+}
+
+TEST_F(ConservationRules, RejectsMissingVelocitiesAndIncompleteSelections)
+{
+    auto sim = simulation();
+    nbody::recorder<double> positions({.save_velocities = false});
+    nbody::recorder<double> subset({.particles = {{0}}, .save_velocities = true});
+    auto history = sim.record_steps(1, positions);
+    EXPECT_THROW((void)analysis::conservation(history), std::invalid_argument);
+    history = sim.record_steps(1, subset);
+    EXPECT_THROW((void)analysis::measure(history, 0), std::invalid_argument);
 }
 } // namespace

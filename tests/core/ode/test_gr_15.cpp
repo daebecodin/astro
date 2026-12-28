@@ -151,23 +151,6 @@ template <math::floating_point real> class GR15StepTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(GR15StepTest, Scalars);
 
-TYPED_TEST(GR15StepTest, ConstantAccelerationAndBoundedGrowth)
-{
-    auto &solver = this->solver;
-    solver.set_dt_max(2);
-    auto rhs = [](TypeParam, const auto &state, auto &out) {
-        out.drdt = state.vel;
-        out.dvdt.set(0, {2, 0, -4});
-    };
-    solver.step(rhs);
-    EXPECT_EQ(solver.get_neval(), 9u);
-    EXPECT_EQ(solver.get_dt(), 2);
-    EXPECT_EQ(solver.get_sol().pos.x[0], 1);
-    EXPECT_EQ(solver.get_sol().pos.y[0], 1);
-    EXPECT_EQ(solver.get_sol().pos.z[0], -2);
-    EXPECT_EQ(solver.get_sol().vel.z[0], -4);
-}
-
 TYPED_TEST(GR15StepTest, RetryAndResetWithVelocityDependentForce)
 {
     auto &solver = this->solver;
@@ -192,13 +175,31 @@ TYPED_TEST(GR15StepTest, RetryAndResetWithVelocityDependentForce)
     EXPECT_EQ(solver.get_sol().pos.y[0], 1);
 }
 
-TYPED_TEST(GR15StepTest, CallbackFailurePreservesAcceptedHistory)
+/* These rules do not depend on the number type, so each one is checked once. */
+using GR15StepRules = GR15StepTest<double>;
+
+TEST_F(GR15StepRules, ConstantAccelerationAndBoundedGrowth)
 {
-    auto &solver = this->solver;
-    solver.step(this->drag, TypeParam{0.125});
+    solver.set_dt_max(2);
+    auto rhs = [](double, const auto &state, auto &out) {
+        out.drdt = state.vel;
+        out.dvdt.set(0, {2, 0, -4});
+    };
+    solver.step(rhs);
+    EXPECT_EQ(solver.get_neval(), 9u);
+    EXPECT_EQ(solver.get_dt(), 2);
+    EXPECT_EQ(solver.get_sol().pos.x[0], 1);
+    EXPECT_EQ(solver.get_sol().pos.y[0], 1);
+    EXPECT_EQ(solver.get_sol().pos.z[0], -2);
+    EXPECT_EQ(solver.get_sol().vel.z[0], -4);
+}
+
+TEST_F(GR15StepRules, CallbackFailurePreservesAcceptedHistory)
+{
+    solver.step(drag, 0.125);
     auto reference = solver;
-    auto fail = [](TypeParam t, const auto &state, auto &out) {
-        if (t > TypeParam{0.125})
+    auto fail = [](double t, const auto &state, auto &out) {
+        if (t > 0.125)
         {
             throw std::runtime_error("Stage failed");
         }
@@ -207,8 +208,8 @@ TYPED_TEST(GR15StepTest, CallbackFailurePreservesAcceptedHistory)
     };
     EXPECT_THROW(solver.step(fail), std::runtime_error);
     EXPECT_EQ(solver.get_t(), reference.get_t());
-    solver.step(this->drag);
-    reference.step(this->drag);
+    solver.step(drag);
+    reference.step(drag);
     EXPECT_EQ(solver.get_sol().vel.y, reference.get_sol().vel.y);
     EXPECT_EQ(solver.get_dt(), reference.get_dt());
 }

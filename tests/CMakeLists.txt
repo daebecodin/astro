@@ -8,12 +8,13 @@ add_executable(ode_tests
     core/ode/test_ode_fixed.cpp
     core/ode/test_free_functions.cpp
     core/ode/test_euler.cpp
-    core/ode/test_euler_cromer.cpp
+    core/ode/test_methods.cpp
     core/ode/test_leapfrog.cpp
     core/ode/test_rk_4.cpp
     core/ode/test_rkf_45.cpp
     core/test_cleanup.cpp
     core/test_range_views.cpp
+    core/test_float.cpp
     core/ode/test_dopri_54.cpp
     core/ode/test_high_order.cpp
     core/ode/test_gr_15.cpp

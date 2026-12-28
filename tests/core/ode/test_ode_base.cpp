@@ -20,154 +20,108 @@ static_assert(!ode::ode_function<void(double, state &, Output &), double>);
 static_assert(!ode::ode_function<int(double, const state &, Output &), double>);
 static_assert(!ode::ode_function<void(const state &, Output &), double>);
 
-/* Start each case with two particles and an uninitialized solver. */
-template <typename real> class OdeBaseTest : public ::testing::Test
+/* Start each case with two particles and an uninitialized solver. No rule here depends on the number type. */
+class OdeBaseTest : public ::testing::Test
 {
   protected:
-    TestIntegrator<real> solver{real{0.25}};
-    const TestSystem<real> system{};
-    ode::state<real> initial;
+    TestIntegrator<double> solver{0.25};
+    const TestSystem<double> system{};
+    state initial;
 
     void SetUp() override
     {
         initial.resize(2);
-        auto &[initial_pos, initial_vel] = initial;
-        initial_pos.x[0] = 1;
-        initial_pos.x[1] = 2;
-        initial_vel.y[0] = 3;
-        initial_vel.y[1] = 4;
-    }
-
-    void reject_invalid_dimensions()
-    {
-        auto &[initial_pos, initial_vel] = initial;
-        initial_vel.resize(1);
-        EXPECT_THROW(solver.initialize(0, initial), std::invalid_argument);
-        initial_vel.resize(2);
-        initial_pos.z.clear();
-        EXPECT_THROW(solver.reset(0, initial), std::invalid_argument);
+        initial.pos.x = {1, 2};
+        initial.vel.y = {3, 4};
     }
 };
 
-using ScalarTypes = ::testing::Types<float, double>;
-TYPED_TEST_SUITE(OdeBaseTest, ScalarTypes);
-
-TYPED_TEST(OdeBaseTest, DefaultConstructionState)
+TEST_F(OdeBaseTest, NewSolversHaveSettingsButNoState)
 {
-    EXPECT_FALSE(this->solver.is_initialized());
-    EXPECT_EQ(this->solver.get_method(), "TestIntegrator");
-    EXPECT_EQ(this->solver.get_name(), "Test");
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-    EXPECT_EQ(this->solver.get_nstep(), 0u);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
+    EXPECT_FALSE(solver.is_initialized());
+    EXPECT_EQ(solver.get_method(), "TestIntegrator");
+    EXPECT_EQ(solver.get_name(), "Test");
+    EXPECT_EQ(solver.get_dt(), 0.25);
+    EXPECT_EQ(solver.get_nstep(), 0u);
+    EXPECT_EQ(solver.get_neval(), 0u);
+    EXPECT_THROW(solver.step(system), std::logic_error);
+    EXPECT_THROW(solver.solve_steps(system, 1), std::logic_error);
+    EXPECT_THROW(solver.solve(system, 1), std::logic_error);
 }
 
-TYPED_TEST(OdeBaseTest, Initialization)
+/// Neither the caller's state nor another solver can change the state of an initialized solver.
+TEST_F(OdeBaseTest, InitializedSolversOwnTheirState)
 {
-    this->solver.initialize(5, this->initial);
-    EXPECT_TRUE(this->solver.is_initialized());
-    EXPECT_EQ(this->solver.get_t(), 5);
-    ASSERT_EQ(this->solver.get_size(), 2u);
-    EXPECT_EQ(this->solver.get_sol().vel.y.at(1), 4);
-}
-
-TYPED_TEST(OdeBaseTest, OwnsIndependentState)
-{
-    this->solver.initialize(0, this->initial);
-    auto &[initial_pos, initial_vel] = this->initial;
-    initial_pos.x[0] = 100;
-    initial_vel.y[1] = 200;
-    const auto &[sol_pos, sol_vel] = this->solver.get_sol();
-    EXPECT_EQ(sol_pos.x.at(0), 1);
-    EXPECT_EQ(sol_vel.y.at(1), 4);
-}
-
-TYPED_TEST(OdeBaseTest, IndependentSolvers)
-{
-    TestIntegrator<TypeParam> other{0.5};
-    this->solver.initialize(0, this->initial);
-    other.initialize(0, this->initial);
-    this->solver.step(this->system);
-    EXPECT_EQ(other.get_t(), 0);
+    TestIntegrator<double> other{0.5};
+    solver.initialize(5, initial);
+    other.initialize(5, initial);
+    initial.pos.x[0] = 100;
+    initial.vel.y[1] = 200;
+    solver.step(system);
+    EXPECT_TRUE(other.is_initialized());
+    EXPECT_EQ(other.get_t(), 5);
     EXPECT_EQ(other.get_neval(), 0u);
-    EXPECT_NE(other.get_sol().pos.x.data(), this->solver.get_sol().pos.x.data());
+    ASSERT_EQ(other.get_size(), 2u);
+    const auto &[pos, vel] = other.get_sol();
+    EXPECT_EQ(pos.x[0], 1);
+    EXPECT_EQ(vel.y[1], 4);
+    EXPECT_NE(pos.x.data(), solver.get_sol().pos.x.data());
 }
 
-TYPED_TEST(OdeBaseTest, ResetState)
+TEST_F(OdeBaseTest, ResetReplacesTheStateAndKeepsTheSettings)
 {
-    this->solver.initialize(0, this->initial);
-    this->solver.step(this->system);
-    this->initial.pos.x[0] = 9;
-    this->solver.reset(3, this->initial);
-    EXPECT_EQ(this->solver.get_t(), 3);
-    EXPECT_EQ(this->solver.get_sol().pos.x.at(0), 9);
+    solver.initialize(0, initial);
+    solver.set_dt(0.5);
+    solver.set_icheck(3);
+    solver.set_name("Orbit");
+    solver.step(system);
+    ASSERT_EQ(solver.get_neval(), 2u);
+    initial.pos.x[0] = 9;
+    solver.reset(3, initial);
+    EXPECT_EQ(solver.get_t(), 3);
+    EXPECT_EQ(solver.get_sol().pos.x[0], 9);
+    EXPECT_EQ(solver.get_neval(), 0u);
+    EXPECT_EQ(solver.get_nstep(), 0u);
+    EXPECT_EQ(solver.get_dt(), 0.5);
+    EXPECT_EQ(solver.get_icheck(), 3u);
+    EXPECT_EQ(solver.get_name(), "Orbit");
 }
 
-TYPED_TEST(OdeBaseTest, ResetCounters)
+TEST_F(OdeBaseTest, RejectsInvalidDimensions)
 {
-    this->solver.initialize(0, this->initial);
-    this->solver.step(this->system);
-    ASSERT_EQ(this->solver.get_neval(), 2u);
-    this->solver.reset(0, this->initial);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-    EXPECT_EQ(this->solver.get_nstep(), 0u);
+    solver.initialize(2, initial);
+    initial.vel.resize(1);
+    EXPECT_THROW(solver.initialize(0, initial), std::invalid_argument);
+    initial.vel.resize(2);
+    initial.pos.z.clear();
+    EXPECT_THROW(solver.reset(0, initial), std::invalid_argument);
+    EXPECT_EQ(solver.get_t(), 2);
+    EXPECT_TRUE(solver.get_sol().valid_size());
 }
 
-TYPED_TEST(OdeBaseTest, ResetPreservesSettings)
+TEST_F(OdeBaseTest, RejectsInvalidStartTimesAndTimesteps)
 {
-    this->solver.initialize(0, this->initial);
-    this->solver.set_dt(0.5);
-    this->solver.set_icheck(3);
-    this->solver.set_name("Orbit");
-    this->solver.reset(0, this->initial);
-    EXPECT_EQ(this->solver.get_dt(), 0.5);
-    EXPECT_EQ(this->solver.get_icheck(), 3u);
-    EXPECT_EQ(this->solver.get_name(), "Orbit");
-}
-
-TYPED_TEST(OdeBaseTest, RejectsInvalidDimensions)
-{
-    this->solver.initialize(2, this->initial);
-    this->reject_invalid_dimensions();
-    EXPECT_EQ(this->solver.get_t(), 2);
-    EXPECT_TRUE(this->solver.get_sol().valid_size());
-}
-
-TYPED_TEST(OdeBaseTest, RejectsNonFiniteTime)
-{
-    using Limits = std::numeric_limits<TypeParam>;
-    for (auto t : {Limits::infinity(), -Limits::infinity(), Limits::quiet_NaN()})
+    using limits = std::numeric_limits<double>;
+    for (const double time : {limits::infinity(), -limits::infinity(), limits::quiet_NaN()})
     {
-        EXPECT_THROW(this->solver.initialize(t, this->initial), std::invalid_argument);
+        EXPECT_THROW(solver.initialize(time, initial), std::invalid_argument);
     }
-    EXPECT_FALSE(this->solver.is_initialized());
-}
-
-TYPED_TEST(OdeBaseTest, RejectsInvalidConfiguredTimestep)
-{
-    using Limits = std::numeric_limits<TypeParam>;
-    for (auto dt : {TypeParam{0}, TypeParam{-1}, Limits::infinity(), Limits::quiet_NaN()})
+    for (const double dt : {0., -1., limits::infinity(), limits::quiet_NaN()})
     {
-        EXPECT_THROW((void)TestIntegrator<TypeParam>{dt}, std::invalid_argument);
-        EXPECT_THROW(this->solver.set_dt(dt), std::invalid_argument);
+        EXPECT_THROW((void)TestIntegrator<double>{dt}, std::invalid_argument);
+        EXPECT_THROW(solver.set_dt(dt), std::invalid_argument);
     }
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
+    EXPECT_FALSE(solver.is_initialized());
+    EXPECT_EQ(solver.get_dt(), 0.25);
 }
 
-TYPED_TEST(OdeBaseTest, RejectsNonFiniteSolution)
+TEST_F(OdeBaseTest, RejectsNonFiniteSolution)
 {
-    this->initial.vel.z[1] = std::numeric_limits<TypeParam>::quiet_NaN();
-    this->solver.initialize(0, this->initial);
-    this->solver.set_icheck(0);
-    EXPECT_THROW(this->solver.solve(this->system, 1), std::runtime_error);
-    EXPECT_THROW(this->solver.solve_steps(this->system, 1), std::runtime_error);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-}
-
-TYPED_TEST(OdeBaseTest, RejectsUninitializedSolve)
-{
-    EXPECT_THROW(this->solver.step(this->system), std::logic_error);
-    EXPECT_THROW(this->solver.solve_steps(this->system, 1), std::logic_error);
-    EXPECT_THROW(this->solver.solve(this->system, 1), std::logic_error);
+    initial.vel.z[1] = std::numeric_limits<double>::quiet_NaN();
+    solver.initialize(0, initial);
+    solver.set_icheck(0);
+    EXPECT_THROW(solver.solve(system, 1), std::runtime_error);
+    EXPECT_THROW(solver.solve_steps(system, 1), std::runtime_error);
+    EXPECT_EQ(solver.get_neval(), 0u);
 }
 } // namespace

@@ -14,6 +14,9 @@
 #include <limits>
 #include <random>
 
+/* Most tests use double. This builds every member for float as well. */
+template class io::hdf5_reader<float>;
+
 namespace
 {
 using namespace astro;
@@ -235,108 +238,6 @@ TYPED_TEST(ReaderTest, DiagnosticRangesUseSampleIndicesAndPreserveCounts)
     EXPECT_EQ(history.diagnostic_settings().save_every, 2u);
 }
 
-TYPED_TEST(ReaderTest, RestoresSelectedDiagnosticsWithoutFrames)
-{
-    using real = TypeParam;
-    nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    const auto history =
-        sim.run_steps(8, {.save = nbody::every_steps(10),
-                             .initial = false,
-                             .final = false,
-                             .diagnostics = {.save_every = 3, .timesteps = false, .rejections = false}});
-    io::hdf5_writer<real> writer(this->file);
-    writer.write(history);
-    writer.close();
-    io::hdf5_reader<real> reader(this->file);
-    EXPECT_EQ(reader.frame_count(), 0u);
-    EXPECT_EQ(reader.diagnostic_count(), 2u);
-    EXPECT_EQ(reader.diagnostic_settings(), history.diagnostic_settings());
-    const auto restored = reader.read();
-    EXPECT_EQ(restored.diagnostic_settings(), history.diagnostic_settings());
-    const auto &columns = restored.diagnostics();
-    EXPECT_EQ(columns.evaluations, history.diagnostics().evaluations);
-    EXPECT_TRUE(columns.timesteps.empty());
-    EXPECT_TRUE(columns.rejections.empty());
-}
-
-TYPED_TEST(ReaderTest, MissingDiagnosticsAreDisabled)
-{
-    this->manual(1);
-    io::hdf5_reader<TypeParam> reader(this->file);
-    EXPECT_FALSE(reader.has_diagnostics());
-    EXPECT_EQ(reader.diagnostic_count(), 0u);
-    EXPECT_EQ(reader.diagnostic_settings().save_every, 0u);
-    EXPECT_TRUE(reader.diagnostics().times.empty());
-    EXPECT_THROW((void)reader.diagnostics(0, 1), std::out_of_range);
-}
-
-TYPED_TEST(ReaderTest, ManualDiagnosticsRemainAvailableWithoutRunMetadata)
-{
-    using real = TypeParam;
-    io::hdf5_writer<real> writer(this->file);
-    writer.initialize(this->ids, false);
-    writer.append_diagnostic(1, 0.5, {.evaluations = 2}, {.save_every = 2});
-    writer.close();
-    const auto history = io::hdf5_reader<real>(this->file).read();
-    EXPECT_FALSE(history.metadata());
-    EXPECT_EQ(history.diagnostic_settings().save_every, 2u);
-    EXPECT_EQ(history.diagnostics().times, (std::vector<real>{1}));
-}
-
-TYPED_TEST(ReaderTest, EnabledDiagnosticsCanHaveZeroSamples)
-{
-    using real = TypeParam;
-    nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    io::hdf5_writer<real> writer(this->file);
-    writer.write(sim.run_steps(1, {.diagnostics = {.save_every = 10}}));
-    writer.close();
-    io::hdf5_reader<real> reader(this->file);
-    EXPECT_TRUE(reader.has_diagnostics());
-    EXPECT_EQ(reader.diagnostic_count(), 0u);
-    EXPECT_TRUE(reader.diagnostics().times.empty());
-    EXPECT_EQ(reader.read().diagnostic_settings().save_every, 10u);
-}
-
-TYPED_TEST(ReaderTest, RejectsDiagnosticCountInconsistentWithCompletedRun)
-{
-    using real = TypeParam;
-    nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    io::hdf5_writer<real> writer(this->file);
-    writer.write(sim.run_steps(12, {.diagnostics = {.save_every = 2}}));
-    writer.close();
-    for (std::uint64_t every : {1, 100})
-    {
-        {
-            HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-            file.getGroup("diagnostics").getAttribute("save_every").write(every);
-        }
-        EXPECT_THROW((void)io::hdf5_reader<real>(this->file), std::invalid_argument);
-    }
-}
-
-TYPED_TEST(ReaderTest, RejectsMalformedDiagnosticValuesOnDemand)
-{
-    using real = TypeParam;
-    nbody::simulation sim(this->system(), ode::ode_euler<real>(0.125));
-    auto reject = [&](const char *column, const auto &values) {
-        io::hdf5_writer<real> writer(this->file, {.overwrite = true});
-        writer.write(sim.run_steps(2, {.diagnostics = {.save_every = 1}}));
-        writer.close();
-        {
-            HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-            file.getDataSet(column).write(values);
-        }
-        io::hdf5_reader<real> reader(this->file);
-        EXPECT_EQ(reader.diagnostics(1, 1).times.size(), 1u);
-        EXPECT_THROW((void)reader.diagnostics(), std::invalid_argument);
-        EXPECT_THROW((void)reader.read(), std::invalid_argument);
-    };
-    reject("diagnostics/evaluations", std::vector<std::uint64_t>{3, 2});
-    reject("diagnostics/rejections", std::vector<std::uint64_t>{1, 0});
-    reject("diagnostics/timestep", std::vector<real>{0, 1});
-    reject("diagnostics/time", std::vector<real>{1, 1});
-}
-
 TYPED_TEST(ReaderTest, PhysicalTimesAndUnitLabelsRoundTrip)
 {
     using real = TypeParam;
@@ -397,66 +298,6 @@ TYPED_TEST(ReaderTest, OwnsSelectionsAcrossChunkBoundary)
     EXPECT_EQ(history.frame(4097).time, 4098);
 }
 
-TYPED_TEST(ReaderTest, GravityMethodRoundTripAndLegacyDefaults)
-{
-    using real = TypeParam;
-    using Reader = io::hdf5_reader<real>;
-    particle::particle_batch<real> bodies(units::normalized());
-    bodies.add({"A", 1, 0, {}, {}});
-    auto system = nbody::make_system(bodies, {.gravity = nbody::gravity_solver::barnes_hut, .opening_angle = 0.375});
-    nbody::simulation sim(system, ode::ode_gr15<real>(0.125));
-    nbody::recorder<real> recorder;
-    io::hdf5_writer<real> writer(this->file);
-    sim.record_steps(1, recorder, writer);
-    writer.close();
-
-    auto run = Reader(this->file).metadata();
-    ASSERT_TRUE(run);
-    const auto &config = run->settings->gravity;
-    EXPECT_EQ(config.gravity, nbody::gravity_solver::barnes_hut);
-    EXPECT_EQ(config.opening_angle, 0.375);
-    const auto remove = [&](const char *key) {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        file.getGroup("gravity").deleteAttribute(key);
-    };
-    remove("solver");
-    EXPECT_THROW((void)Reader(this->file), std::invalid_argument);
-    remove("opening_angle");
-    run = Reader(this->file).metadata();
-    ASSERT_TRUE(run);
-    EXPECT_EQ(run->settings->gravity.gravity, nbody::gravity_solver::direct);
-}
-
-TYPED_TEST(ReaderTest, PhysicalReferencesRoundTripAndLegacyFiles)
-{
-    using real = TypeParam;
-    const auto scales = units::normalized(kilometers(12.5L), seconds(2.75L));
-    particle::particle_batch<real> bodies(scales, {"A", 1});
-    nbody::simulation sim(nbody::make_system(bodies), ode::ode_euler<real>(0.125));
-    nbody::recorder<real> recorder;
-    io::hdf5_writer<real> writer(this->file);
-    sim.record(0.25, recorder, writer);
-    writer.close();
-    using Reader = io::hdf5_reader<real>;
-    {
-        Reader reader(this->file);
-        const auto &refs = reader.metadata()->settings->references;
-        ASSERT_TRUE(refs);
-        EXPECT_EQ(refs->system(), scales);
-    }
-    const auto remove = [&](const char *key) {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        file.getGroup(io::schema::units).deleteAttribute(key);
-    };
-    remove("mode");
-    EXPECT_THROW((void)Reader(this->file), std::invalid_argument);
-    for (const auto *key : {"meters", "gm", "seconds"})
-    {
-        remove(key);
-    }
-    EXPECT_FALSE(Reader(this->file).metadata()->settings->references);
-}
-
 TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
 {
     using real = TypeParam;
@@ -501,19 +342,6 @@ TYPED_TEST(ReaderTest, AdaptiveMetadataAndSelectedColumns)
     EXPECT_EQ(part.position(0, Id{1}).y, 1);
 }
 
-TYPED_TEST(ReaderTest, EmptyAndInvalidSelections)
-{
-    this->manual(0);
-    io::hdf5_reader<TypeParam> reader(this->file);
-    EXPECT_EQ(reader.read().frame_count(), 0u);
-    EXPECT_TRUE(reader.path(Id{2}).times.empty());
-    EXPECT_THROW((void)reader.frame(0), std::out_of_range);
-    EXPECT_THROW((void)reader.path(Id{3}), std::out_of_range);
-    EXPECT_THROW((void)reader.velocity(0, Id{2}), std::logic_error);
-    EXPECT_THROW((void)reader.read(1, 0), std::out_of_range);
-    EXPECT_THROW((void)reader.read(0, std::numeric_limits<std::size_t>::max()), std::out_of_range);
-}
-
 TYPED_TEST(ReaderTest, FixedSettingsAndPrecision)
 {
     using real = TypeParam;
@@ -534,18 +362,116 @@ TYPED_TEST(ReaderTest, FixedSettingsAndPrecision)
     }
 }
 
-TYPED_TEST(ReaderTest, SolverFailurePreservesAcceptedFramesAndCounts)
+/* These rules do not depend on the number type, so each one is checked once. */
+using ReaderRules = ReaderTest<double>;
+
+TEST_F(ReaderRules, RejectsDiagnosticCountInconsistentWithCompletedRun)
 {
-    using real = TypeParam;
-    particle::particle_batch<real> bodies;
+    nbody::simulation sim(system(), ode::ode_euler<double>(0.125));
+    io::hdf5_writer<double> writer(file);
+    writer.write(sim.run_steps(12, {.diagnostics = {.save_every = 2}}));
+    writer.close();
+    for (std::uint64_t every : {1, 100})
+    {
+        {
+            HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+            stored.getGroup("diagnostics").getAttribute("save_every").write(every);
+        }
+        EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
+    }
+}
+
+TEST_F(ReaderRules, RejectsMalformedDiagnosticValuesOnDemand)
+{
+    nbody::simulation sim(system(), ode::ode_euler<double>(0.125));
+    auto reject = [&](const char *column, const auto &values) {
+        io::hdf5_writer<double> writer(file, {.overwrite = true});
+        writer.write(sim.run_steps(2, {.diagnostics = {.save_every = 1}}));
+        writer.close();
+        {
+            HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+            stored.getDataSet(column).write(values);
+        }
+        io::hdf5_reader<double> reader(file);
+        EXPECT_EQ(reader.diagnostics(1, 1).times.size(), 1u);
+        EXPECT_THROW((void)reader.diagnostics(), std::invalid_argument);
+        EXPECT_THROW((void)reader.read(), std::invalid_argument);
+    };
+    reject("diagnostics/evaluations", std::vector<std::uint64_t>{3, 2});
+    reject("diagnostics/rejections", std::vector<std::uint64_t>{1, 0});
+    reject("diagnostics/timestep", std::vector<double>{0, 1});
+    reject("diagnostics/time", std::vector<double>{1, 1});
+}
+
+TEST_F(ReaderRules, GravityMethodRoundTripAndLegacyDefaults)
+{
+    using Reader = io::hdf5_reader<double>;
+    particle::particle_batch<double> bodies(units::normalized());
+    bodies.add({"A", 1, 0, {}, {}});
+    auto system = nbody::make_system(bodies, {.gravity = nbody::gravity_solver::barnes_hut, .opening_angle = 0.375});
+    nbody::simulation sim(system, ode::ode_gr15<double>(0.125));
+    nbody::recorder<double> recorder;
+    io::hdf5_writer<double> writer(file);
+    sim.record_steps(1, recorder, writer);
+    writer.close();
+
+    auto run = Reader(file).metadata();
+    ASSERT_TRUE(run);
+    const auto &config = run->settings->gravity;
+    EXPECT_EQ(config.gravity, nbody::gravity_solver::barnes_hut);
+    EXPECT_EQ(config.opening_angle, 0.375);
+    const auto remove = [&](const char *key) {
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        stored.getGroup("gravity").deleteAttribute(key);
+    };
+    remove("solver");
+    EXPECT_THROW((void)Reader(file), std::invalid_argument);
+    remove("opening_angle");
+    run = Reader(file).metadata();
+    ASSERT_TRUE(run);
+    EXPECT_EQ(run->settings->gravity.gravity, nbody::gravity_solver::direct);
+}
+
+TEST_F(ReaderRules, PhysicalReferencesRoundTripAndLegacyFiles)
+{
+    const auto scales = units::normalized(kilometers(12.5L), seconds(2.75L));
+    particle::particle_batch<double> bodies(scales, {"A", 1});
+    nbody::simulation sim(nbody::make_system(bodies), ode::ode_euler<double>(0.125));
+    nbody::recorder<double> recorder;
+    io::hdf5_writer<double> writer(file);
+    sim.record(0.25, recorder, writer);
+    writer.close();
+    using Reader = io::hdf5_reader<double>;
+    {
+        Reader reader(file);
+        const auto &refs = reader.metadata()->settings->references;
+        ASSERT_TRUE(refs);
+        EXPECT_EQ(refs->system(), scales);
+    }
+    const auto remove = [&](const char *key) {
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        stored.getGroup(io::schema::units).deleteAttribute(key);
+    };
+    remove("mode");
+    EXPECT_THROW((void)Reader(file), std::invalid_argument);
+    for (const auto *key : {"meters", "gm", "seconds"})
+    {
+        remove(key);
+    }
+    EXPECT_FALSE(Reader(file).metadata()->settings->references);
+}
+
+TEST_F(ReaderRules, SolverFailurePreservesAcceptedFramesAndCounts)
+{
+    particle::particle_batch<double> bodies;
     bodies.add({"A", 1, 0, {-1, 0, 0}, {1, 0, 0}});
     bodies.add({"B", 1, 0, {1, 0, 0}, {-1, 0, 0}});
     auto system = nbody::make_system(bodies);
     for (bool continuing : {false, true})
     {
-        nbody::simulation sim(system, ode::ode_euler<real>(1));
-        nbody::recorder<real> recorder;
-        io::hdf5_writer<real> writer(this->file, {.overwrite = true});
+        nbody::simulation sim(system, ode::ode_euler<double>(1));
+        nbody::recorder<double> recorder;
+        io::hdf5_writer<double> writer(file, {.overwrite = true});
         if (continuing)
         {
             sim.record_steps(0, recorder, writer);
@@ -553,7 +479,7 @@ TYPED_TEST(ReaderTest, SolverFailurePreservesAcceptedFramesAndCounts)
         EXPECT_THROW(sim.record_steps(2, recorder, writer), std::domain_error);
         writer.close();
 
-        auto history = io::hdf5_reader<real>(this->file).read();
+        auto history = io::hdf5_reader<double>(file).read();
         ASSERT_TRUE(history.metadata());
         const auto &run = *history.metadata();
         EXPECT_EQ(run.samples, 2u);
@@ -563,65 +489,156 @@ TYPED_TEST(ReaderTest, SolverFailurePreservesAcceptedFramesAndCounts)
     }
 }
 
-TYPED_TEST(ReaderTest, RejectsInvalidNumericalMetadata)
+TEST_F(ReaderRules, RejectsInvalidNumericalMetadata)
 {
-    using real = TypeParam;
-    nbody::simulation sim(this->system(), ode::ode_gr15<real>(0.25));
-    nbody::recorder<real> recorder;
+    nbody::simulation sim(system(), ode::ode_gr15<double>(0.25));
+    nbody::recorder<double> recorder;
     auto history = sim.record_steps(1, recorder);
     auto reject = [&](const char *group, const char *key, auto value) {
-        io::hdf5_writer<real>(this->file, {.overwrite = true}).write(history);
+        io::hdf5_writer<double>(file, {.overwrite = true}).write(history);
         {
-            HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-            file.getGroup(group).getAttribute(key).write(value);
+            HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+            stored.getGroup(group).getAttribute(key).write(value);
         }
-        EXPECT_THROW((void)io::hdf5_reader<real>(this->file), std::invalid_argument);
+        EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
     };
     reject("gravity", "G", -1.);
     reject("gravity", "opening_angle", -1.);
     reject("gravity", "solver", std::string("Unknown"));
     reject("recording", "save_every", std::uint64_t{0});
-    reject("statistics", "end_time", real{-2});
-    reject("statistics", "start_time", std::numeric_limits<real>::quiet_NaN());
-    reject("solver", "initial_dt", real{0});
-    reject("solver", "rtol", real{-1});
-    reject("solver", "min_dt", real{2});
+    reject("statistics", "end_time", -2.);
+    reject("statistics", "start_time", std::numeric_limits<double>::quiet_NaN());
+    reject("solver", "initial_dt", 0.);
+    reject("solver", "rtol", -1.);
+    reject("solver", "min_dt", 2.);
 }
 
-TYPED_TEST(ReaderTest, RejectsMalformedDimensionsAndSchema)
+TEST_F(ReaderRules, RejectsMalformedDimensionsAndSchema)
 {
-    this->manual(2);
+    manual(2);
     {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        file.getDataSet("trajectory/position/z").resize({1, 2});
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        stored.getDataSet("trajectory/position/z").resize({1, 2});
     }
-    EXPECT_THROW((void)io::hdf5_reader<TypeParam>(this->file), std::invalid_argument);
+    EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
     {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        file.getDataSet("trajectory/position/z").resize({2, 2});
-        file.getAttribute("schema_version").write(42u);
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        stored.getDataSet("trajectory/position/z").resize({2, 2});
+        stored.getAttribute("schema_version").write(42u);
     }
-    EXPECT_THROW((void)io::hdf5_reader<TypeParam>(this->file), std::invalid_argument);
+    EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
 }
 
-TYPED_TEST(ReaderTest, RejectsDuplicateTimesAndIds)
+TEST_F(ReaderRules, RejectsDuplicateTimesAndIds)
 {
-    this->manual(4097);
+    manual(4097);
     {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        const TypeParam duplicate = 4095;
-        file.getDataSet("trajectory/time").select({4096}, {1}).write_raw(&duplicate);
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        const double duplicate = 4095;
+        stored.getDataSet("trajectory/time").select({4096}, {1}).write_raw(&duplicate);
     }
     {
-        io::hdf5_reader<TypeParam> reader(this->file);
+        io::hdf5_reader<double> reader(file);
         EXPECT_THROW((void)reader.read(), std::invalid_argument);
         EXPECT_THROW((void)reader.path(Id{9}, 4095, 2), std::invalid_argument);
     }
     {
-        HighFive::File file(this->file.string(), HighFive::File::ReadWrite);
-        file.getDataSet("particles/id").write(std::vector<std::uint64_t>{9, 9});
+        HighFive::File stored(file.string(), HighFive::File::ReadWrite);
+        stored.getDataSet("particles/id").write(std::vector<std::uint64_t>{9, 9});
     }
-    EXPECT_THROW((void)io::hdf5_reader<TypeParam>(this->file), std::invalid_argument);
+    EXPECT_THROW((void)io::hdf5_reader<double>(file), std::invalid_argument);
+}
+
+TEST_F(ReaderRules, EmptyRecordingsHaveNoFramesOrDiagnostics)
+{
+    manual(0);
+    io::hdf5_reader<double> reader(file);
+    EXPECT_EQ(reader.read().frame_count(), 0u);
+    EXPECT_TRUE(reader.path(Id{2}).times.empty());
+    EXPECT_THROW((void)reader.frame(0), std::out_of_range);
+    EXPECT_THROW((void)reader.path(Id{3}), std::out_of_range);
+    EXPECT_THROW((void)reader.velocity(0, Id{2}), std::logic_error);
+    EXPECT_THROW((void)reader.read(1, 0), std::out_of_range);
+    EXPECT_THROW((void)reader.read(0, std::numeric_limits<std::size_t>::max()), std::out_of_range);
+
+    EXPECT_FALSE(reader.has_diagnostics());
+    EXPECT_EQ(reader.diagnostic_count(), 0u);
+    EXPECT_EQ(reader.diagnostic_settings().save_every, 0u);
+    EXPECT_TRUE(reader.diagnostics().times.empty());
+    EXPECT_THROW((void)reader.diagnostics(0, 1), std::out_of_range);
+}
+
+TEST_F(ReaderRules, RestoresSelectedDiagnosticsWithoutFrames)
+{
+    using options_type = nbody::diagnostic_options;
+    for (const auto &options : {options_type{.save_every = 3, .timesteps = false, .rejections = false},
+                                options_type{.save_every = 3, .evaluations = false, .rejections = false}})
+    {
+        nbody::simulation sim(system(), ode::ode_euler<double>(0.125));
+        const auto history = sim.run_steps(
+            8, {.save = nbody::every_steps(10), .initial = false, .final = false, .diagnostics = options});
+        io::hdf5_writer<double>(file, {.overwrite = true}).write(history);
+
+        io::hdf5_reader<double> reader(file);
+        EXPECT_EQ(reader.frame_count(), 0u);
+        EXPECT_EQ(reader.diagnostic_count(), 2u);
+        EXPECT_EQ(reader.diagnostic_settings(), options);
+        const auto restored = reader.read();
+        EXPECT_EQ(restored.diagnostic_settings(), options);
+        const auto &[times, timesteps, evaluations, rejections] = restored.diagnostics();
+        const auto &expected = history.diagnostics();
+        EXPECT_EQ(times, expected.times);
+        EXPECT_EQ(timesteps, expected.timesteps);
+        EXPECT_EQ(evaluations, expected.evaluations);
+        EXPECT_TRUE(rejections.empty());
+    }
+}
+
+/// Settings are saved before the first sample, both by a stream and by an export.
+TEST_F(ReaderRules, EnabledDiagnosticsCanHaveZeroSamples)
+{
+    const nbody::run_options options{.diagnostics = {.save_every = 10}};
+    const auto check = [&](auto save) {
+        nbody::simulation sim(system(), ode::ode_euler<double>(0.125));
+        io::hdf5_writer<double> writer(file, {.overwrite = true});
+        save(sim, writer);
+        writer.close();
+        io::hdf5_reader<double> reader(file);
+        EXPECT_TRUE(reader.has_diagnostics());
+        EXPECT_EQ(reader.diagnostic_count(), 0u);
+        EXPECT_TRUE(reader.diagnostics().times.empty());
+        EXPECT_EQ(reader.read().diagnostic_settings().save_every, 10u);
+    };
+    check([&](auto &sim, auto &writer) {
+        nbody::recorder<double> capture(options);
+        sim.record_steps(1, capture, writer);
+    });
+    check([&](auto &sim, auto &writer) { writer.write(sim.run_steps(1, options)); });
+}
+
+/// Diagnostics added by hand keep their settings, whether they are streamed or exported.
+TEST_F(ReaderRules, ManualDiagnosticsNeedNoRunMetadata)
+{
+    const nbody::diagnostic_options options{.save_every = 2, .rejections = false};
+    const auto check = [&](auto save) {
+        io::hdf5_writer<double> writer(file, {.overwrite = true});
+        save(writer);
+        writer.close();
+        const auto history = io::hdf5_reader<double>(file).read();
+        EXPECT_FALSE(history.metadata());
+        EXPECT_EQ(history.diagnostic_settings(), options);
+        EXPECT_EQ(history.diagnostics().times, (std::vector<double>{1}));
+        EXPECT_EQ(history.diagnostics().evaluations, (std::vector<std::size_t>{2}));
+    };
+    check([&](auto &writer) {
+        writer.initialize(ids, false);
+        writer.append_diagnostic(1, 0.5, {.evaluations = 2}, options);
+    });
+    check([&](auto &writer) {
+        nbody::trajectory<double> history(ids);
+        history.append_diagnostic(1, 0.5, {.evaluations = 2}, options);
+        writer.write(history);
+    });
 }
 } // namespace
 

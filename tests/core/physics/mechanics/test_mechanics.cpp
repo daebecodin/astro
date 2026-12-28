@@ -61,17 +61,19 @@ TYPED_TEST(MechanicsTest, CountsEveryMassivePairOnce)
     EXPECT_EQ(kinetic_energy(masses, v), 1);
 }
 
-TYPED_TEST(MechanicsTest, ChecksMassesDimensionsAndSingularities)
+/* These rules do not depend on the number type, so each one is checked once. */
+using MechanicsRules = MechanicsTest<double>;
+
+TEST_F(MechanicsRules, ChecksMassesDimensionsAndSingularities)
 {
-    using real = TypeParam;
-    auto &p = this->pos;
-    auto &m = this->masses;
+    auto &p = pos;
+    auto &m = masses;
     m[2] = 1;
     EXPECT_THROW((void)gravitational_potential_energy(m, p), std::domain_error);
     EXPECT_LT(gravitational_potential_energy(m, p, 1), 0);
     EXPECT_THROW((void)gravitational_potential_energy(m, p, -1), std::invalid_argument);
     EXPECT_THROW((void)gravitational_potential_energy(m, p, 1, 0), std::invalid_argument);
-    m[2] = std::numeric_limits<real>::infinity();
+    m[2] = std::numeric_limits<double>::infinity();
     EXPECT_THROW((void)gravitational_potential_energy(m, p), std::invalid_argument);
     m.fill(0);
     EXPECT_EQ(gravitational_potential_energy(m, p), 0);

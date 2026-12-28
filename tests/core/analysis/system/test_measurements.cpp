@@ -67,10 +67,13 @@ TYPED_TEST(MeasurementTest, IndividualQuantitiesMatchSnapshotsAndRecordedTimes)
     compare(analysis::center_of_mass_velocity, &Snapshot::center_velocity);
 }
 
-TYPED_TEST(MeasurementTest, PositionOnlyRecordingSupportsPotentialAndCenter)
+/* These rules do not depend on the number type, so each one is checked once. */
+using MeasurementRules = MeasurementTest<double>;
+
+TEST_F(MeasurementRules, PositionOnlyRecordingSupportsPotentialAndCenter)
 {
-    auto sim = this->simulation();
-    nbody::recorder<TypeParam> recorder({.save_velocities = false});
+    auto sim = simulation();
+    nbody::recorder<double> recorder({.save_velocities = false});
     const auto history = sim.record_steps(1, recorder);
     EXPECT_EQ(analysis::potential_energy(history).values.front(), -1.5);
     EXPECT_EQ(analysis::center_of_mass(history, 0).x, 1.5);
@@ -82,10 +85,10 @@ TYPED_TEST(MeasurementTest, PositionOnlyRecordingSupportsPotentialAndCenter)
     EXPECT_THROW((void)analysis::center_of_mass(history, 2), std::out_of_range);
 }
 
-TYPED_TEST(MeasurementTest, KineticEnergyAndMomentumSkipSingularPotential)
+TEST_F(MeasurementRules, KineticEnergyAndMomentumSkipSingularPotential)
 {
-    auto sim = this->simulation(true);
-    nbody::recorder<TypeParam> recorder({.save_velocities = true});
+    auto sim = simulation(true);
+    nbody::recorder<double> recorder({.save_velocities = true});
     const auto history = sim.record_steps(0, recorder);
     EXPECT_THROW((void)analysis::potential_energy(history), std::domain_error);
     EXPECT_EQ(analysis::linear_momentum(history).values.at(0).y, 2);
@@ -93,29 +96,28 @@ TYPED_TEST(MeasurementTest, KineticEnergyAndMomentumSkipSingularPotential)
     EXPECT_EQ(analysis::kinetic_energy(sim), 2);
 }
 
-TYPED_TEST(MeasurementTest, EmptySeriesAndMissingMetadata)
+TEST_F(MeasurementRules, EmptySeriesAndMissingMetadata)
 {
-    auto sim = this->simulation();
-    nbody::trajectory<TypeParam> history(sim.system().particles().ids(), true);
+    auto sim = simulation();
+    nbody::trajectory<double> history(sim.system().particles().ids(), true);
     const auto empty = analysis::total_energy(history);
     const auto &[epochs, values] = empty;
     EXPECT_TRUE(epochs.empty());
     EXPECT_TRUE(values.empty());
     history.append(0, sim.state());
     EXPECT_THROW((void)analysis::total_energy(history), std::invalid_argument);
-    nbody::recorder<TypeParam> subset({.particles = {{0}}});
+    nbody::recorder<double> subset({.particles = {{0}}});
     EXPECT_THROW((void)analysis::center_of_mass(sim.record_steps(0, subset)), std::invalid_argument);
 }
 
-TYPED_TEST(MeasurementTest, SeriesOwnsResultsAcrossChunkBoundaries)
+TEST_F(MeasurementRules, SeriesOwnsResultsAcrossChunkBoundaries)
 {
-    using real = TypeParam;
-    particle::particle_batch<real> bodies;
+    particle::particle_batch<double> bodies;
     bodies.add({"A", 2, 0, {}, {1, 0, 0}});
-    nbody::simulation sim(nbody::make_system(bodies), ode::ode_euler<real>(0.25));
-    nbody::recorder<real> recorder;
+    nbody::simulation sim(nbody::make_system(bodies), ode::ode_euler<double>(0.25));
+    nbody::recorder<double> recorder;
     auto centers = analysis::center_of_mass(sim.record_steps(4097, recorder));
-    static_assert(std::same_as<decltype(centers), analysis::time_series<real, vec3<real>>>);
+    static_assert(std::same_as<decltype(centers), analysis::time_series<double, vec3<double>>>);
     const auto &[epochs, values] = centers;
     ASSERT_EQ(values.size(), 4098u);
     EXPECT_EQ(epochs[4096], 1024);

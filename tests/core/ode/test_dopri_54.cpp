@@ -1,4 +1,5 @@
 #include "core/ode/adaptive/ode_dopri_54.h"
+#include "test_system.h"
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -13,28 +14,13 @@ template <math::floating_point real> class DoPri54Test : public ::testing::Test
   protected:
     ode::state<real> initial;
     ode::ode_dopri54<real> solver{1};
+    const ode::testing::Oscillator oscillator{};
 
     void SetUp() override
     {
         initial.resize(1);
         initial.pos.x[0] = 1;
         solver.initialize(0, initial);
-    }
-
-    static void oscillator(real, const ode::state<real> &state, ode::derivative<real> &out)
-    {
-        out.drdt = state.vel;
-        out.dvdt.set(0, {-state.pos.x[0], 0, 0});
-    }
-
-    real global_error(real dt)
-    {
-        solver.reset(0, initial);
-        solver.set_dt_bounds(dt, dt);
-        solver.set_tolerances(1, 0);
-        solver.solve(oscillator, 3);
-        const auto &[pos, vel] = solver.get_sol();
-        return std::hypot(pos.x[0] - std::cos(real{3}), vel.x[0] + std::sin(real{3}));
     }
 };
 
@@ -66,19 +52,13 @@ TYPED_TEST(DoPri54Test, SeventhStageIsTheAcceptedEndpoint)
     EXPECT_NEAR(this->solver.get_dt(), 1.8, 1500 * std::numeric_limits<real>::epsilon());
 }
 
-TYPED_TEST(DoPri54Test, FifthOrderGlobalConvergence)
-{
-    const auto coarse = this->global_error(0.75);
-    const auto fine = this->global_error(0.375);
-    EXPECT_GT(coarse / fine, 24);
-    EXPECT_LT(coarse / fine, 40);
-}
+/* These rules do not depend on the number type, so each one is checked once. */
+using DoPri54Rules = DoPri54Test<double>;
 
-TYPED_TEST(DoPri54Test, RejectedCandidateIsDiscarded)
+TEST_F(DoPri54Rules, RejectedCandidateIsDiscarded)
 {
-    auto &solver = this->solver;
     solver.set_max_retries(0);
-    EXPECT_THROW(solver.step(this->oscillator), std::runtime_error);
+    EXPECT_THROW(solver.step(oscillator), std::runtime_error);
     EXPECT_EQ(solver.get_t(), 0);
     EXPECT_EQ(solver.get_sol().pos.x[0], 1);
     EXPECT_EQ(solver.get_sol().vel.x[0], 0);
@@ -86,21 +66,20 @@ TYPED_TEST(DoPri54Test, RejectedCandidateIsDiscarded)
     EXPECT_EQ(solver.get_neval(), 7u);
 
     solver.set_max_retries(10);
-    solver.step(this->oscillator);
+    solver.step(oscillator);
     EXPECT_EQ(solver.get_nstep(), 1u);
     EXPECT_EQ(solver.get_neval(), 7 * (1 + solver.get_nreject()));
     EXPECT_NEAR(solver.get_sol().pos.x[0], std::cos(solver.get_t()), 2e-6);
 }
 
-TYPED_TEST(DoPri54Test, LastStageFailureDoesNotPublishTrial)
+TEST_F(DoPri54Rules, LastStageFailureDoesNotPublishTrial)
 {
-    auto &solver = this->solver;
-    auto rhs = [&](TypeParam t, const auto &state, auto &out) {
+    auto rhs = [&](double t, const auto &state, auto &out) {
         if (solver.get_neval() == 6)
         {
             throw std::runtime_error("Endpoint derivative failed");
         }
-        this->oscillator(t, state, out);
+        oscillator(t, state, out);
     };
     EXPECT_THROW(solver.step(rhs), std::runtime_error);
     EXPECT_EQ(solver.get_neval(), 6u);
@@ -110,19 +89,18 @@ TYPED_TEST(DoPri54Test, LastStageFailureDoesNotPublishTrial)
     EXPECT_EQ(solver.get_sol().vel.x[0], 0);
 }
 
-TYPED_TEST(DoPri54Test, UsesCurrentForceAtStartOfEachStep)
+TEST_F(DoPri54Rules, UsesCurrentForceAtStartOfEachStep)
 {
-    TypeParam acceleration = 0;
-    auto rhs = [&](TypeParam, const auto &state, auto &out) {
+    double acceleration = 0;
+    auto rhs = [&](double, const auto &state, auto &out) {
         out.drdt = state.vel;
         out.dvdt.set(0, {acceleration, 0, 0});
     };
-    auto &solver = this->solver;
     solver.step(rhs, 1);
     acceleration = 2;
     solver.step(rhs, 1);
     EXPECT_EQ(solver.get_t(), 2);
-    EXPECT_NEAR(solver.get_sol().vel.x[0], 2, 8 * std::numeric_limits<TypeParam>::epsilon());
-    EXPECT_NEAR(solver.get_sol().pos.x[0], 2, 8 * std::numeric_limits<TypeParam>::epsilon());
+    EXPECT_NEAR(solver.get_sol().vel.x[0], 2, 8 * std::numeric_limits<double>::epsilon());
+    EXPECT_NEAR(solver.get_sol().pos.x[0], 2, 8 * std::numeric_limits<double>::epsilon());
 }
 } // namespace

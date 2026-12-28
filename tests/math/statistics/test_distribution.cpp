@@ -61,17 +61,6 @@ TYPED_TEST(DistributionTest, EngineAndSampleAgree)
     EXPECT_EQ(engine, replay);
 }
 
-TYPED_TEST(DistributionTest, InvalidParametersPreserveEngine)
-{
-    using real = TypeParam;
-    std::mt19937 engine{42};
-    const auto initial = engine;
-    EXPECT_THROW(annulus_radius(real{2}, real{1}, engine), std::invalid_argument);
-    EXPECT_THROW(power_law_radius(real{0}, real{1}, engine), std::invalid_argument);
-    EXPECT_THROW(gaussian(real{1}, real{0}, engine), std::invalid_argument);
-    EXPECT_EQ(engine, initial);
-}
-
 TYPED_TEST(DistributionTest, QuantilesInterpolateBetweenSortedValues)
 {
     using real = TypeParam;
@@ -98,28 +87,36 @@ TYPED_TEST(DistributionTest, QuantilesInterpolateBetweenSortedValues)
     EXPECT_EQ(odd, original);
 }
 
-TYPED_TEST(DistributionTest, QuartilesNameTheirRanks)
+TEST(Distribution, InvalidParametersPreserveEngine)
 {
-    using real = TypeParam;
-    const std::vector<real> values{5, 1, 3, 2, 4};
-    const auto [low, middle, high] = quantiles(std::span<const real>(values), quartile<real>::ranks);
+    std::mt19937 engine{42};
+    const auto initial = engine;
+    EXPECT_THROW(annulus_radius(2., 1., engine), std::invalid_argument);
+    EXPECT_THROW(power_law_radius(0., 1., engine), std::invalid_argument);
+    EXPECT_THROW(gaussian(1., 0., engine), std::invalid_argument);
+    EXPECT_EQ(engine, initial);
+}
+
+TEST(Distribution, QuartilesNameTheirRanks)
+{
+    const std::vector<double> values{5, 1, 3, 2, 4};
+    const auto [low, middle, high] = quantiles(std::span<const double>(values), quartile<double>::ranks);
     EXPECT_EQ(low, 2);
-    EXPECT_EQ(middle, median(std::span<const real>(values)));
+    EXPECT_EQ(middle, median(std::span<const double>(values)));
     EXPECT_EQ(high, 4);
 }
 
-TYPED_TEST(DistributionTest, QuantilesRejectInvalidInput)
+TEST(Distribution, QuantilesRejectInvalidInput)
 {
-    using real = TypeParam;
-    using values_type = std::span<const real>;
-    constexpr auto nan = std::numeric_limits<real>::quiet_NaN();
-    const std::vector<real> values{1, 2}, broken{1, nan};
+    using values_type = std::span<const double>;
+    constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
+    const std::vector<double> values{1, 2}, broken{1, nan};
     EXPECT_THROW((void)quantile(values_type{}, 0.5), std::invalid_argument);
     EXPECT_THROW((void)quantile(values_type(broken), 0.5), std::invalid_argument);
-    for (const real p : {real{-0.1}, real{1.1}, nan})
+    for (const double p : {-0.1, 1.1, nan})
     {
         EXPECT_THROW((void)quantile(values_type(values), p), std::invalid_argument);
-        EXPECT_THROW((void)quantiles(values_type(values), std::array{real{0}, p}), std::invalid_argument);
+        EXPECT_THROW((void)quantiles(values_type(values), std::array{0., p}), std::invalid_argument);
     }
 }
 } // namespace

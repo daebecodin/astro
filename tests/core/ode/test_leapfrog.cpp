@@ -1,6 +1,5 @@
 /* Validate Leapfrog staging, recovery, convergence and orbital invariants. */
 #include "core/ode/fixed/ode_leapfrog.h"
-#include "test_system.h"
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -108,15 +107,6 @@ template <typename real> class LeapfrogTest : public ::testing::Test
         EXPECT_EQ(sol_vel.x, initial_vel.x);
     }
 
-    double orbit_error(int steps)
-    {
-        solver.reset(0, initial);
-        solver.set_dt(real{1} / steps);
-        solver.solve_steps(binary, steps);
-        const auto &pos = solver.get_sol().pos;
-        return std::hypot(pos.x[1] - 0.5 * std::cos(1.0), pos.y[1] - 0.5 * std::sin(1.0));
-    }
-
     void check_invariants(double roundoff)
     {
         const auto &[pos, vel] = solver.get_sol();
@@ -158,59 +148,6 @@ template <typename real> class LeapfrogTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(LeapfrogTest, Scalars);
 
-TYPED_TEST(LeapfrogTest, ConstantAccelerationIsExactOnAllAxes)
-{
-    this->initial.resize(1);
-    auto &[initial_pos, initial_vel] = this->initial;
-    initial_pos.set(0, {1, 0, 0});
-    initial_vel.set(0, {2, -1, 1});
-    this->solver.reset(0, this->initial);
-    this->solver.step(this->constant_acceleration);
-    this->expect_accelerated_state();
-    EXPECT_EQ(this->solver.get_neval(), 2u);
-}
-
-TYPED_TEST(LeapfrogTest, FractionalStepEvaluatesAtBothEndpoints)
-{
-    this->solver.reset(2, this->initial);
-    int calls = 0;
-    auto rhs = this->endpoint_acceleration(calls);
-    this->solver.solve(rhs, 0.125, ode::endpoint::exact);
-    EXPECT_EQ(calls, 2);
-    EXPECT_EQ(this->solver.get_sol().vel.x[0], 0.2578125);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-    EXPECT_EQ(this->solver.get_t(), 2.125);
-}
-
-TYPED_TEST(LeapfrogTest, FailedSecondEvaluationAllowsRetryFromOriginalState)
-{
-    this->fail_second_evaluation();
-    this->expect_unmodified_state();
-    this->solver.step(this->binary);
-    EXPECT_EQ(this->solver.get_sol().pos.x[0], -0.484375);
-    EXPECT_EQ(this->solver.get_neval(), 3u);
-}
-
-TYPED_TEST(LeapfrogTest, ReusesOneStageAcrossKicksAndResizesOnReset)
-{
-    for (const std::size_t n : {1u, 5u, 2u})
-    {
-        this->initial.resize(n);
-        this->solver.reset(0, this->initial);
-        ode::testing::CheckedStage<TypeParam> rhs{n};
-        this->solver.solve_steps(rhs, 3);
-        EXPECT_EQ(this->solver.get_neval(), 6u);
-        EXPECT_EQ(this->solver.get_sol().pos.y[0], -0.375);
-    }
-}
-
-TYPED_TEST(LeapfrogTest, CircularOrbitConvergesAtSecondOrder)
-{
-    const double coarse = this->orbit_error(16);
-    const double fine = this->orbit_error(32);
-    EXPECT_NEAR(coarse / fine, 4, 0.1);
-}
-
 TYPED_TEST(LeapfrogTest, TenOrbitsPreserveAngularMomentumAndBoundEnergyError)
 {
     constexpr int steps = 256;
@@ -231,5 +168,41 @@ TYPED_TEST(LeapfrogTest, ReversingVelocitiesRetracesTheOrbit)
     this->reverse_orbit();
     this->solver.solve_steps(this->binary, 73);
     this->expect_reversed_orbit();
+}
+
+/* These rules do not depend on the number type, so each one is checked once. */
+using LeapfrogRules = LeapfrogTest<double>;
+
+TEST_F(LeapfrogRules, ConstantAccelerationIsExactOnAllAxes)
+{
+    initial.resize(1);
+    auto &[initial_pos, initial_vel] = initial;
+    initial_pos.set(0, {1, 0, 0});
+    initial_vel.set(0, {2, -1, 1});
+    solver.reset(0, initial);
+    solver.step(constant_acceleration);
+    expect_accelerated_state();
+    EXPECT_EQ(solver.get_neval(), 2u);
+}
+
+TEST_F(LeapfrogRules, FractionalStepEvaluatesAtBothEndpoints)
+{
+    solver.reset(2, initial);
+    int calls = 0;
+    auto rhs = endpoint_acceleration(calls);
+    solver.solve(rhs, 0.125, ode::endpoint::exact);
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(solver.get_sol().vel.x[0], 0.2578125);
+    EXPECT_EQ(solver.get_dt(), 0.25);
+    EXPECT_EQ(solver.get_t(), 2.125);
+}
+
+TEST_F(LeapfrogRules, FailedSecondEvaluationAllowsRetryFromOriginalState)
+{
+    fail_second_evaluation();
+    expect_unmodified_state();
+    solver.step(binary);
+    EXPECT_EQ(solver.get_sol().pos.x[0], -0.484375);
+    EXPECT_EQ(solver.get_neval(), 3u);
 }
 } // namespace

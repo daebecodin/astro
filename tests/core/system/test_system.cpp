@@ -166,101 +166,6 @@ template <typename real> class SystemTest : public ::testing::Test
 using Scalars = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(SystemTest, Scalars);
 
-TYPED_TEST(SystemTest, RejectsEmptyBatchAndInvalidConfiguration)
-{
-    using system_type = nbody::system<TypeParam>;
-    const particle::particle_batch<TypeParam> empty;
-    EXPECT_THROW((void)system_type(empty), std::invalid_argument);
-    this->config.opening_angle = -1;
-    EXPECT_THROW((void)system_type(this->bodies, this->config), std::invalid_argument);
-    this->config.opening_angle = 0.5;
-    this->config.softening = -1;
-    EXPECT_THROW((void)system_type(this->bodies, this->config), std::invalid_argument);
-}
-
-/// Every field takes part in the comparison, so no changed gravity setting goes unnoticed.
-TYPED_TEST(SystemTest, ConfigurationsCompareEveryField)
-{
-    const nbody::system_config<TypeParam> reference{.G = 2, .softening = 0.25, .opening_angle = 0.75};
-    EXPECT_EQ(reference, (nbody::system_config<TypeParam>{.G = 2, .softening = 0.25, .opening_angle = 0.75}));
-    const auto differs = [&](auto change) {
-        auto other = reference;
-        change(other);
-        return other != reference;
-    };
-    EXPECT_TRUE(differs([](auto &config) { config.G = 3; }));
-    EXPECT_TRUE(differs([](auto &config) { config.softening = 0; }));
-    EXPECT_TRUE(differs([](auto &config) { config.gravity = nbody::gravity_solver::barnes_hut; }));
-    EXPECT_TRUE(differs([](auto &config) { config.opening_angle = 0.5; }));
-}
-
-TYPED_TEST(SystemTest, FactoryPreservesStorageOnFailureAndTransfersItOnRetry)
-{
-    auto &bodies = this->bodies;
-    const auto *masses = bodies.masses().data();
-    const auto *positions = bodies.initial_state().pos.x.data();
-    this->config.opening_angle = -1;
-    EXPECT_THROW((void)nbody::make_system(bodies, this->config), std::invalid_argument);
-    this->config = {.softening = -1};
-    EXPECT_THROW((void)nbody::make_system(bodies, this->config), std::invalid_argument);
-    ASSERT_EQ(bodies.size(), 2u);
-    EXPECT_EQ(bodies.masses().data(), masses);
-    EXPECT_EQ(bodies.initial_state().pos.x.data(), positions);
-
-    this->config.softening = 0;
-    auto system = nbody::make_system(bodies, this->config);
-    static_assert(std::same_as<decltype(system), std::shared_ptr<const nbody::system<TypeParam>>>);
-    EXPECT_EQ(system->particles().masses().data(), masses);
-    EXPECT_EQ(system->initial_state().pos.x.data(), positions);
-    EXPECT_EQ(system->config().G, 1);
-}
-
-TYPED_TEST(SystemTest, FactoryRejectsEmptyBatchAndSupportsDefaultConfig)
-{
-    particle::particle_batch<TypeParam> empty;
-    EXPECT_THROW((void)nbody::make_system(empty), std::invalid_argument);
-    particle::particle_batch<TypeParam> defaults;
-    defaults.add({"A", 1});
-    const auto system = nbody::make_system(defaults);
-    EXPECT_EQ(system->config().G, nbody::system_config<TypeParam>{}.G);
-    EXPECT_EQ(system->config().softening, 0);
-}
-
-TYPED_TEST(SystemTest, UsesStageCoordinatesAndConfiguredSoftening)
-{
-    this->bodies = particle::particle_batch<TypeParam>(units::normalized(2));
-    this->SetUp();
-    this->config.softening = 4;
-    const nbody::system<TypeParam> system(this->bodies, this->config);
-    this->expect_owned_particles(system);
-    const auto stage = this->stage_state(system);
-    ode::derivative<TypeParam> out;
-    out.resize(2);
-    system(1, stage, out);
-    this->expect_derivative(system, stage, out);
-}
-
-TYPED_TEST(SystemTest, RejectsMismatchedBuffersBeforeWriting)
-{
-    const nbody::system<TypeParam> system(this->bodies);
-    auto state = system.initial_state();
-    ode::derivative<TypeParam> out;
-    this->reject_sizes(system, state, out);
-    this->reject_fields(system, state, out);
-    EXPECT_EQ(out.drdt.x[0], 17);
-}
-
-TYPED_TEST(SystemTest, SingleTracerDriftsFreely)
-{
-    const auto system = this->tracer_system();
-    ode::ode_leapfrog<TypeParam> solver(0.25);
-    solver.initialize(0, system.initial_state());
-    solver.solve(system, 1);
-    EXPECT_EQ(solver.get_sol().pos.x[0], 1);
-    EXPECT_EQ(solver.get_sol().pos.y[0], 2);
-    EXPECT_EQ(solver.get_sol().vel.y[0], 2);
-}
-
 TYPED_TEST(SystemTest, SixIntegratorsShareOnePhysicalSystem)
 {
     const auto system = nbody::make_system(this->bodies, this->config);
@@ -285,28 +190,18 @@ TYPED_TEST(SystemTest, RK4CircularBinaryReturnsAfterOneOrbit)
     this->expect_conservation(solver.get_sol(), tolerance);
 }
 
-TYPED_TEST(SystemTest, RKF45CircularBinaryReturnsAfterOneOrbit)
+/// Each solver rejects its first step of this size, so the count of evaluations covers retries too.
+TYPED_TEST(SystemTest, EmbeddedSolversReturnACircularBinaryAfterOneOrbit)
 {
-    ode::ode_rkf45<TypeParam> solver(1);
-    this->check_adaptive_orbit(solver, 6);
-}
-
-TYPED_TEST(SystemTest, DoPri54CircularBinaryReturnsAfterOneOrbit)
-{
-    ode::ode_dopri54<TypeParam> solver(1);
-    this->check_adaptive_orbit(solver, 7);
-}
-
-TYPED_TEST(SystemTest, RKF78CircularBinaryReturnsAfterOneOrbit)
-{
-    typename ode::embedded<TypeParam>::rkf78 solver(2);
-    this->check_adaptive_orbit(solver, 13);
-}
-
-TYPED_TEST(SystemTest, Vern65CircularBinaryReturnsAfterOneOrbit)
-{
-    typename ode::embedded<TypeParam>::vern65 solver(2);
-    this->check_adaptive_orbit(solver, 9);
+    const auto check = [&](auto solver, std::size_t stages) {
+        SCOPED_TRACE(solver.get_name());
+        this->check_adaptive_orbit(solver, stages);
+    };
+    using embedded = ode::embedded<TypeParam>;
+    check(typename embedded::rkf45(1), 6);
+    check(typename embedded::dopri54(1), 7);
+    check(typename embedded::rkf78(2), 13);
+    check(typename embedded::vern65(2), 9);
 }
 
 TYPED_TEST(SystemTest, GR15CircularBinaryReturnsAfterOneOrbit)
@@ -324,5 +219,90 @@ TYPED_TEST(SystemTest, GR15CircularBinaryReturnsAfterOneOrbit)
     const auto tolerance = 200 * std::numeric_limits<real>::epsilon();
     this->expect_return(system, solver.get_sol(), tolerance);
     this->expect_conservation(solver.get_sol(), tolerance);
+}
+
+/* These rules do not depend on the number type, so each one is checked once. */
+using SystemRules = SystemTest<double>;
+
+/// Every field takes part in the comparison, so no changed gravity setting goes unnoticed.
+TEST_F(SystemRules, ConfigurationsCompareEveryField)
+{
+    const nbody::system_config<double> reference{.G = 2, .softening = 0.25, .opening_angle = 0.75};
+    EXPECT_EQ(reference, (nbody::system_config<double>{.G = 2, .softening = 0.25, .opening_angle = 0.75}));
+    const auto differs = [&](auto change) {
+        auto other = reference;
+        change(other);
+        return other != reference;
+    };
+    EXPECT_TRUE(differs([](auto &config) { config.G = 3; }));
+    EXPECT_TRUE(differs([](auto &config) { config.softening = 0; }));
+    EXPECT_TRUE(differs([](auto &config) { config.gravity = nbody::gravity_solver::barnes_hut; }));
+    EXPECT_TRUE(differs([](auto &config) { config.opening_angle = 0.5; }));
+}
+
+TEST_F(SystemRules, FactoryPreservesStorageOnFailureAndTransfersItOnRetry)
+{
+    const auto *masses = bodies.masses().data();
+    const auto *positions = bodies.initial_state().pos.x.data();
+    config.opening_angle = -1;
+    EXPECT_THROW((void)nbody::make_system(bodies, config), std::invalid_argument);
+    config = {.softening = -1};
+    EXPECT_THROW((void)nbody::make_system(bodies, config), std::invalid_argument);
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_EQ(bodies.masses().data(), masses);
+    EXPECT_EQ(bodies.initial_state().pos.x.data(), positions);
+
+    config.softening = 0;
+    auto system = nbody::make_system(bodies, config);
+    static_assert(std::same_as<decltype(system), std::shared_ptr<const nbody::system<double>>>);
+    EXPECT_EQ(system->particles().masses().data(), masses);
+    EXPECT_EQ(system->initial_state().pos.x.data(), positions);
+    EXPECT_EQ(system->config().G, 1);
+}
+
+TEST_F(SystemRules, UsesStageCoordinatesAndConfiguredSoftening)
+{
+    bodies = particle::particle_batch<double>(units::normalized(2));
+    SetUp();
+    config.softening = 4;
+    const nbody::system<double> system(bodies, config);
+    expect_owned_particles(system);
+    const auto stage = stage_state(system);
+    ode::derivative<double> out;
+    out.resize(2);
+    system(1, stage, out);
+    expect_derivative(system, stage, out);
+}
+
+TEST_F(SystemRules, RejectsMismatchedBuffersBeforeWriting)
+{
+    const nbody::system<double> system(bodies);
+    auto state = system.initial_state();
+    ode::derivative<double> out;
+    reject_sizes(system, state, out);
+    reject_fields(system, state, out);
+    EXPECT_EQ(out.drdt.x[0], 17);
+}
+
+TEST_F(SystemRules, SingleTracerDriftsFreely)
+{
+    const auto system = tracer_system();
+    ode::ode_leapfrog<double> solver(0.25);
+    solver.initialize(0, system.initial_state());
+    solver.solve(system, 1);
+    EXPECT_EQ(solver.get_sol().pos.x[0], 1);
+    EXPECT_EQ(solver.get_sol().pos.y[0], 2);
+    EXPECT_EQ(solver.get_sol().vel.y[0], 2);
+}
+
+TEST_F(SystemRules, EmptyBatchesAreRejectedAndSettingsHaveDefaults)
+{
+    particle::particle_batch<double> batch;
+    EXPECT_THROW((void)nbody::system<double>(batch), std::invalid_argument);
+    EXPECT_THROW((void)nbody::make_system(batch), std::invalid_argument);
+    batch.add({"A", 1});
+    const auto system = nbody::make_system(batch);
+    EXPECT_EQ(system->config().G, nbody::system_config<double>{}.G);
+    EXPECT_EQ(system->config().softening, 0);
 }
 } // namespace

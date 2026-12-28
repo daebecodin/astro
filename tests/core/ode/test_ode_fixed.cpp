@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace
@@ -35,101 +36,137 @@ template <typename real> class OdeFixedTest : public ::testing::Test
 using ScalarTypes = ::testing::Types<float, double>;
 TYPED_TEST_SUITE(OdeFixedTest, ScalarTypes);
 
-TYPED_TEST(OdeFixedTest, SingleStep)
+/* These rules do not depend on the number type, so each one is checked once. */
+using FixedStepRules = OdeFixedTest<double>;
+
+TEST_F(FixedStepRules, StepUsesTheConfiguredOrExplicitTimestep)
 {
-    this->solver.step(this->system);
-    EXPECT_EQ(this->solver.get_t(), 0.25);
-    EXPECT_EQ(this->solver.get_nstep(), 1u);
-    EXPECT_EQ(this->solver.get_neval(), 2u);
+    solver.step(system);
+    EXPECT_EQ(solver.get_t(), 0.25);
+    EXPECT_EQ(solver.get_nstep(), 1u);
+    EXPECT_EQ(solver.get_neval(), 2u);
+    solver.step(system, 0.125);
+    EXPECT_EQ(solver.get_t(), 0.375);
+    EXPECT_EQ(solver.get_dt(), 0.25);
+    solver.step(system);
+    EXPECT_EQ(solver.get_t(), 0.625);
 }
 
-TYPED_TEST(OdeFixedTest, ExplicitTimestep)
+TEST_F(FixedStepRules, CallbackIncludesShortenedFinalStep)
 {
-    this->solver.step(this->system, 0.125);
-    EXPECT_EQ(this->solver.get_t(), 0.125);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-    this->solver.step(this->system);
-    EXPECT_EQ(this->solver.get_t(), 0.375);
+    std::vector<double> times;
+    auto accepted = [&] { times.push_back(solver.get_t()); };
+    solver.solve(system, 0.375, accepted, endpoint::exact);
+    solver.solve_steps(system, 0, accepted);
+    solver.solve_steps(system, 1, accepted);
+    EXPECT_EQ(times, (std::vector<double>{0.25, 0.375, 0.625}));
 }
 
-TYPED_TEST(OdeFixedTest, CallbackIncludesShortenedFinalStep)
+TEST_F(FixedStepRules, SolveStepsTakesTheRequestedNumber)
 {
-    std::vector<TypeParam> times;
-    auto accepted = [&] { times.push_back(this->solver.get_t()); };
-    this->solver.solve(this->system, 0.375, accepted, endpoint::exact);
-    this->solver.solve_steps(this->system, 0, accepted);
-    this->solver.solve_steps(this->system, 1, accepted);
-    EXPECT_EQ(times, (std::vector<TypeParam>{0.25, 0.375, 0.625}));
+    TestIntegrator<double> fresh{1};
+    EXPECT_NO_THROW(fresh.solve_steps(system, 0));
+    solver.solve_steps(system, 100);
+    solver.solve_steps(system, 0);
+    EXPECT_EQ(solver.get_t(), 25);
+    EXPECT_EQ(solver.get_nstep(), 100u);
+    EXPECT_EQ(solver.get_neval(), 200u);
 }
 
-TYPED_TEST(OdeFixedTest, RepeatedSteps)
+TEST_F(FixedStepRules, EvaluatesTheCurrentStateAtTheTimesOfTheMethod)
 {
-    this->solver.solve_steps(this->system, 100);
-    EXPECT_EQ(this->solver.get_t(), 25);
-    EXPECT_EQ(this->solver.get_nstep(), 100u);
-    EXPECT_EQ(this->solver.get_neval(), 200u);
-}
-
-TYPED_TEST(OdeFixedTest, ZeroSteps)
-{
-    TestIntegrator<TypeParam> fresh{1};
-    EXPECT_NO_THROW(fresh.solve_steps(this->system, 0));
-    this->solver.step(this->system);
-    this->solver.solve_steps(this->system, 0);
-    EXPECT_EQ(this->solver.get_t(), 0.25);
-    EXPECT_EQ(this->solver.get_nstep(), 1u);
-    EXPECT_EQ(this->solver.get_neval(), 2u);
-}
-
-TYPED_TEST(OdeFixedTest, DerivativeEvaluationCount)
-{
-    std::size_t calls = 0;
-    auto rhs = [&](TypeParam t, const auto &state, auto &out) {
-        ++calls;
-        this->system(t, state, out);
-    };
-    this->solver.solve(rhs, 1);
-    EXPECT_EQ(calls, 8u);
-    EXPECT_EQ(this->solver.get_neval(), calls);
-    EXPECT_EQ(this->solver.get_nstep(), 4u);
-}
-
-TYPED_TEST(OdeFixedTest, DerivativeEvaluationTime)
-{
-    std::vector<TypeParam> times;
-    auto rhs = [&](TypeParam t, const auto &state, auto &out) {
+    std::vector<double> times;
+    auto rhs = [&](double t, const auto &state, auto &out) {
         times.push_back(t);
-        EXPECT_EQ(&state, &this->solver.get_sol());
-        this->system(t, state, out);
+        EXPECT_EQ(&state, &solver.get_sol());
+        system(t, state, out);
     };
-    this->solver.solve(rhs, 0.375, endpoint::exact);
-    const std::vector<TypeParam> expected{0, 0.125, 0.25, 0.3125};
-    EXPECT_EQ(times, expected);
+    solver.solve(rhs, 0.375, endpoint::exact);
+    EXPECT_EQ(times, (std::vector<double>{0, 0.125, 0.25, 0.3125}));
+    EXPECT_EQ(solver.get_neval(), times.size());
 }
 
-TYPED_TEST(OdeFixedTest, DerivativeException)
+TEST_F(FixedStepRules, FailedEvaluationDoesNotCountAsAStep)
 {
-    auto rhs = [&](TypeParam t, const auto &state, auto &out) {
+    auto rhs = [&](double t, const auto &state, auto &out) {
         if (t > 0)
         {
             throw std::runtime_error("Failed midpoint evaluation");
         }
-        this->system(t, state, out);
+        system(t, state, out);
     };
-    EXPECT_THROW(this->solver.step(rhs), std::runtime_error);
-    EXPECT_EQ(this->solver.get_neval(), 1u);
-    EXPECT_EQ(this->solver.get_nstep(), 0u);
-    EXPECT_EQ(this->solver.get_t(), 0);
+    EXPECT_THROW(solver.step(rhs), std::runtime_error);
+    EXPECT_EQ(solver.get_neval(), 1u);
+    EXPECT_EQ(solver.get_nstep(), 0u);
+    EXPECT_EQ(solver.get_t(), 0);
 }
 
-TYPED_TEST(OdeFixedTest, ExactEndpoint)
+/// Each case solves from t = 0 with dt = 1/4. A duration halfway between two steps rounds down.
+TEST_F(FixedStepRules, EachEndpointPolicyStopsWhereItSays)
 {
-    this->solver.solve(this->system, 0.625, endpoint::exact);
-    EXPECT_EQ(this->solver.get_t(), 0.625);
-    EXPECT_EQ(this->solver.get_last_dt(), 0.125);
-    EXPECT_EQ(this->solver.get_nstep(), 3u);
-    EXPECT_EQ(this->solver.get_neval(), 6u);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
+    struct expectation
+    {
+        endpoint policy;
+        double duration, stop, last_dt;
+        std::size_t steps;
+    };
+    using enum endpoint;
+    for (const auto &[policy, duration, stop, last_dt, steps] : {expectation{exact, 0.625, 0.625, 0.125, 3},
+                                                                 {exact, 0.0625, 0.0625, 0.0625, 1},
+                                                                 {fixed_step_before, 0.6875, 0.5, 0.25, 2},
+                                                                 {fixed_step_after, 0.5625, 0.75, 0.25, 3},
+                                                                 {fixed_step_nearest, 0.6875, 0.75, 0.25, 3},
+                                                                 {fixed_step_nearest, 0.625, 0.5, 0.25, 2},
+                                                                 {fixed_step_nearest, 0.0625, 0, 0, 0},
+                                                                 {fixed_step, 0.5625, 0.5, 0.25, 2}})
+    {
+        SCOPED_TRACE(::testing::Message() << "policy " << std::to_underlying(policy) << ", duration " << duration);
+        solver.reset(0, initial);
+        solver.solve(system, duration, policy);
+        EXPECT_EQ(solver.get_t(), stop);
+        EXPECT_EQ(solver.get_last_dt(), last_dt);
+        EXPECT_EQ(solver.get_nstep(), steps);
+        EXPECT_EQ(solver.get_neval(), 2 * steps);
+        EXPECT_EQ(solver.get_dt(), 0.25);
+    }
+}
+
+TEST_F(FixedStepRules, SolvesContinueFromTheCurrentTime)
+{
+    solver.reset(10, initial);
+    solver.solve(system, 0.375, endpoint::exact);
+    solver.solve(system, 0.5);
+    EXPECT_EQ(solver.get_t(), 10.875);
+    EXPECT_EQ(solver.get_nstep(), 4u);
+    EXPECT_EQ(solver.get_neval(), 8u);
+}
+
+TEST_F(FixedStepRules, InvalidTimesFailBeforeAnyEvaluation)
+{
+    using limits = std::numeric_limits<double>;
+    for (const double value : {0., -1., limits::infinity(), limits::quiet_NaN()})
+    {
+        EXPECT_THROW(solver.step(system, value), std::invalid_argument);
+        EXPECT_THROW(solver.solve(system, value), std::invalid_argument);
+    }
+    EXPECT_EQ(solver.get_t(), 0);
+    EXPECT_EQ(solver.get_neval(), 0u);
+}
+
+/* Periodic checks run inside a step. A solve checks the state before its first step. */
+TEST_F(FixedStepRules, IntegrityChecksFollowTheConfiguredInterval)
+{
+    initial.pos.z[0] = std::numeric_limits<double>::infinity();
+    solver.reset(0, initial);
+    solver.set_icheck(2);
+    EXPECT_NO_THROW(solver.step(system));
+    EXPECT_THROW(solver.step(system), std::runtime_error);
+    EXPECT_EQ(solver.get_nstep(), 2u);
+
+    solver.reset(0, initial);
+    solver.set_icheck(0);
+    EXPECT_NO_THROW(solver.step(system));
+    EXPECT_THROW(solver.solve_steps(system, 1), std::runtime_error);
 }
 
 TYPED_TEST(OdeFixedTest, ExactEndpointRemovesAccumulatedRoundoff)
@@ -146,6 +183,14 @@ TYPED_TEST(OdeFixedTest, ExactEndpointRemovesAccumulatedRoundoff)
     }
 }
 
+TYPED_TEST(OdeFixedTest, ExactEndpointAddsNoRoundoffStep)
+{
+    this->solver.set_dt(static_cast<TypeParam>(0.1));
+    this->solver.solve(this->system, 1, endpoint::exact);
+    EXPECT_EQ(this->solver.get_t(), 1);
+    EXPECT_EQ(this->solver.get_nstep(), 10u);
+}
+
 TYPED_TEST(OdeFixedTest, NearestEndpointKeepsAccumulatedTime)
 {
     TestIntegrator<TypeParam> solver{TypeParam{1} / 100};
@@ -157,138 +202,15 @@ TYPED_TEST(OdeFixedTest, NearestEndpointKeepsAccumulatedTime)
     EXPECT_NE(solver.get_t(), 3);
 }
 
-TYPED_TEST(OdeFixedTest, BeforeEndpoint)
+TYPED_TEST(OdeFixedTest, RejectsTimesThatOverflowOrDoNotAdvance)
 {
-    this->solver.solve(this->system, 0.6875, endpoint::fixed_step_before);
-    EXPECT_EQ(this->solver.get_t(), 0.5);
-    EXPECT_EQ(this->solver.get_nstep(), 2u);
-    EXPECT_EQ(this->solver.get_neval(), 4u);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-}
-
-TYPED_TEST(OdeFixedTest, AfterEndpoint)
-{
-    this->solver.solve(this->system, 0.5625, endpoint::fixed_step_after);
-    EXPECT_EQ(this->solver.get_t(), 0.75);
-    EXPECT_EQ(this->solver.get_nstep(), 3u);
-    EXPECT_EQ(this->solver.get_neval(), 6u);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-}
-
-TYPED_TEST(OdeFixedTest, NearestEndpoint)
-{
-    this->solver.solve(this->system, 0.6875, endpoint::fixed_step_nearest);
-    EXPECT_EQ(this->solver.get_t(), 0.75);
-    EXPECT_EQ(this->solver.get_nstep(), 3u);
-    EXPECT_EQ(this->solver.get_neval(), 6u);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-    this->solver.solve(this->system, 0.5625, endpoint::fixed_step);
-    EXPECT_EQ(this->solver.get_t(), 1.25);
-}
-
-TYPED_TEST(OdeFixedTest, NearestMidpointTie)
-{
-    this->solver.solve(this->system, 0.625, endpoint::fixed_step_nearest);
-    EXPECT_EQ(this->solver.get_t(), 0.5);
-    EXPECT_EQ(this->solver.get_nstep(), 2u);
-    EXPECT_EQ(this->solver.get_neval(), 4u);
-    EXPECT_EQ(this->solver.get_dt(), 0.25);
-}
-
-TYPED_TEST(OdeFixedTest, NearestCanTakeZeroSteps)
-{
-    this->solver.solve(this->system, 0.0625);
-    EXPECT_EQ(this->solver.get_t(), 0);
-    EXPECT_EQ(this->solver.get_nstep(), 0u);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-    this->solver.solve(this->system, 0.0625, endpoint::exact);
-    EXPECT_EQ(this->solver.get_t(), 0.0625);
-    EXPECT_EQ(this->solver.get_nstep(), 1u);
-}
-
-TYPED_TEST(OdeFixedTest, NonzeroStartTime)
-{
-    this->solver.reset(10, this->initial);
-    this->solver.solve(this->system, 0.5);
-    EXPECT_EQ(this->solver.get_t(), 10.5);
-    EXPECT_EQ(this->solver.get_nstep(), 2u);
-}
-
-TYPED_TEST(OdeFixedTest, ConsecutiveSolves)
-{
-    this->solver.solve(this->system, 0.375, endpoint::exact);
-    this->solver.solve(this->system, 0.5);
-    EXPECT_EQ(this->solver.get_t(), 0.875);
-    EXPECT_EQ(this->solver.get_nstep(), 4u);
-    EXPECT_EQ(this->solver.get_neval(), 8u);
-}
-
-TYPED_TEST(OdeFixedTest, RejectsInvalidTimestep)
-{
-    using Limits = std::numeric_limits<TypeParam>;
-    for (auto value : {TypeParam{0}, TypeParam{-1}, Limits::infinity(), Limits::quiet_NaN()})
+    using limits = std::numeric_limits<TypeParam>;
+    for (const auto &[start, duration] : {std::pair{limits::max(), limits::max()}, {1, limits::epsilon() / 4}})
     {
-        EXPECT_THROW(this->solver.step(this->system, value), std::invalid_argument);
+        this->solver.reset(start, this->initial);
+        EXPECT_THROW(this->solver.solve(this->system, duration), std::range_error);
+        EXPECT_THROW(this->solver.step(this->system, duration), std::range_error);
+        EXPECT_EQ(this->solver.get_neval(), 0u);
     }
-    EXPECT_EQ(this->solver.get_t(), 0);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-}
-
-TYPED_TEST(OdeFixedTest, RejectsInvalidDuration)
-{
-    using Limits = std::numeric_limits<TypeParam>;
-    for (auto value : {TypeParam{0}, TypeParam{-1}, Limits::infinity(), Limits::quiet_NaN()})
-    {
-        EXPECT_THROW(this->solver.solve(this->system, value), std::invalid_argument);
-    }
-    EXPECT_EQ(this->solver.get_t(), 0);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-}
-
-TYPED_TEST(OdeFixedTest, RejectsTimeOverflow)
-{
-    constexpr auto limit = std::numeric_limits<TypeParam>::max();
-    this->solver.reset(limit, this->initial);
-    EXPECT_THROW(this->solver.solve(this->system, limit), std::range_error);
-    EXPECT_THROW(this->solver.step(this->system, limit), std::range_error);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-}
-
-TYPED_TEST(OdeFixedTest, RejectsTimeStagnation)
-{
-    this->solver.reset(1, this->initial);
-    constexpr auto tiny = std::numeric_limits<TypeParam>::epsilon() / 4;
-    EXPECT_THROW(this->solver.solve(this->system, tiny), std::range_error);
-    EXPECT_THROW(this->solver.step(this->system, tiny), std::range_error);
-    EXPECT_EQ(this->solver.get_neval(), 0u);
-}
-
-TYPED_TEST(OdeFixedTest, AvoidsExtraFractionalStep)
-{
-    this->solver.set_dt(static_cast<TypeParam>(0.1));
-    this->solver.solve(this->system, 1, endpoint::exact);
-    constexpr auto tolerance = 16 * std::numeric_limits<TypeParam>::epsilon();
-    EXPECT_NEAR(this->solver.get_t(), 1, tolerance);
-    EXPECT_EQ(this->solver.get_nstep(), 10u);
-}
-
-TYPED_TEST(OdeFixedTest, PeriodicIntegrityChecks)
-{
-    /* Direct steps isolate the periodic check from pre-solve validation. */
-    this->initial.pos.z[0] = std::numeric_limits<TypeParam>::infinity();
-    this->solver.reset(0, this->initial);
-    this->solver.set_icheck(2);
-    EXPECT_NO_THROW(this->solver.step(this->system));
-    EXPECT_THROW(this->solver.step(this->system), std::runtime_error);
-    EXPECT_EQ(this->solver.get_nstep(), 2u);
-}
-
-TYPED_TEST(OdeFixedTest, DisabledIntegrityChecks)
-{
-    this->initial.pos.z[0] = std::numeric_limits<TypeParam>::infinity();
-    this->solver.reset(0, this->initial);
-    this->solver.set_icheck(0);
-    EXPECT_NO_THROW(this->solver.step(this->system));
-    EXPECT_THROW(this->solver.solve_steps(this->system, 1), std::runtime_error);
 }
 } // namespace

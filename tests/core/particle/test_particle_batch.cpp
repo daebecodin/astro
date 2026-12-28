@@ -1,4 +1,4 @@
-/* Verify ordered storage, validation and ID lifetime for both scalar types. */
+/* Verify ordered storage, validation and ID lifetime. */
 #include "core/particle/particle_batch.h"
 
 #include <gtest/gtest.h>
@@ -10,11 +10,13 @@
 namespace
 {
 using namespace astro;
-template <typename real> class ParticleBatchTest : public ::testing::Test
+
+/* The number type does not matter here, so every rule is checked in double. */
+class ParticleBatchTest : public ::testing::Test
 {
   protected:
-    particle::particle_batch<real> batch;
-    const particle::particle<real> body{"Mars", 1, 2, {3, 4, 5}, {6, 7, 8}};
+    particle::particle_batch<double> batch;
+    const particle::particle<double> body{"Mars", 1, 2, {3, 4, 5}, {6, 7, 8}};
 
     void expect_reserved_body(particle::particle_id id)
     {
@@ -24,14 +26,14 @@ template <typename real> class ParticleBatchTest : public ::testing::Test
         EXPECT_EQ(batch.initial_state().vel.z.front(), 8);
     }
 
-    void reject(const particle::particle<real> &candidate)
+    void reject(const particle::particle<double> &candidate)
     {
         EXPECT_FALSE(valid_particle(candidate));
         EXPECT_THROW(batch.add(candidate), std::invalid_argument);
         EXPECT_EQ(batch.size(), 1u);
     }
 
-    void reject_invalid_properties(real invalid)
+    void reject_invalid_properties(double invalid)
     {
         auto candidate = body;
         candidate.mass = invalid;
@@ -41,7 +43,7 @@ template <typename real> class ParticleBatchTest : public ::testing::Test
         reject(candidate);
     }
 
-    void reject_invalid_coordinates(real infinity, real nan)
+    void reject_invalid_coordinates(double infinity, double nan)
     {
         auto candidate = body;
         candidate.position.z = infinity;
@@ -80,7 +82,7 @@ template <typename real> class ParticleBatchTest : public ::testing::Test
         expect_coordinates(pos, vel);
     }
 
-    void expect_coordinates(vec3<real> pos, vec3<real> vel)
+    void expect_coordinates(vec3<double> pos, vec3<double> vel)
     {
         EXPECT_EQ(pos.x, 3);
         EXPECT_EQ(pos.y, 4);
@@ -109,114 +111,103 @@ template <typename real> class ParticleBatchTest : public ::testing::Test
     }
 };
 
-using Scalars = ::testing::Types<float, double>;
-TYPED_TEST_SUITE(ParticleBatchTest, Scalars);
-
-TYPED_TEST(ParticleBatchTest, ReservationPreservesSizeAndContents)
+TEST_F(ParticleBatchTest, ReservationPreservesSizeAndContents)
 {
-    auto &batch = this->batch;
     batch.reserve(4);
     EXPECT_TRUE(is_empty(batch));
-    const auto id = batch.add(this->body);
+    const auto id = batch.add(body);
     batch.reserve(0);
     batch.reserve(8);
-    this->expect_reserved_body(id);
+    expect_reserved_body(id);
 }
 
-TYPED_TEST(ParticleBatchTest, AcceptsUnnamedZeroMassTracers)
+TEST_F(ParticleBatchTest, AcceptsUnnamedZeroMassTracers)
 {
-    const particle::particle<TypeParam> tracer{};
+    const particle::particle<double> tracer{};
     ASSERT_TRUE(valid_particle(tracer));
-    const auto id = this->batch.add(tracer);
+    const auto id = batch.add(tracer);
     EXPECT_EQ(id.value, 0u);
-    const auto copy = get_particle(this->batch, id);
+    const auto copy = get_particle(batch, id);
     EXPECT_TRUE(copy.name.empty());
     EXPECT_EQ(copy.mass, 0);
     EXPECT_EQ(copy.radius, 0);
 }
 
-TYPED_TEST(ParticleBatchTest, InvalidInputsDoNotConsumeIds)
+TEST_F(ParticleBatchTest, InvalidInputsDoNotConsumeIds)
 {
-    auto &batch = this->batch;
-    batch.add(this->body);
-    const auto infinity = std::numeric_limits<TypeParam>::infinity();
-    const auto nan = std::numeric_limits<TypeParam>::quiet_NaN();
-    for (const auto invalid : {TypeParam{-1}, infinity, nan})
+    batch.add(body);
+    const auto infinity = std::numeric_limits<double>::infinity();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto invalid : {-1., infinity, nan})
     {
-        this->reject_invalid_properties(invalid);
+        reject_invalid_properties(invalid);
     }
-    this->reject_invalid_coordinates(infinity, nan);
-    EXPECT_EQ(batch.add(this->body).value, 1u);
+    reject_invalid_coordinates(infinity, nan);
+    EXPECT_EQ(batch.add(body).value, 1u);
 }
 
-TYPED_TEST(ParticleBatchTest, MiddleErasePreservesOrderAndAllFields)
+TEST_F(ParticleBatchTest, MiddleErasePreservesOrderAndAllFields)
 {
-    const auto first = this->batch.add({"Sun", 12});
-    const auto removed = this->batch.add({"Earth", 3});
-    const auto mars = this->batch.add(this->body);
-    const auto last = this->batch.add({"Tracer", 0});
-    ASSERT_EQ(this->batch.erase(removed), 1u);
-    ASSERT_NO_FATAL_FAILURE(this->expect_aligned_fields());
-    this->expect_survivors(first, mars, last);
-    this->expect_mars(mars);
+    const auto first = batch.add({"Sun", 12});
+    const auto removed = batch.add({"Earth", 3});
+    const auto mars = batch.add(body);
+    const auto last = batch.add({"Tracer", 0});
+    ASSERT_EQ(batch.erase(removed), 1u);
+    ASSERT_NO_FATAL_FAILURE(expect_aligned_fields());
+    expect_survivors(first, mars, last);
+    expect_mars(mars);
 }
 
-TYPED_TEST(ParticleBatchTest, UnknownAndErasedIdsCannotAddressSurvivors)
+TEST_F(ParticleBatchTest, UnknownAndErasedIdsCannotAddressSurvivors)
 {
-    auto &batch = this->batch;
-    const auto removed = batch.add(this->body);
-    const auto survivor = batch.add(this->body);
+    const auto removed = batch.add(body);
+    const auto survivor = batch.add(body);
     ASSERT_EQ(batch.erase(removed), 0u);
-    this->expect_missing_ids(removed);
+    expect_missing_ids(removed);
     EXPECT_EQ(batch.size(), 1u);
     EXPECT_EQ(batch.slot_for(survivor), 0u);
 }
 
-TYPED_TEST(ParticleBatchTest, EmptyingAndReservingDoNotRecycleIds)
+TEST_F(ParticleBatchTest, EmptyingAndReservingDoNotRecycleIds)
 {
-    auto &batch = this->batch;
-    const auto first = batch.add(this->body);
-    this->empty_pair(first);
+    const auto first = batch.add(body);
+    empty_pair(first);
     batch.reserve(2);
-    const auto next = batch.add(this->body);
+    const auto next = batch.add(body);
     EXPECT_EQ(next.value, 2u);
     EXPECT_EQ(batch.slot_for(next), 0u);
     EXPECT_FALSE(batch.erase(first));
 }
 
 /** Restore massless particles named after their position in `ids`. */
-template <typename real> auto restore(const std::vector<particle::particle_id> &ids)
+auto restore(const std::vector<particle::particle_id> &ids)
 {
-    return particle::particle_batch<real>::restore(units::si, ids, [](std::size_t i) {
-        return particle::particle<real>{std::to_string(i)};
+    return particle::particle_batch<double>::restore(units::si, ids, [](std::size_t i) {
+        return particle::particle<double>{std::to_string(i)};
     });
 }
 
-TYPED_TEST(ParticleBatchTest, RestoredParticlesAreStoredByIncreasingId)
+TEST_F(ParticleBatchTest, RestoredParticlesAreStoredByIncreasingId)
 {
-    auto batch = restore<TypeParam>({{7}, {2}, {5}});
+    auto batch = restore({{7}, {2}, {5}});
     ASSERT_EQ(batch.size(), 3u);
     EXPECT_EQ(batch.names()[batch.slot_for({7})], "0");
     EXPECT_EQ(batch.names()[batch.slot_for({2})], "1");
     EXPECT_EQ(batch.names()[batch.slot_for({5})], "2");
     EXPECT_EQ(batch.slot_for({2}), 0u);
     EXPECT_THROW((void)batch.slot_for({3}), std::out_of_range);
-    EXPECT_EQ(batch.add(this->body).value, 8u);
+    EXPECT_EQ(batch.add(body).value, 8u);
 }
 
 /** Memory must depend on the number of particles and never on the size of an ID. */
-TYPED_TEST(ParticleBatchTest, LargestRestoredIdLeavesNoIdToIssue)
+TEST_F(ParticleBatchTest, RestoreChecksIds)
 {
     constexpr auto limit = std::numeric_limits<std::size_t>::max();
-    auto batch = restore<TypeParam>({{0}, {limit - 1}});
+    auto batch = restore({{0}, {limit - 1}});
     EXPECT_EQ(batch.slot_for({limit - 1}), 1u);
-    EXPECT_THROW(batch.add(this->body), std::length_error);
+    EXPECT_THROW(batch.add(body), std::length_error);
     EXPECT_EQ(batch.size(), 2u);
-    EXPECT_THROW((void)restore<TypeParam>({{limit}}), std::length_error);
-}
-
-TYPED_TEST(ParticleBatchTest, RestoreRejectsDuplicateIds)
-{
-    EXPECT_THROW((void)restore<TypeParam>({{4}, {1}, {4}}), std::invalid_argument);
+    EXPECT_THROW((void)restore({{limit}}), std::length_error);
+    EXPECT_THROW((void)restore({{4}, {1}, {4}}), std::invalid_argument);
 }
 } // namespace

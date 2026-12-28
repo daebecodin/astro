@@ -1,4 +1,4 @@
-/* Constant-velocity equations for solver tests. */
+/* Equations of motion shared by the solver tests. */
 #pragma once
 
 #include "core/ode/base/ode_state.h"
@@ -21,6 +21,21 @@ template <math::floating_point real = double> struct TestSystem
             ax[i] = real{0};
             ay[i] = real{0};
             az[i] = real{0};
+        }
+    }
+};
+
+/** Unit-frequency oscillator on the x axis. From rest at x = 1, the solution is x = cos(t), v = −sin(t). */
+struct Oscillator
+{
+    template <math::floating_point real> void operator()(real, const state<real> &state, derivative<real> &out) const
+    {
+        const auto &[pos, vel] = state;
+        auto &[drdt, dvdt] = out;
+        drdt = vel;
+        for (std::size_t i = 0; i < state.size(); ++i)
+        {
+            dvdt.set(i, {-pos.x[i], 0, 0});
         }
     }
 };

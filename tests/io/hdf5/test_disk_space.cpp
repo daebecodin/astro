@@ -3,6 +3,7 @@
 #include "io.h"
 #include "io/hdf5/disk_space.h"
 
+#include <fstream>
 #include <gtest/gtest.h>
 #include <limits>
 #include <random>
@@ -76,9 +77,12 @@ TEST(DiskSpace, FullDiskHasNoFreeSpace)
 TEST(DiskSpace, OverwritingReleasesTheOldFile)
 {
     const auto path = unique_path();
-    io::hdf5(path).write(presets::binary());
-    const auto size = existing_size(path);
-    EXPECT_GT(size, 0u);
+    std::ofstream(path).close();
+    /* Other programs change the free space during the test, so the margin must be large. This file has a
+     * size but no contents, so it does not use the disk. */
+    constexpr std::uintmax_t size = 1'000'000'000;
+    std::filesystem::resize_file(path, size);
+    ASSERT_EQ(existing_size(path), size);
     /* Between the two limits, only the space of the old file makes the new one fit. */
     const auto bytes = free_space(path) - 2 * disk_reserve + size / 2;
     EXPECT_THROW(check_new_file(path, bytes, false), std::filesystem::filesystem_error);
