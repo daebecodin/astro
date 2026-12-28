@@ -50,8 +50,7 @@ class bench_series
         if (!position.empty())
         {
             position_ = detail::numeric_column(label_, position, length);
-            velocity_ =
-                detail::numeric_column(label_, velocity, length.empty() || unit.empty() ? "" : length + "/" + unit);
+            velocity_ = detail::numeric_column(label_, velocity, detail::velocity_unit(labels));
         }
         const auto &[endpoints, values] = accepted;
         const auto energy_unit = detail::energy_unit(labels);
@@ -130,6 +129,9 @@ template <> class comparison<void>
 
     /// Use the same error limits for physical and elapsed-time traces.
     std::pair<double, double> error_range() const;
+
+    /// Give an error figure those limits, its title and the shared label.
+    figure::builder<2> error_figure(figure::builder<2> fig, const char *title) const;
 
   public:
     /// Collect completed runs and retain failure details outside the cost ranking.

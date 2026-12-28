@@ -106,7 +106,7 @@ template <units::unit_type Unit, math::floating_point Real = double> class quant
         using common = std::common_type_t<Real, TargetReal, Scale>;
         const auto result =
             numeric::checked_cast<TargetReal>(static_cast<common>(value_) * static_cast<common>(factor));
-        throw_if(numeric::nonzero(value_) && numeric::zero(result), "Quantity below representable precision");
+        throw_if(numeric::underflowed(value_, result), "Quantity below representable precision");
         return result;
     }
 

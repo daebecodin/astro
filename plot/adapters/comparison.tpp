@@ -36,6 +36,15 @@ inline double restore_change(double change, double initial)
 {
     return initial + change * std::abs(initial);
 }
+
+/** Fix the vertical range. If all values are equal there is none, so the axis keeps fitting itself. */
+inline void fix_vertical_range(figure::builder<2> &fig, double low, double high)
+{
+    if (low < high)
+    {
+        fig.ylim(low, high);
+    }
+}
 } // namespace detail
 
 /// Include zero and pad both ends of the joint range by the same fraction.
@@ -55,6 +64,15 @@ inline std::pair<double, double> comparison<void>::error_range() const
     const auto [low, high] = range;
     const double pad = detail::comparison_layout::error_padding * (high - low);
     return {low - pad, high + pad};
+}
+
+/// Give an error figure the shared limits, its title and the shared label.
+inline figure::builder<2> comparison<void>::error_figure(figure::builder<2> fig, const char *title) const
+{
+    const auto [low, high] = error_range();
+    detail::fix_vertical_range(fig, low, high);
+    fig.legend(false).title(title).ylabel("Signed relative error");
+    return fig;
 }
 
 /// Keep accepted energies and wall timestamps paired even with a resampled physical clock.
@@ -89,11 +107,7 @@ inline figure::builder<2> comparison<void>::energy_vs_runtime() const
     auto fig = elapsed_plot(false);
     const double initial = runs_.front().total_energy().front();
     const auto [low, high] = error_range();
-    const double bottom = detail::restore_change(low, initial), top = detail::restore_change(high, initial);
-    if (bottom < top)
-    {
-        fig.ylim(bottom, top);
-    }
+    detail::fix_vertical_range(fig, detail::restore_change(low, initial), detail::restore_change(high, initial));
     fig.hline(initial, "Initial energy")
        .yformat(format::fixed, detail::comparison_layout::energy_digits)
        .title("Total energy vs elapsed runtime")
@@ -104,14 +118,7 @@ inline figure::builder<2> comparison<void>::energy_vs_runtime() const
 /// Display the accepted-state errors against elapsed wall seconds.
 inline figure::builder<2> comparison<void>::error_vs_runtime() const
 {
-    auto fig = elapsed_plot(true);
-    const auto [low, high] = error_range();
-    if (low < high)
-    {
-        fig.ylim(low, high);
-    }
-    fig.legend(false).title("Energy error vs elapsed runtime").ylabel("Signed relative error");
-    return fig;
+    return error_figure(elapsed_plot(true), "Energy error vs elapsed runtime");
 }
 
 /// Use each setting's physical epochs, including irregular adaptive samples.
@@ -126,13 +133,7 @@ inline figure::builder<2> comparison<void>::error_vs_time() const
         }
     }
     detail::throw_if<std::domain_error>(fig.lines().empty(), "No defined relative energy errors");
-    const auto [low, high] = error_range();
-    if (low < high)
-    {
-        fig.ylim(low, high);
-    }
-    fig.legend(false).title("Energy error vs simulated time").ylabel("Signed relative error");
-    return fig;
+    return error_figure(std::move(fig), "Energy error vs simulated time");
 }
 
 /// Plot the middle half of solve times with a marker at the median.

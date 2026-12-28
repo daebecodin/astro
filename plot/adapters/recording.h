@@ -28,6 +28,13 @@ inline auto labels(const auto &source)
     return units;
 }
 
+/** Derive the velocity unit L / T, such as "km/s". It is empty if either symbol is missing. */
+inline std::string velocity_unit(const nbody::unit_labels &labels)
+{
+    const auto &[length, mass, time] = labels;
+    return length.empty() || time.empty() ? "" : length + "/" + time;
+}
+
 /** Derive energy units M L² / T² only when all base symbols are available. */
 inline std::string energy_unit(const nbody::unit_labels &labels)
 {

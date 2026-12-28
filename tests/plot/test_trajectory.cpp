@@ -344,3 +344,12 @@ TEST(Stage19, SinglePrecisionBenchmarksShareAClock)
     const auto errors = data.energy_error();
     EXPECT_EQ(errors.members().size(), 2u);
 }
+
+TEST(Stage19, VelocityUnitNeedsLengthAndTime)
+{
+    using plots::detail::velocity_unit;
+    EXPECT_EQ(velocity_unit({.length = "km", .mass = "kg", .time = "s"}), "km/s");
+    EXPECT_EQ(velocity_unit({.length = "km", .mass = "", .time = "s"}), "km/s");
+    EXPECT_EQ(velocity_unit({.length = "", .mass = "kg", .time = "s"}), "");
+    EXPECT_EQ(velocity_unit({.length = "km", .mass = "kg", .time = ""}), "");
+}

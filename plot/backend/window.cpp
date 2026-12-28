@@ -4,6 +4,7 @@
 #include "colors.h"
 #include "detail/throw_if.h"
 #include "render.h"
+#include "sdl_error.h"
 #include "sdl_renderer.h"
 
 #include <SDL3/SDL.h>
@@ -77,25 +78,12 @@ void frame(playback &view, bool transparent = false)
     ImGui::Render();
 }
 
-/**
- * Throw SDL's own message when a call fails. The message is read here, after the call. Passing
- * SDL_GetError() to throw_if() beside the call could read it too early, because the order in
- * which arguments are evaluated is unspecified.
- */
-void check_sdl(bool ok)
-{
-    if (!ok)
-    {
-        throw std::runtime_error(SDL_GetError());
-    }
-}
-
 struct software_backend
 {
     /// Bind the SDL renderer to ImGui for offscreen rendering.
     explicit software_backend(SDL_Renderer *renderer)
     {
-        check_sdl(renderer && ImGui_ImplSDLRenderer3_Init(renderer));
+        detail::check_sdl(renderer && ImGui_ImplSDLRenderer3_Init(renderer), "Image renderer creation");
     }
     /// Release ImGui textures before destroying the software renderer.
     ~software_backend()
@@ -139,7 +127,7 @@ void save(matrix layout, std::filesystem::path name, const std::filesystem::path
     ImGui::GetStyle().WindowBorderSize = 0;
     std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
         SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32), SDL_DestroySurface);
-    check_sdl(surface != nullptr);
+    detail::check_sdl(surface != nullptr, "Image creation");
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(SDL_CreateSoftwareRenderer(surface.get()),
                                                                            SDL_DestroyRenderer);
     software_backend backend(renderer.get());
@@ -149,14 +137,15 @@ void save(matrix layout, std::filesystem::path name, const std::filesystem::path
     {
         ImGui_ImplSDLRenderer3_NewFrame();
         frame(view, transparent);
-        check_sdl(SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 0) && SDL_RenderClear(renderer.get()));
+        detail::check_sdl(SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 0) && SDL_RenderClear(renderer.get()),
+                          "Clearing the image");
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer.get());
-        check_sdl(SDL_RenderPresent(renderer.get()));
+        detail::check_sdl(SDL_RenderPresent(renderer.get()), "Drawing the image");
     }
     if (!directory.empty())
     {
         std::filesystem::create_directories(directory);
     }
-    check_sdl(SDL_SavePNG(surface.get(), (directory / name).string().c_str()));
+    detail::check_sdl(SDL_SavePNG(surface.get(), (directory / name).string().c_str()), "Saving the PNG");
 }
 } // namespace plots

@@ -19,7 +19,7 @@ template <units::unit_type Unit, math::floating_point Real>
 template <math::arithmetic Rep, typename Period>
 [[nodiscard]] constexpr auto from_chrono(std::chrono::duration<Rep, Period> time)
 {
-    using real = std::conditional_t<std::integral<Rep>, double, Rep>;
+    using real = numeric::floating_type<Rep>;
     const auto elapsed = std::chrono::duration<long double>{time}.count();
     return seconds(numeric::checked_cast<real>(elapsed));
 }

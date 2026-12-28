@@ -18,7 +18,7 @@ template <gravity_source Source> constexpr void check_gravity_source(const Sourc
 /** Reject overflow and loss of a nonzero source through underflow. */
 constexpr long double checked_gravity_result(long double source, long double result)
 {
-    throw_if(numeric::nonzero(source) && numeric::zero(result), "Gravity conversion below representable precision");
+    throw_if(numeric::underflowed(source, result), "Gravity conversion below representable precision");
     return numeric::checked_cast<long double>(result);
 }
 

@@ -17,6 +17,7 @@
 #include <numeric>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 namespace astro::numeric
@@ -93,6 +94,19 @@ template <math::arithmetic real> constexpr bool finite(real value)
     return std::isfinite(value);
 }
 
+/**
+ * The floating-point type for calculations with a T: double for integers, otherwise T itself.
+ * The functions in <cmath> follow the same rule, so days(5) and std::sqrt(5) both use double.
+ */
+template <math::arithmetic T> using floating_type = std::conditional_t<std::integral<T>, double, std::remove_cv_t<T>>;
+
+/** Whether a calculation lost a nonzero value, because its result was too small to store. */
+template <math::arithmetic Source, math::arithmetic Result>
+[[nodiscard]] constexpr bool underflowed(Source source, Result result)
+{
+    return nonzero(source) && zero(result);
+}
+
 /** Guard unit conversions against overflow and loss of a nonzero value to zero. */
 template <math::floating_point Target, math::floating_point Source>
 [[nodiscard]] constexpr Target checked_cast(Source value)
@@ -100,7 +114,7 @@ template <math::floating_point Target, math::floating_point Source>
     constexpr auto limit = std::numeric_limits<Target>::max();
     throw_if(!finite(value) || value > limit || value < -limit, "Value exceeds simulation precision");
     const auto result = static_cast<Target>(value);
-    throw_if(nonzero(value) && zero(result), "Value below simulation precision");
+    throw_if(underflowed(value, result), "Value below simulation precision");
     return result;
 }
 

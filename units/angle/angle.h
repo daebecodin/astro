@@ -34,7 +34,7 @@ template <angle_unit Unit, math::floating_point Real = double> class angle
     {
         constexpr auto factor = detail::angle_factor<Unit, Target>;
         const auto scaled = value_ * factor;
-        throw_if(numeric::nonzero(value_) && numeric::zero(scaled), "Angle below representable precision");
+        throw_if(numeric::underflowed(value_, scaled), "Angle below representable precision");
         return angle<Target, R>{numeric::checked_cast<R>(scaled)};
     }
 
@@ -127,7 +127,7 @@ namespace detail
 {
 template <angle_unit Unit, math::arithmetic T> [[nodiscard]] constexpr auto make_angle(T value)
 {
-    using real = std::conditional_t<std::integral<T>, double, T>;
+    using real = numeric::floating_type<T>;
     return angle<Unit, real>{static_cast<real>(value)};
 }
 

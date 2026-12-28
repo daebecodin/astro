@@ -39,6 +39,14 @@ auto relative_state(const math::orbit::orbital_elements<real, Axis> &orbit, real
                                                static_cast<real>(ascending_node), static_cast<real>(periapsis),
                                                static_cast<real>(true_anomaly), mu);
 }
+
+/** Relative position and velocity of two bodies with masses M and m, using μ = G(M + m). */
+template <math::floating_point real>
+auto relative_state(const auto &orbit, real M, real m, const unit_system &scales)
+{
+    const auto G = scales.G<math::grav::constant_type<real>>();
+    return relative_state(orbit, math::grav::gravitational_parameter(M, m, G), scales);
+}
 } // namespace detail
 
 template <math::floating_point real> particle_id particle_batch<real>::set_primary(particle_id id)
@@ -71,17 +79,14 @@ particle_id particle_batch<real>::add(const body_properties &body,
     return add(required_primary(), body, orbit);
 }
 
-/** Convert the relative orbit using μ = G(M + m), then restore the primary's motion. */
+/** Convert the relative orbit, then add the motion of the primary. */
 template <math::floating_point real>
 template <typename Orbit>
 auto particle_batch<real>::orbital_state(particle_id primary, real mass, const Orbit &orbit) const
 {
     const auto slot = slot_for(primary);
     detail::check_primary(masses_[slot]);
-    const auto scales = resolved_units();
-    const auto mu =
-        math::grav::gravitational_parameter(masses_[slot], mass, scales.template G<math::grav::constant_type<real>>());
-    const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
+    const auto [position, velocity] = detail::relative_state(orbit, masses_[slot], mass, resolved_units());
 
     const auto &[pos, vel] = initial_state_;
     return std::pair{position + pos.at(slot), velocity + vel.at(slot)};
@@ -127,10 +132,7 @@ std::pair<particle_id, particle_id> particle_batch<real>::add_binary(
 {
     auto a = resolve(first);
     auto b = resolve(second);
-    const auto scales = resolved_units();
-    const auto mu =
-        math::grav::gravitational_parameter(a.mass, b.mass, scales.template G<math::grav::constant_type<real>>());
-    const auto [position, velocity] = detail::relative_state(orbit, mu, scales);
+    const auto [position, velocity] = detail::relative_state(orbit, a.mass, b.mass, resolved_units());
 
     std::tie(a.position, b.position) = math::mech::barycentric_pair(position, a.mass, b.mass);
     std::tie(a.velocity, b.velocity) = math::mech::barycentric_pair(velocity, a.mass, b.mass);

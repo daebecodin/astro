@@ -12,7 +12,7 @@ namespace detail
 /** Integral input defaults to double so later division retains fractions. */
 template <units::unit_type U, math::arithmetic T> [[nodiscard]] constexpr auto make_quantity(T value)
 {
-    using real = std::conditional_t<std::integral<T>, double, T>;
+    using real = numeric::floating_type<T>;
     return quantity<U, real>{static_cast<real>(value)};
 }
 

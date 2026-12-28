@@ -151,3 +151,29 @@ TEST(Export, OffscreenPNG)
     std::filesystem::remove(path);
     std::filesystem::remove(dir);
 }
+
+/** A failed export names the step that failed and adds the reason from SDL. */
+TEST(Export, FailureNamesTheOperation)
+{
+    const double x[]{0., 1.};
+    const auto fig = plots::figure::xy().line("Data", x, x);
+    const auto dir = std::filesystem::temp_directory_path() / ("plot-" + std::to_string(SDL_GetTicksNS()));
+    const auto blocked = dir / "test.png";
+    std::filesystem::create_directories(blocked); /* A folder with this name cannot be overwritten. */
+
+    std::string message;
+    try
+    {
+        plots::save(fig, "test", dir, {.width = 64, .height = 64});
+    }
+    catch (const std::runtime_error &error)
+    {
+        message = error.what();
+    }
+    const std::string operation = "Saving the PNG failed: ";
+    EXPECT_TRUE(message.starts_with(operation)) << message;
+    EXPECT_GT(message.size(), operation.size());
+
+    std::filesystem::remove(blocked);
+    std::filesystem::remove(dir);
+}

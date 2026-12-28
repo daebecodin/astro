@@ -98,4 +98,26 @@ TYPED_TEST(IntegerNumericalTest, IntegersAreFiniteAndKeepTheirType)
     EXPECT_EQ(numeric::absolute_value(at_runtime(negative)), largest);
     EXPECT_EQ(numeric::absolute_value(at_runtime(largest)), largest);
 }
+
+/** Integers calculate in double, as in <cmath>. Floating-point types keep their precision. */
+TEST(FloatingTypeTest, OnlyIntegersBecomeDouble)
+{
+    static_assert(std::same_as<numeric::floating_type<int>, double>);
+    static_assert(std::same_as<numeric::floating_type<const long long>, double>);
+    static_assert(std::same_as<numeric::floating_type<float>, float>);
+    static_assert(std::same_as<numeric::floating_type<const long double>, long double>);
+}
+
+TYPED_TEST(NumericalTest, UnderflowMeansANonzeroValueWasLost)
+{
+    using real = TypeParam;
+    constexpr real smallest = std::numeric_limits<real>::denorm_min();
+    static_assert(numeric::underflowed(smallest, real{0}));
+    static_assert(numeric::underflowed(-smallest, -real{0}));
+    static_assert(!numeric::underflowed(real{0}, real{0}));
+    static_assert(!numeric::underflowed(real{1}, smallest));
+
+    const real half = at_runtime(smallest) / 2;
+    EXPECT_TRUE(numeric::underflowed(at_runtime(smallest), half));
+}
 } // namespace

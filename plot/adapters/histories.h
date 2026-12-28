@@ -257,8 +257,8 @@ template <class R = double> class comparison
             }
             const auto [positions, speeds] = analysis::differences(*source, *reference_);
             detail::throw_if(velocity && speeds.empty(), "Velocity comparison needs velocities");
-            const auto [length, mass, time] = detail::labels(*source);
-            const auto unit = velocity ? (time.empty() || length.empty() ? "" : length + "/" + time) : length;
+            const auto labels = detail::labels(*source);
+            const auto unit = velocity ? detail::velocity_unit(labels) : labels.length;
             fig.line(data.time(), detail::numeric_column(label, velocity ? speeds : positions, unit));
         }
         detail::throw_if(fig.lines().empty(), "Add a run other than the reference");

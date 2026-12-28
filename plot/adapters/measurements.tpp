@@ -24,7 +24,7 @@ template <math::floating_point R> void measurements<R>::initialize()
     time_ = time;
     if (!mass.empty() && !length.empty() && !time.empty())
     {
-        momentum_ = mass + " " + length + "/" + time;
+        momentum_ = mass + " " + detail::velocity_unit(labels);
         angular_ = mass + " " + length + "^2/" + time;
         energy_ = detail::energy_unit(labels);
     }

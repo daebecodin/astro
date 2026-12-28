@@ -32,7 +32,7 @@ template <angle_unit A, unit_for<dimensions::time> T, math::floating_point R = d
     {
         constexpr auto factor = detail::angle_factor<A, B> * units::conversion_factor<U, T>();
         const auto scaled = value_ * factor;
-        throw_if(numeric::nonzero(value_) && numeric::zero(scaled), "Angular rate below representable precision");
+        throw_if(numeric::underflowed(value_, scaled), "Angular rate below representable precision");
         return angular_rate<B, U, Real>{numeric::checked_cast<Real>(scaled)};
     }
 
@@ -115,7 +115,7 @@ namespace detail
 {
 template <angle_unit A, unit_for<dimensions::time> U, math::arithmetic T> constexpr auto make_rate(T x)
 {
-    using real = std::conditional_t<std::integral<T>, double, T>;
+    using real = numeric::floating_type<T>;
     return angular_rate<A, U, real>{static_cast<real>(x)};
 }
 

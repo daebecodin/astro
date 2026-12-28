@@ -73,7 +73,7 @@ template <physical_quantity A, physical_quantity B, detail::distribution_sample 
 [[nodiscard]] constexpr auto azimuth_angle(scalar_ratio auto sample)
 {
     const auto u = detail::sample_value(sample);
-    using real = std::conditional_t<std::integral<decltype(u)>, double, std::remove_cv_t<decltype(u)>>;
+    using real = numeric::floating_type<decltype(u)>;
     return radians(math::stats::azimuth(static_cast<real>(u)));
 }
 
