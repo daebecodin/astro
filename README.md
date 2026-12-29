@@ -3,6 +3,7 @@
 A header-only **C++23** library for gravitational N-body simulations. Set up bodies with real units, integrate their orbits, then measure, save and plot the result.
 
 ![standard](https://img.shields.io/badge/std-c%2B%2B23-blue.svg)
+![license](https://img.shields.io/badge/license-MIT-orange.svg)
 
 ```cpp
 #include "astro.h"
@@ -44,6 +45,7 @@ int main()
 - [Install](#install)
 - [Use it in your project](#use-it-in-your-project)
 - [Documentation](#documentation)
+- [License](#license)
 
 ## Features
 
@@ -298,3 +300,10 @@ Set the switches before `add_subdirectory`. CSV, HDF5 and FITS also need their p
 - [Presets](doc/presets.md)
 - [Intended research](doc/research.md)
 - [Planned work](doc/todo.md)
+
+## License
+
+[MIT](LICENSE), with two exceptions:
+
+- The [Vern98 coefficients](core/ode/util/coefficients/vern_98.h) are under the MIT license of Mark M. Baum, which is at the top of the file.
+- The [EleFits patch](io/conan/elefits/patches/astro.patch) changes EleFits, so it is under the LGPL 3 like EleFits itself.
