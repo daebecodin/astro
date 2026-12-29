@@ -14,6 +14,7 @@ A header-only **C++23** library for gravitational N-body simulations. Set up bod
 int main()
 {
     using namespace astro;
+    using namespace plot;
 
     const auto stars = presets::binary(
         {.name = "A", .mass = solar_masses(1)},
@@ -29,7 +30,7 @@ int main()
     std::println("{:.2f}", au(data.position(0, star)));                               // (-1.00, 0.00, 0.00) AU
     std::println("{:.2f}", kilometers_per_second(magnitude(data.velocity(0, star)))); // 14.89 km/s
 
-    plots::trajectory::xy(history).show(); // opens in the browser
+    xy(history).show(); // opens in the browser
 }
 ```
 
