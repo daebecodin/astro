@@ -26,10 +26,7 @@ class Astro(ConanFile):
         if self.options.with_tests:
             self.test_requires("gtest/1.17.0")
         if self.options.with_plots:
-            self.requires("imgui/1.92.9b")
-            self.requires("implot/1.1")
-            self.requires("implot3d/0.5")
-            self.requires("sdl/3.4.16")
+            self.requires("astro-plot/0.1.0")
         if self.options.with_hdf5:
             self.requires("highfive/3.1.1")
             # HighFive's Conan recipe pins 1.14.3. Keep Astro on 1.14.6.
@@ -48,7 +45,6 @@ class Astro(ConanFile):
         toolchain.cache_variables["ASTRO_HDF5"] = bool(self.options.with_hdf5)
         toolchain.cache_variables["ASTRO_FITS"] = bool(self.options.with_fits)
         toolchain.cache_variables["ASTRO_PLOT"] = bool(self.options.with_plots)
-        toolchain.cache_variables["PLOTS_GUI"] = bool(self.options.with_plots)
         toolchain.generate()
         CMakeDeps(self).generate()
 

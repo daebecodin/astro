@@ -28,6 +28,5 @@ int main()
     const plots::comparison compare(lf, dp);
     plots::matrix({{plots::trajectory::xy(lf).title("Leapfrog"), plots::trajectory::xy(dp).title("DOPRI54")},
                    {compare.energy_error(), compare.angular_momentum_error()}})
-        .interface()
-        .show();
+        .show({.toolbar = true, .hover = true});
 }

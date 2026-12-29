@@ -1,58 +1,213 @@
-# Astro
+# astro
 
-Astro is a header-only C++23 library for gravitational N-body simulations, orbital dynamics, and numerical experiments.
+A header-only **C++23** library for gravitational N-body simulations. Set up bodies with real units, integrate their orbits, then measure, save and plot the result.
 
-## Features
-
-- Direct Newtonian gravity, vectorized for softened systems, and Barnes–Hut gravity
-- Six fixed-step and five adaptive integrators
-- Dimensionally checked physical quantities and normalized unit systems
-- Cartesian and Keplerian initial conditions
-- Binary, planetary, and Solar System presets
-- CSV files for initial conditions and trajectories, with a unit for each column
-- Trajectory recording, with optional HDF5 and FITS files that can be reused and restarted
-- Orbital measurements and conservation diagnostics
-- Runtime and accuracy benchmarks across integrators
-- Optional interactive 2D and 3D plots with synchronized playback and PNG export
-
-## Quick start
-
-Simulate two solar-mass stars in a circular orbit, separated by 2 AU. Advance the system in one-day steps and record positions and velocities every 10 days.
+![standard](https://img.shields.io/badge/std-c%2B%2B23-blue.svg)
 
 ```cpp
 #include "astro.h"
+#include "io.h"
+#include "plot.h"
 
-using namespace astro;
+#include <print>
 
-auto stars = presets::binary(
-    {.name = "A", .mass = solar_masses(1)},
-    {.name = "B", .mass = solar_masses(1)},
-    {.semi_major_axis = au(2)},
-    units::astronomical
-);
+int main()
+{
+    using namespace astro;
 
-auto sim = make_sim(stars, fixed::leapfrog(days(1)));
+    const auto stars = presets::binary(
+        {.name = "A", .mass = solar_masses(1)},
+        {.name = "B", .mass = solar_masses(1)},
+        {.semi_major_axis = au(2)},
+        units::astronomical);
 
-const auto history = sim.run(years(2), {.save = every(days(10))});
+    auto sim = make_sim(stars, fixed::leapfrog(days(1)));
+    const auto history = sim.run(years(2), {.save = every(days(10))});
 
-const auto data = physical(history);
-const auto results = analyze(history);
+    const auto data = physical(history);
+    const auto star = history.ids().front();
+    std::println("{:.2f}", au(data.position(0, star)));                               // (-1.00, 0.00, 0.00) AU
+    std::println("{:.2f}", kilometers_per_second(magnitude(data.velocity(0, star)))); // 14.89 km/s
 
-const auto times = days(data.times());
-const auto energy = results.total_energy();
+    plots::trajectory::xy(history).show(); // opens in the browser
+}
 ```
 
-`run` ends exactly at the requested time. To choose other times to save, use `every_steps(5)` or `at_times({days(1), years(2)})`. A run throws if a position or velocity becomes NaN or infinite.
+## Contents
 
-Read one body at one saved time by frame and particle ID.
+- [Features](#features)
+- [Requirements](#requirements)
+- [Cheat sheet](#cheat-sheet)
+- [Integrators](#integrators)
+- [Files](#files)
+- [Install](#install)
+- [Use it in your project](#use-it-in-your-project)
+- [Documentation](#documentation)
+
+## Features
+
+- **Units that are checked.** Adding a length to a time is a compile error. They come from [astro-units](https://github.com/daebecodin/astro-units).
+- **Twelve integrators.** Six with a fixed step and six that choose their step themselves.
+- **Two gravity solvers.** Exact direct sums, vectorized for softened systems, and Barnes–Hut for many bodies.
+- **Ready-made systems.** Binaries, planets with their moons and the whole Solar System.
+- **Files you can reuse.** Save a run as HDF5, CSV or FITS, read it back or continue from it.
+- **Measurements.** Energy, momentum and orbital elements, and how far they drift.
+- **Benchmarks.** Compare the speed and the error of integrators.
+- **Plots.** 2D and 3D orbits with playback, in the browser or a window. They come from [astro-plot](https://github.com/daebecodin/astro-plot).
+
+## Requirements
+
+You need a **C++23** compiler. The tests, files and plots also need CMake 3.23 or newer and Conan 2.
+
+| Compiler | Status, on macOS |
+|---|---|
+| Clang 23 | Passes all tests, with plots |
+| Clang 20, Apple Clang 17, GCC 16 | Pass all tests. Plots are not tested |
+
+The plot window does not build with GCC on macOS, because SDL needs Clang there. Linux and Windows are not tested yet.
+
+## Cheat sheet
+
+`astro.h` holds the simulation, `io.h` files and printing, and `plot.h` the plots. The examples assume `using namespace astro;`.
+
+**Create bodies**
 
 ```cpp
-const auto [position, velocity] = history[0, history.ids().front()];
+auto stars = presets::binary({"A", solar_masses(1)}, {"B", solar_masses(1)},
+                             {.semi_major_axis = au(2)}, units::astronomical);
+auto planets = presets::solar_system({.moons = true});
+
+particle_batch bodies(units::astronomical, presets::bodies::sun);
+const auto earth = bodies.add(presets::bodies::earth, presets::orbits::earth);
+bodies.add({"Probe", 0}, {.semi_major_axis = au(1.5), .eccentricity = 0.2});                    // orbits the Sun
+bodies.add({"Comet", kilograms(1e14)}, au(5.0, 0.0, 0.0), kilometers_per_second(0.0, 10.0, 0.0)); // position, velocity
 ```
 
-## Load particles from a CSV file
+**Simulate**
 
-Each line holds one particle, and each column can name its unit.
+```cpp
+auto sim = make_sim(stars, fixed::leapfrog(days(1)));
+auto precise = make_sim(stars, adaptive::gr15({.dt = days(1), .rtol = 1e-10}));
+
+// takes the bodies out of the batch
+auto system = make_system(bodies, {.softening = au(0.001), .gravity = gravity_solver::barnes_hut});
+auto crowd = make_sim(system, fixed::leapfrog(days(1)));
+crowd.set_threads(5);                                          // helps from about 60 bodies on
+```
+
+**Run and record**
+
+```cpp
+const auto history = sim.run(years(2));                                       // saves every step
+const auto later = sim.run(years(2), {.save = every(days(10))});              // goes on from the current time
+const auto fifth = sim.run(years(2), {.save = every_steps(5)});               // every fifth step
+const auto chosen = sim.run(years(2), {.save = at_times({years(6.5), years(7)})}); // times since the start
+
+sim.reset();         // back to the start
+sim.solve(years(1)); // runs without saving
+```
+
+A run ends exactly at the requested time. It throws if a position or velocity becomes NaN or infinite.
+
+**Read the result**
+
+```cpp
+const auto first = history.ids().front(), second = history.ids().back();
+const auto [position, velocity] = history[0, first];           // plain numbers, in the units of the simulation
+
+const auto data = physical(history);                           // the same data with units
+const auto times = days(data.times());
+
+const auto results = analyze(history);
+const auto energy = results.total_energy();
+const auto eccentricity = results.eccentricity(first, second);
+```
+
+**Calculate an orbit without a simulation**
+
+```cpp
+const auto speed = kilometers_per_second(circular_velocity(au(1), constants::solar_gm));
+const auto period = days(orbital_period(au(1), constants::solar_gm));
+std::println("{:.2f}, {:.2f}", speed, period);                 // 29.78 km/s, 365.26 day
+```
+
+The [units cheat sheet](https://github.com/daebecodin/astro-units#cheat-sheet) shows how to create, convert and print quantities.
+
+**Save and reuse**
+
+```cpp
+const io::hdf5 file("binary.h5");                              // or io::csv("binary.csv"), io::fits("binary.fits")
+file.run(make_sim(stars, fixed::leapfrog(days(1))), {.duration = years(2)}); // runs once, then reuses the file
+const auto saved = file.read();                                // the whole run
+auto next = make_sim(file.load(), adaptive::dopri54(days(1))); // the initial state, with another integrator
+```
+
+**Compare integrators**
+
+```cpp
+using enum integrator;
+constexpr astro::methods methods{integrators{leapfrog, dopri54}, steps{0.1, 0.05}, tolerances{1e-6, 1e-9}};
+const auto benchmarks = bench(presets::binary(), methods).run(20);
+io::print(benchmarks);
+```
+
+**Plot**
+
+```cpp
+auto orbit = plots::trajectory::xy(history);                   // also xz, yz and xyz
+orbit.animate().show({.playback = true});                      // with a play button and a slider
+plots::trajectory::xy<units::kilometer>(history).show();       // choose the unit
+
+const plots::measurements measured(history);
+plots::figure::xy().line(measured.time(), measured.energy_error()).show();
+
+const plots::comparison runs(history, saved);                  // two recorded runs
+plots::matrix({runs.xy(), runs.energy_error()}).show();
+
+const plots::comparison cost(benchmarks);                      // or a benchmark
+plots::matrix({cost.error_vs_runtime(), cost.cost_vs_error()}).show();
+
+plots::plotly::save(orbit, {.file = "orbit", .folder = "output"}); // output/orbit.png
+```
+
+The [plotting cheat sheet](https://github.com/daebecodin/astro-plot#cheat-sheet) lists everything else, such as colors, axes and layouts. For a window instead of the browser, include `plots/implot.h`, link `plots_gui` and call `plots::implot::show(orbit)`.
+
+## Integrators
+
+| `fixed` | `adaptive` |
+|---|---|
+| `euler` | `rkf45` |
+| `euler_cromer` | `dopri54` |
+| `leapfrog` | `rkf78` |
+| `rk4` | `vern65` |
+| `adams_bashforth` | `vern98` |
+| `whfast` | `gr15` |
+
+Every method takes a step `dt`. Adaptive methods start with it and also accept `rtol` and `atol`. If the step is the only setting, `fixed::rk4(days(1))` means the same as `fixed::rk4({.dt = days(1)})`.
+
+`vern98` is a good first choice for smooth orbits, and `gr15` for very high accuracy.
+
+## Files
+
+`io::hdf5`, `io::csv` and `io::fits` have the same functions:
+
+| Call | Effect |
+|---|---|
+| `file.run(sim, {.duration = years(2)})` | Runs a copy of `sim` straight into the file |
+| `file.write(history)` | Saves a finished run |
+| `file.read()` | Returns the whole run |
+| `file.load()` | Returns the state to start another simulation from |
+| `file.exists()` | Checks whether the file is there |
+
+`file.run` does nothing if the file already holds the same finished run. If the file holds another run, it throws and leaves the file unchanged, unless you add `.overwrite = true`.
+
+| Format | Good for |
+|---|---|
+| HDF5 | Large runs. The smallest and fastest |
+| FITS | Astronomy programs such as TOPCAT and Astropy |
+| CSV | Spreadsheets, pandas and your own initial conditions |
+
+A CSV file with initial conditions has one line for each particle. Each column can name its unit:
 
 ```
 id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/s]
@@ -60,176 +215,85 @@ id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/
 1,Earth,3.003e-06,6371,1,0,0,0,29.78,0
 ```
 
-This file mixes AU and km/s, so `load` asks which units the particles should use, and converts everything to them. If something is wrong, the error names the line and the column.
-
 ```cpp
-#include "io.h"
-
-const auto start = io::csv("solar_system.csv").load(units::astronomical);
-io::print(start);
-
-auto sim = make_sim(start, fixed::leapfrog(days(1)));
+const auto start = io::csv("solar_system.csv").load(units::astronomical); // converts every column
+auto solar = make_sim(start, fixed::leapfrog(days(1)));
 ```
 
-`io::csv("copy.csv").write(start.particles)` saves the batch again without changing a digit. That file has one set of units, so `load()` reads it without asking.
+A CSV run keeps its settings in a second file, such as `orbit.run.csv`, so keep the two together. The [file format](doc/architecture.md#csv-files) lists all columns and units.
 
-A trajectory is written the same way, with one line per particle and saved time. Spreadsheets and pandas can open it directly.
+## Install
 
-```cpp
-const auto history = sim.run(years(1));
-io::csv("orbit.csv").write(history);
-```
-
-```
-time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
-```
-
-`io::csv("orbit.csv").read()` reads it back in the units of the file, without losing a digit. The settings of the run are next to it in `orbit.run.csv`, so keep the two files together. Without the settings, `read()` still gives plots and distances, `load()` still gives a state with default gravity settings, and `run` repeats the run to bring the file back. The [file format](doc/architecture.md#csv-files) lists all columns and units.
-
-## Save, reuse and restart
-
-`io::hdf5`, `io::csv` and `io::fits` have the same functions. HDF5 is smaller and faster than CSV, which any program can read. Astronomy programs such as TOPCAT and Astropy open FITS files directly. `file.run` integrates once and writes the run straight to disk. If the file already holds the same finished run, it does nothing. A file with another run raises an exception and stays unchanged, unless you add `.overwrite = true`. The run uses a copy of the simulation, so `sim` stays at its start.
-
-```cpp
-#include "io.h"
-
-const io::hdf5 file("binary.h5");
-const auto sim = make_sim(stars, fixed::leapfrog(days(1)));
-file.run(sim, {.duration = years(2)});
-const auto reference = file.read();
-
-auto precise = make_sim(file.load(), adaptive::dopri54(days(1)));
-const auto comparison = precise.run(years(2), {.save = every(days(10))});
-```
-
-## Compare and plot
-
-`astro::bench` measures runtime and error for each combination of integrator, timestep and tolerance. `plots` draws recordings and benchmark results.
-
-```cpp
-#include "plot.h"
-
-using enum integrator;
-constexpr astro::methods methods{integrators{leapfrog, dopri54}, steps{.1, .05}, tolerances{1e-6, 1e-9}};
-
-const auto benchmarks = bench(presets::binary(), methods).run(20);
-const plots::comparison compare(benchmarks);
-plots::matrix({compare.error_vs_runtime(), compare.cost_vs_error()}).interface().show();
-
-plots::trajectory::xy(history).show();
-```
-
-## Physical units
-
-Astro checks dimensions at compile time. Use the same functions to create quantities and convert results between compatible units. They also convert whole lists, such as the recorded times above.
-
-```cpp
-const auto radius = au(1);
-const auto mu = constants::solar_gm;
-
-const auto speed = kilometers_per_second(circular_velocity(radius, mu));
-const auto period = days(orbital_period(radius, mu));
-```
-
-Print a quantity with its unit through `std::format` or `std::println`. The format applies to the number. `io.h` includes the support, or include `units/quantity/format.h` on its own.
-
-```cpp
-std::println("{}", kilometers(5));            // 5 km
-std::println("{:.3f}", au(1.52366));          // 1.524 AU
-std::println("{:.2f}", degrees(23.44));       // 23.44 deg
-std::println("{}", au(1, 0, 0));              // (1, 0, 0) AU
-std::println("{}", kilograms(3) * meters(2)); // 6 kg m
-```
-
-A named unit prints the stored number without converting it. A product or quotient without a name of its own prints in SI base units. Convert first to choose another unit, as in `kilometers(radius)`.
-
-Choose SI, astronomical, galactic, normalized, or custom units. Plain numbers use the simulation's selected units.
-
-## Numerical integrators
-
-| Fixed-step | Adaptive |
-|---|---|
-| Euler | RKF45 |
-| Euler–Cromer | DOPRI54 |
-| Leapfrog | RKF78 |
-| RK4 | Vern65 |
-| Adams–Bashforth | Vern98 |
-| WHFast | GR15 |
-
-Choose a method from `fixed` or `adaptive` and give it a timestep `dt`. Adaptive methods start with that step and also accept tolerances. Vern98 is a good first choice for smooth orbits, and GR15 for very high accuracy.
-
-```cpp
-auto stepped = make_sim(stars, fixed::rk4({.dt = days(1)}));
-auto adjusted = make_sim(stars, adaptive::gr15({.dt = days(1), .rtol = 1e-10}));
-```
-
-If the step is the only setting, `fixed::rk4(days(1))` means the same.
-
-## Several threads
-
-Gravity runs on one thread by default. From about 60 bodies on, a simulation gets faster with more of them. The number of fast processor cores is a good start.
-
-```cpp
-auto sim = make_sim(cluster, fixed::leapfrog(days(1)));
-sim.set_threads(5);
-```
-
-Threads change the speed and not the result. The one exception is direct gravity with softening, where a single thread rounds the last digits differently.
-
-## Build and test
-
-The library is header-only, so a C++23 compiler is enough to try it.
+These packages are not on ConanCenter. Create them once on each computer:
 
 ```sh
-mkdir -p build
-clang++ -std=c++23 -O2 -I. examples/simulation.cpp -o build/simulation
-./build/simulation
+git clone https://github.com/daebecodin/astro-units ../astro-units
+conan create ../astro-units --build=missing
+conan create io/conan/csv-parser
 ```
 
-The tests and the optional parts also need CMake 3.23 or newer and Conan 2.
+Then build astro and run its tests:
 
 ```sh
-conan create io/conan/csv-parser   # once, installs csv-parser 5.11
 conan build . --build=missing
 ctest --preset conan-release --output-on-failure
 ```
 
-Add these options to the Conan command for the optional parts.
+Add an option to `conan build` for each extra part. Some need one more package first:
 
-| Option | Enables |
-|---|---|
-| `-o '&:with_hdf5=True'` | HDF5 storage |
-| `-o '&:with_fits=True'` | FITS files with `io::fits`, through [EleFits](https://github.com/CNES/EleFits) |
-| `-o '&:with_plots=True'` | Plots, the interactive window and the plotting [examples](examples) |
-
-Plots need a patched version of ImPlot3D. Install it once, before the first build with plots.
+| Option | Adds | Create first |
+|---|---|---|
+| `-o '&:with_hdf5=True'` | `io::hdf5` | Nothing |
+| `-o '&:with_fits=True'` | `io::fits`, with [EleFits](https://github.com/CNES/EleFits) | `conan create io/conan/elefits --build=missing` |
+| `-o '&:with_plots=True'` | `plot.h` and the plotting [examples](examples) | astro-plot, as below |
 
 ```sh
-conan create plot/conan/implot3d --build=missing
+git clone https://github.com/daebecodin/astro-plot ../astro-plot
+conan create ../astro-plot/conan/implot3d --build=missing
+conan create ../astro-plot --build=missing
 ```
 
-FITS needs EleFits, which is not on ConanCenter. Install it once as well. It is under the LGPL 3, so read the [license notes](doc/build.md#fits) before you share a program that contains it.
+EleFits is under the LGPL 3. Read the [license notes](doc/build.md#fits) before you share a program that contains it.
+
+To try one program without a build system, you only need the two repositories:
 
 ```sh
-conan create io/conan/elefits --build=missing
+mkdir -p build
+clang++ -std=c++23 -O2 -I. -I../astro-units/include examples/simulation.cpp -o build/simulation
+./build/simulation
 ```
 
-To use Astro in your own CMake project, add it as a subdirectory.
+The [build guide](doc/build.md) covers GCC, all options and the example programs.
+
+## Use it in your project
+
+Require the units in your own `conanfile.py`, and `astro-plot/0.1.0` as well if you plot:
+
+```python
+self.requires("astro-units/0.1.0")
+```
+
+Then add astro as a subdirectory:
 
 ```cmake
 add_subdirectory(astro)
 target_link_libraries(my_app PRIVATE astro)
 ```
 
-All tests pass on macOS with Clang 23, Clang 20 and Apple Clang 17. GCC 16 passes them too, but cannot build the plot window. Linux and Windows are not tested yet.
+| Target | Turn on with | What it gives you |
+|---|---|---|
+| `astro` | Always there | Simulations, measurements, benchmarks and printing |
+| `astro_csv` | `set(ASTRO_CSV ON)` | `io::csv` |
+| `astro_hdf5` | `set(ASTRO_HDF5 ON)` | `io::hdf5` |
+| `astro_fits` | `set(ASTRO_FITS ON)` | `io::fits` |
+| `astro_plots` | `set(ASTRO_PLOT ON)` | `plot.h`, drawn in the browser |
 
-The [build guide](doc/build.md) covers CMake without Conan, GCC and the example programs.
+Set the switches before `add_subdirectory`. CSV, HDF5 and FITS also need their packages from astro's [conanfile.py](conanfile.py).
 
 ## Documentation
 
-- [Building and running](doc/build.md)
+- [Build guide](doc/build.md)
 - [Architecture and API guide](doc/architecture.md)
-- [Astronomical presets](doc/presets.md)
-- [Scientific plotting](doc/plotting.md)
+- [Presets](doc/presets.md)
 - [Intended research](doc/research.md)
 - [Planned work](doc/todo.md)

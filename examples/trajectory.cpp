@@ -21,5 +21,5 @@ int main()
     const auto xy = plots::trajectory::xy(history);
     const auto xyz = plots::trajectory::xyz(history);
 
-    plots::matrix({xy, xyz}).animate().legend().interface().show();
+    plots::matrix({xy, xyz}).animate().legend().show({.playback = true, .toolbar = true, .hover = true});
 }

@@ -9,15 +9,31 @@ build before you include it. A build produces the examples and the tests.
 | To run the CMake steps yourself or from an editor | [CMake](#cmake) |
 | One program without a build system | [GCC](#gcc) or another compiler directly |
 
-You need a C++23 compiler, CMake 3.23 or newer for the presets, and Conan 2 for tests, CSV, HDF5 and
-plots.
+You need a C++23 compiler, CMake 3.23 or newer and Conan 2.
+
+## Packages
+
+Some packages are not on ConanCenter. Create them once for each compiler:
+
+```sh
+git clone https://github.com/daebecodin/astro-units ../astro-units
+conan create ../astro-units --build=missing                      # units, always needed
+conan create io/conan/csv-parser                                 # csv-parser 5.11, always needed
+```
+
+Plots need two more:
+
+```sh
+git clone https://github.com/daebecodin/astro-plot ../astro-plot
+conan create ../astro-plot/conan/implot3d --build=missing        # the patched ImPlot3D
+conan create ../astro-plot --build=missing
+```
 
 ## Conan
 
 Core library, CSV files, one example and the tests:
 
 ```sh
-conan create io/conan/csv-parser                   # once, installs csv-parser 5.11
 conan build . --build=missing
 ctest --preset conan-release --output-on-failure
 ./build/Release/astro_simulation
@@ -26,10 +42,9 @@ ctest --preset conan-release --output-on-failure
 Everything, including HDF5 files and plots:
 
 ```sh
-conan create plot/conan/implot3d --build=missing   # once, installs the patched ImPlot3D
 conan build . --build=missing -o '&:with_hdf5=True' -o '&:with_plots=True'
 ctest --preset conan-release --output-on-failure
-./build/Release/astro_figure_eight                 # opens a window
+./build/Release/astro_figure_eight                 # opens in the browser
 ./build/Release/astro_export                       # writes output/binary.png
 ```
 
@@ -70,7 +85,7 @@ Pass the options on every run. Conan does not remember them.
 | `-o '&:with_tests=False'` | on | Turns the tests off |
 | `-o '&:with_hdf5=True'` | off | HDF5 storage |
 | `-o '&:with_fits=True'` | off | [EleFits](#fits) for FITS files |
-| `-o '&:with_plots=True'` | off | Plots, the window and the plotting examples |
+| `-o '&:with_plots=True'` | off | Plots and the plotting examples |
 | `-s build_type=Debug` | `Release` | A debug build in `build/Debug` |
 | `-pr:a <profile> -of <folder>` | `default` | Another compiler in its own folder |
 
@@ -87,21 +102,6 @@ Pass the options on every run. Conan does not remember them.
 | `astro_hdf5_viewer` | plots and HDF5 | A saved run compared with a second integrator |
 
 ## CMake
-
-### Without Conan
-
-The core library and `astro_simulation` need no other library:
-
-```sh
-cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release
-cmake --build build/cmake --parallel
-./build/cmake/astro_simulation
-```
-
-Add `-DCMAKE_CXX_COMPILER=g++-16` to the first command to choose a compiler. Use a new folder for
-each compiler, because CMake keeps the first one it finds.
-
-### With the libraries from Conan
 
 Conan installs the libraries and writes a preset. CMake does the rest:
 
@@ -129,10 +129,10 @@ The Conan options set these for you.
 | `ASTRO_CSV` | CSV files. Always on with Conan | csv-parser 5 |
 | `ASTRO_HDF5` | HDF5 storage | HighFive 3 and HDF5 |
 | `ASTRO_FITS` | FITS files | The patched EleFits, CFITSIO and Boost headers |
-| `ASTRO_PLOT` | Plotting headers, without a window | nothing |
-| `PLOTS_GUI` | The window, image export and plotting examples. Set `ASTRO_PLOT` too | SDL3, Dear ImGui, ImPlot and the patched ImPlot3D |
+| `ASTRO_PLOT` | Plots and the plotting examples | astro-plot |
 
-See the [plotting guide](plotting.md) to build `plot/` without the rest of the project.
+Plots open in the browser. For a window, include `plots/implot.h` and link `plots_gui`, as the
+[astro-plot guide](https://github.com/daebecodin/astro-plot#show-and-save) shows.
 
 ## GCC
 
@@ -149,11 +149,11 @@ g++-16 --version
 
 ```sh
 mkdir -p build
-g++-16 -std=c++23 -O2 -I. examples/simulation.cpp -o build/simulation
+g++-16 -std=c++23 -O2 -I. -I../astro-units/include examples/simulation.cpp -o build/simulation
 ./build/simulation
 ```
 
-Replace the example with your own file. `-I.` lets it include `astro.h` and `io.h`. Apple Clang 17
+Replace the example with your own file. `-I.` lets it include `astro.h` and `io.h`, and the second folder holds the units. Apple Clang 17
 builds the same program with `clang++` in place of `g++-16`. On Linux, add `-pthread`, because gravity
 can use several threads.
 
@@ -187,18 +187,18 @@ ctest --test-dir build/gcc16/build/Release --output-on-failure
 ./build/gcc16/build/Release/astro_simulation
 ```
 
-Leave `with_plots` off. SDL needs an Apple compiler feature that GCC lacks, so the plot window and
-image export need Clang on macOS.
+Leave `with_plots` off. The plot window needs SDL, which needs an Apple compiler feature that GCC lacks.
 
 ## Problems
 
-- **Conan cannot find `vincentlaucsb-csv-parser/5.11.0`.** Run `conan create io/conan/csv-parser` once.
+- **Conan cannot find `astro-units`, `astro-plot`, `implot3d` or `vincentlaucsb-csv-parser/5.11.0`.** Create
+  the [packages](#packages) once.
 - **Conan cannot find `elefits/5.3.1`.** Run `conan create io/conan/elefits --build=missing` once with the
   same profile.
 - **`from_chars` is unavailable.** With Apple's standard library, CSV files need macOS 26 or newer as
   the deployment target.
 - **A plotting program never finishes linking.** This happens with the macOS LLVM 20 toolchain. Use
-  Clang 23, or the linker setting in the [plotting guide](plotting.md).
+  Clang 23, or add `-fuse-ld=lld -Wl,--lto-O1` to the linker flags.
 - **A standard view such as `std::views::enumerate` is missing.** Clang 20 and Apple Clang 17 do not
   have it. Use Clang 23 or GCC 16.
 - **CMake reports another compiler or generator than you asked for.** The folder was configured

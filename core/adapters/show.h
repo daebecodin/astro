@@ -1,11 +1,11 @@
 /** @file
- * Display common Astro figures through the standalone plotting window.
+ * Display common Astro figures in the browser.
  */
 #pragma once
 
 #include "measurements.h"
 #include "namespaces.h"
-#include "plot/render.h"
+#include "plots/plotly.h"
 
 #include <utility>
 
@@ -17,14 +17,14 @@ namespace detail
 inline void show_components(const std::pair<series, group> &samples)
 {
     const auto &[time, components] = samples;
-    show(figure::xy().line(time, components));
+    figure::xy().line(time, components).show();
 }
 } // namespace detail
 
 /// Display a recorded XY projection without advancing a solver.
 inline void system(const trajectory::detail::recording auto &history)
 {
-    show(trajectory::xy(history));
+    trajectory::xy(history).show();
 }
 
 /// Advance the simulation once and display its planar trajectory.

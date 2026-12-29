@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "../detail/throw_if.h"
+#include "plots/detail/throw_if.h"
 #include "core/simulation/recording/metadata.h"
 #include "namespaces.h"
 #include <tuple>

@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "../detail/throw_if.h"
+#include "plots/detail/throw_if.h"
 
 namespace plots
 {
@@ -90,7 +90,8 @@ inline figure::builder<2> comparison<void>::elapsed_plot(bool error) const
         }
         const auto &clock = run.elapsed();
         end = std::max(end, clock.values().back());
-        const auto ink = style().marker(marker::circle, layout::marker).marker_offset(clock.size() - 1);
+        const auto last = static_cast<int>(clock.size() - 1);
+        const style ink{.marker = marker::circle, .marker_size = layout::marker, .marker_offset = last};
         fig.line(clock, values, ink).tooltip(run.epochs());
     }
     detail::throw_if<std::domain_error>(fig.lines().empty(), "No usable elapsed-time traces");
@@ -108,8 +109,8 @@ inline figure::builder<2> comparison<void>::energy_vs_runtime() const
     const double initial = runs_.front().total_energy().front();
     const auto [low, high] = error_range();
     detail::fix_vertical_range(fig, detail::restore_change(low, initial), detail::restore_change(high, initial));
-    fig.hline(initial, "Initial energy")
-       .yformat(format::fixed, detail::comparison_layout::energy_digits)
+    fig.hline({.at = initial, .label = "Initial energy"})
+       .yformat({.format = format::fixed, .digits = detail::comparison_layout::energy_digits})
        .title("Total energy vs elapsed runtime")
        .ylabel("Total energy");
     return fig;
@@ -150,11 +151,10 @@ inline figure::builder<2> comparison<void>::cost_vs_error() const
         detail::extend(peaks, peak);
         const double errors[]{peak, peak, peak};
         const bool frontier = !astro::dominated(median, peak, runtime_.values(), peak_.values());
-        const auto ink = style()
-                             .marker(frontier ? marker::diamond : marker::circle,
-                                     frontier ? layout::frontier_marker : layout::marker)
-                             .marker_offset(1) /* The median sits between the two quartiles. */
-                             .marker_every(seconds.size());
+        const style ink{.marker = frontier ? marker::diamond : marker::circle,
+                        .marker_size = frontier ? layout::frontier_marker : layout::marker,
+                        .marker_every = static_cast<int>(seconds.size()),
+                        .marker_offset = 1}; /* The median sits between the two quartiles. */
         fig.line(label, seconds, errors, ink);
     }
     const auto omitted = runs_.size() + failures_.size() - costs_.size();

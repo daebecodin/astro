@@ -1,4 +1,5 @@
 # Expose Astro as a header-only library with opt-in storage and plotting targets.
+# The units and the plots come from the packages astro-units and astro-plot.
 cmake_minimum_required(VERSION 3.20)
 project(astro LANGUAGES CXX)
 
@@ -11,11 +12,11 @@ target_compile_features(astro INTERFACE cxx_std_23)
 target_include_directories(astro INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(astro INTERFACE astro_units Threads::Threads)
 
-option(ASTRO_PLOT "Build standalone numerical plots" OFF)
+option(ASTRO_PLOT "Enable plots" OFF)
 if(ASTRO_PLOT)
-    add_subdirectory(plot)
+    find_package(plots CONFIG REQUIRED)
     add_library(astro_plots INTERFACE)
-    target_link_libraries(astro_plots INTERFACE astro plots)
+    target_link_libraries(astro_plots INTERFACE astro plots_plotly)
 endif()
 
 option(ASTRO_CSV "Enable CSV files" OFF)
@@ -62,10 +63,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # Build one plotting example, with any extra libraries it needs.
     function(add_plot_example target source)
         add_executable(${target} "examples/${source}")
-        target_link_libraries(${target} PRIVATE astro_plots plots_gui ${ARGN})
+        target_link_libraries(${target} PRIVATE astro_plots ${ARGN})
     endfunction()
 
-    if(ASTRO_PLOT AND PLOTS_GUI)
+    if(ASTRO_PLOT)
         add_plot_example(astro_figure_eight figure_eight.cpp)
         add_plot_example(astro_binary binary.cpp)
         add_plot_example(astro_viewer trajectory.cpp)

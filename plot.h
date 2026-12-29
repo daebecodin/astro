@@ -1,11 +1,12 @@
 /** @file
- * Public plotting entry point for Astro recordings, benchmarks and rendering.
+ * Plot Astro recordings and benchmarks. Figures and backends come from the package astro-plot.
  */
 #pragma once
 
-#include "plot/adapters/comparison.h"
-#include "plot/adapters/measurements.h"
-#include "plot/adapters/show.h"
-#include "plot/adapters/trajectory.h"
-#include "plot/figure.h"
-#include "plot/render.h"
+#include "core/adapters/comparison.h"
+#include "core/adapters/measurements.h"
+#include "core/adapters/show.h"
+#include "core/adapters/trajectory.h"
+
+#include "plots/figure.h"
+#include "plots/plotly.h"

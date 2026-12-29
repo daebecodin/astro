@@ -28,5 +28,5 @@ int main()
     });
 
     const plots::comparison compare(reference, history);
-    plots::matrix({compare.xy(), compare.energy_error()}).interface().show();
+    plots::matrix({compare.xy(), compare.energy_error()}).show({.toolbar = true, .hover = true});
 }

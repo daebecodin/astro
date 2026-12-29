@@ -3,11 +3,11 @@
  */
 #pragma once
 
-#include "../detail/throw_if.h"
+#include "plots/detail/throw_if.h"
 #include "core/analysis/system/measurements.h"
 #include "core/particle/particle_id.h"
 #include "namespaces.h"
-#include "plot/figure.h"
+#include "plots/figure.h"
 #include "recording.h"
 
 #include <limits>
@@ -287,12 +287,12 @@ void add_timeline(auto &fig, const auto &source, const auto &path, const std::st
 {
     if constexpr (requires { source.time(0); })
     {
-        fig.timeline(timeline(source.frame_count(), unit, [&](auto i) { return source.time(i); }));
+        fig.timeline({.time = timeline(source.frame_count(), unit, [&](auto i) { return source.time(i); })});
     }
     else if constexpr (!std::ranges::input_range<decltype(path)>)
     {
         const auto &times = path.times;
-        fig.timeline(timeline(times.size(), unit, [&](auto i) { return times[i]; }));
+        fig.timeline({.time = timeline(times.size(), unit, [&](auto i) { return times[i]; })});
     }
 }
 
@@ -328,8 +328,7 @@ Builder project(const recording auto &source, Builder fig, std::string_view pref
         }
         /* Each column is finished here, so the series below take the buffers instead of copying them. */
         const auto name = std::string(prefix) + labels.label(body);
-        const auto &cycle = theme::dark.series_colors();
-        const auto ink = prefix.empty() ? style().color(cycle[body.value % cycle.size()]) : style{};
+        const auto ink = prefix.empty() ? style{.color = theme::dark.series_color(body.value)} : style{};
         if constexpr (sizeof...(axes) == 2)
         {
             auto &[x, y] = columns;

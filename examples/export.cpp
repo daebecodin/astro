@@ -9,5 +9,5 @@ int main()
 {
     auto sim = astro::make_sim(astro::presets::binary(), astro::fixed::leapfrog(.01));
     const auto history = sim.run(20, {.save_velocities = false});
-    plots::save(plots::trajectory::xy(history), "binary.png", "output");
+    plots::plotly::save(plots::trajectory::xy(history), {.file = "binary", .folder = "output"});
 }

@@ -5,7 +5,7 @@
 #include "io.h"
 #include "plot.h"
 
-/// Display all four benchmark figures in the research interface.
+/// Display all four benchmark figures in one page.
 int main()
 {
     using namespace astro;
@@ -24,5 +24,5 @@ int main()
     const auto dashboard = plots::matrix({{compare.energy_vs_runtime(), compare.error_vs_runtime()},
                                           {compare.error_vs_time(), compare.cost_vs_error()}});
 
-    dashboard.interface().show();
+    dashboard.show({.toolbar = true, .hover = true});
 }
