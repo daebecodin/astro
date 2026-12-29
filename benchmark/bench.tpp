@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "bench.h"
 #include "core/cleanup.h"
 #include "core/simulation/run.h"
 #include "math/throw_if.h"

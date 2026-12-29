@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "measurements.h"
 #include "plots/detail/throw_if.h"
 #include "namespaces.h"
 

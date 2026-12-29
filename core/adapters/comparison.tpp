@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "comparison.h"
 #include "plots/detail/throw_if.h"
 
 namespace plots
