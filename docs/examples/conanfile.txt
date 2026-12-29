@@ -1,0 +1,7 @@
+[requires]
+astro-units/0.1.0
+astro-plot/0.1.0
+
+[generators]
+CMakeDeps
+CMakeToolchain

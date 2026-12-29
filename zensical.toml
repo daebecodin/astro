@@ -1,0 +1,112 @@
+# The documentation site. Preview it with "zensical serve" and build it with "zensical build".
+# All settings: https://zensical.org/docs/setup/basics/
+[project]
+site_name = "astro"
+site_description = "Gravitational N-body simulations in C++23"
+site_url = "https://daebecodin.github.io/astro/"
+repo_url = "https://github.com/daebecodin/astro"
+repo_name = "daebecodin/astro"
+extra_css = ["stylesheets/extra.css"]
+extra_javascript = ["javascripts/plots.js", "javascripts/mathjax.js", "https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"]
+nav = [
+  { "Welcome" = "index.md" },
+  { "Quick-start guide" = [
+    { "Installation" = "quickstart/installation.md" },
+    { "Your first simulation" = "quickstart/first-simulation.md" },
+    { "Where to go from here" = "quickstart/where-to-go.md" },
+  ]},
+  { "API documentation" = [
+    { "Overview" = "api/index.md" },
+    { "Simulation" = "api/simulation.md" },
+    { "Particles" = "api/particles.md" },
+    { "Presets" = "api/presets.md" },
+    { "Units" = "api/units.md" },
+    { "Integrators" = [
+      { "Overview" = "integrators/index.md" },
+      { "Leapfrog" = "integrators/leapfrog.md" },
+      { "WHFast" = "integrators/whfast.md" },
+      { "RK4" = "integrators/rk4.md" },
+      { "Adams–Bashforth" = "integrators/adams-bashforth.md" },
+      { "Euler and Euler–Cromer" = "integrators/euler.md" },
+      { "Embedded Runge–Kutta" = "integrators/embedded.md" },
+      { "GR15" = "integrators/gr15.md" },
+    ]},
+    { "Gravity solvers" = "api/gravity.md" },
+    { "Recording" = "api/recording.md" },
+    { "Measurements" = "api/measurements.md" },
+    { "Files" = [
+      { "Overview" = "files/index.md" },
+      { "HDF5" = "files/hdf5.md" },
+      { "CSV" = "files/csv.md" },
+      { "FITS" = "files/fits.md" },
+    ]},
+    { "Visualization" = "api/visualization.md" },
+    { "Benchmarks" = "api/benchmarks.md" },
+  ]},
+  { "Examples" = [
+    { "Overview" = "examples/index.md" },
+    { "A binary star" = "examples/binary.md" },
+    { "Energy of a binary" = "examples/measurements.md" },
+    { "Inner planets" = "examples/inner-planets.md" },
+  ]},
+  { "Research" = [
+    { "Overview" = "research/index.md" },
+    { "Choosing an integrator" = "research/integrators.md" },
+    { "The figure eight" = "research/figure-eight.md" },
+  ]},
+  { "Internals" = [
+    { "Design" = "internals/design.md" },
+    { "Roadmap" = "internals/roadmap.md" },
+  ]},
+]
+
+[project.theme]
+variant = "classic"
+language = "en"
+features = [
+  "content.code.annotate",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "black"
+accent = "light blue"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "black"
+accent = "light blue"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tasklist.custom_checkbox = true

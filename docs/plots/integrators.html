@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plots</title>
+<style>
+body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+       background: #1c1f26; color: #e0e5ed; font: 14px plot-font, sans-serif }
+#plot { flex: 1; min-height: 0 }
+#controls { display: none; gap: 12px; align-items: center; padding: 8px 16px }
+#slider { flex: 1; accent-color: #60abf0 }
+#clock { min-width: 12em; font-variant-numeric: tabular-nums }
+.legend .legendtoggle:hover { fill: #36516e !important; fill-opacity: .5 !important }
+</style>
+<!-- Use a copy of Plotly next to this page. Without one, load the same version from the internet. -->
+<script src="plotly-4.4.0.min.js"></script>
+<script>
+if (typeof Plotly === "undefined") {
+    document.write('<script src="https://cdn.plot.ly/plotly-4.4.0.min.js"><\/script>');
+}
+</script>
+</head>
+<body>
+<div id="plot"></div>
+<script>
+const plot = {"config":{"displayModeBar":false,"doubleClick":"reset+autosize","modeBarButtonsToRemove":[],"responsive":true,"scrollZoom":true,"showAxisDragHandles":true,"showSendToCloud":false},"data":[{"line":{"color":"#69b4ff","dash":"solid","width":2.0},"marker":{"color":"#69b4ff","line":{"color":"#69b4ff","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"Leapfrog","type":"scatter","x":[10002.0,20002.0,40000.0,80000.0,160002.0,320000.0,640000.0],"y":[0.0448667834818943,0.010844898200886627,0.0026893834805137283,0.000671000506032193,0.00016766634438236664,4.191135438880165e-05,1.0477511661166611e-05]},{"line":{"color":"#ffa85a","dash":"solid","width":2.0},"marker":{"color":"#ffa85a","line":{"color":"#ffa85a","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"RK4","type":"scatter","x":[20004.0,40004.0,80000.0,160000.0,320004.0,640000.0,1280000.0],"y":[0.09675822488267678,0.002976060150118086,9.328910370820505e-05,2.9547255753215028e-06,9.45592439904885e-08,3.09202974335676e-09,1.0523693028119391e-10]},{"line":{"color":"#5ed2a1","dash":"solid","width":2.0},"marker":{"color":"#5ed2a1","line":{"color":"#5ed2a1","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"DOPRI54","type":"scatter","x":[13657.0,24906.0,47635.0,117488.0,295470.0],"y":[0.618594462201284,0.0012380520397061716,2.707494778597662e-06,3.3978113433974486e-08,4.3338355126820695e-10]},{"line":{"color":"#ef7891","dash":"solid","width":2.0},"marker":{"color":"#ef7891","line":{"color":"#ef7891","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"Vern98","type":"scatter","x":[19680.0,28432.0,40512.0,59952.0,89872.0],"y":[0.005178681366838409,2.0588457530834593e-05,2.8935813078945206e-07,4.114025120571794e-09,6.125011609015016e-11]},{"line":{"color":"#b698ff","dash":"solid","width":2.0},"marker":{"color":"#b698ff","line":{"color":"#b698ff","width":2.0},"opacity":1.0,"size":8.0,"symbol":"circle"},"mode":"lines+markers","name":"GR15","type":"scatter","x":[50778.0,58760.0,82467.0,121213.0],"y":[2.185527100273531e-05,1.0186630650110823e-08,2.3092638912203247e-14,1.1990408665951686e-14]}],"layout":{"dragmode":"pan","font":{"color":"#e0e5ed"},"hoverlabel":{"bgcolor":"#242831"},"hovermode":"closest","paper_bgcolor":"#1c1f26","plot_bgcolor":"#14171d","showlegend":true,"title":{"font":{"color":"#f2f5fa"},"text":"Eccentric binary (e = 0.5) after 100 periods"},"xaxis":{"automargin":true,"color":"#b3bbc9","exponentformat":"e","gridcolor":"#343a45","showgrid":true,"showticklabels":true,"title":{"text":"Force evaluations"},"type":"log","zeroline":true,"zerolinecolor":"#b3bbc9"},"yaxis":{"automargin":true,"color":"#b3bbc9","gridcolor":"#343a45","nticks":5,"showgrid":true,"showticklabels":true,"tickformat":".0e","title":{"text":"Largest relative energy error"},"type":"log","zeroline":true,"zerolinecolor":"#b3bbc9"}}};
+const allowed = {zoom: true, pan: true, rotate: true};
+const canvas = document.getElementById("plot");
+if (typeof Plotly === "undefined") {
+    canvas.textContent = "This page needs the internet, or the file plotly-4.4.0.min.js next to it.";
+} else {
+// Find the 3D views. They are not part of Plotly's public interface: check every use of this when script_version
+// changes.
+const scenes = () => canvas._fullLayout._subplots.gl3d.map(name => canvas._fullLayout[name]._scene);
+
+// Plotly also zooms, pans and turns with other mouse buttons and with Shift, Ctrl and Alt. Stop what the window
+// does not allow.
+function limitMouse({zoom, pan, rotate}) {
+    for (const {camera} of scenes()) {
+        Object.assign(camera, {zoomSpeed: Number(zoom), translateSpeed: Number(pan), rotateSpeed: Number(rotate)});
+    }
+    const zoomsBox = event => event.shiftKey && event.target.closest(".draglayer");
+    if (!zoom) {
+        canvas.addEventListener("mousedown", event => zoomsBox(event) && event.stopPropagation(), true);
+    }
+}
+
+// Plotly 4.4.0 stops with an error when a line across the whole plot belongs between the grid and the data. So it
+// draws them below the grid, and this moves them up. The layers are not part of Plotly's public interface: check
+// this when script_version changes.
+function raiseLines() {
+    for (const [index, {xref, yref}] of (plot.layout.shapes ?? []).entries()) {
+        const subplot = (xref + yref).replace(" domain", "");
+        const line = canvas.querySelector(`.layer-below .shapelayer > [data-index="${index}"]`);
+        const layer = canvas.querySelector(`.subplot.${subplot} .layer-between .shapelayer`);
+        if (line && layer) {
+            layer.append(line);
+        }
+    }
+}
+
+// Load the font of the page first, because Plotly measures its text only once.
+const start = data => Promise.all([...document.fonts].map(font => font.load()))
+    .catch(() => {})
+    .then(() => Plotly.newPlot(canvas, data, plot.layout, plot.config))
+    .then(() => {
+        limitMouse(allowed);
+        raiseLines();
+        canvas.on("plotly_afterplot", raiseLines);
+    });
+start(plot.data);
+}
+</script>
+</body>
+</html>
