@@ -20,6 +20,7 @@ class Astro(ConanFile):
     }
 
     def requirements(self):
+        self.requires("astro-units/0.1.0", transitive_headers=True)
         # ConanCenter stops at 5.3.0. The recipe in io/conan/csv-parser packages this release.
         self.requires("vincentlaucsb-csv-parser/5.11.0")
         if self.options.with_tests:

@@ -6,7 +6,7 @@
 
 #include "math/vector/vec.h"
 #include "math/vector/vec_arithmetic.h"
-#include "numerical.h"
+#include "math/numeric/numerical.h"
 
 #include <algorithm>
 #include <cstddef>

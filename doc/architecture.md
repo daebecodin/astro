@@ -46,7 +46,7 @@ These decisions can evolve. Ask the project owner for approval before changing t
   edit session settings without modifying scientific samples.
 - Give a repeated or multi-step calculation a named function. Keep a fused
   expression such as `x + scale * dx` whole inside that function, as
-  [add_scaled](../math/vector/vec.h) does. Splitting it across functions
+  [add_scaled](https://github.com/daebecodin/astro-units/blob/main/include/math/vector/vec.h) does. Splitting it across functions
   changes the rounding.
 - Put constants shared by several files in [core/settings.h](../core/settings.h),
   or [plot/config/defaults.h](../plot/config/defaults.h) for plotting, as
@@ -65,13 +65,13 @@ These decisions can evolve. Ask the project owner for approval before changing t
   of `&` and `&&` overloads, and finish it with
   [chain](../plot/detail/chain.h).
 - Check a precondition with `throw_if(problem, "message")` from
-  [common/throw_if.h](../common/throw_if.h). Keep an `if` for messages built at
+  [common/throw_if.h](https://github.com/daebecodin/astro-units/blob/main/include/common/throw_if.h). Keep an `if` for messages built at
   runtime and inside force and integrator loops. When one failure must not stop
   the rest of the work, use `capture_failure` from
   [common/cleanup.h](../common/cleanup.h).
 - Put a helper that both Astro and the plotting library use in `common/`, and
   include only the standard library there. Each library brings it into its own
-  namespace with a short header, such as [math/throw_if.h](../math/throw_if.h)
+  namespace with a short header, such as [math/throw_if.h](https://github.com/daebecodin/astro-units/blob/main/include/math/throw_if.h)
   or [plot/detail/cleanup.h](../plot/detail/cleanup.h). Other files include that
   short header.
 - Shorten a namespace that a file repeats about five times or more with an alias.
@@ -144,13 +144,14 @@ const auto& live = radau_run.state();
 
 ## Source organization
 
-`astro.h` remains the application entry point. The independent `math/` headers contain
-numeric, vector, storage, statistics and spatial operations. Physical quantities and
-reference systems live in `units/`. The CMake target `astro_units` provides them without the
-simulation code, and the `check_units` target compiles them from a folder that holds only
-`units/` and the few `math/` and `common/` headers they need. Only `units/quantity/format.h`
-includes `<format>`, so `astro.h` leaves it out and `io.h` includes it. Equations and their
-typed wrappers live together in `core/physics/`. Particle initialization, system construction,
+`astro.h` remains the application entry point. Physical quantities, reference systems and the
+basic vector and number headers come from the package
+[astro-units](https://github.com/daebecodin/astro-units), which knows nothing about the
+simulation code. Their include paths still start with `units/`, `math/` and `common/`. The
+`math/` folder here adds error norms, storage, statistics and spatial operations. Never add a
+header with the same path as one in the package. Only `units/quantity/format.h` includes
+`<format>`, so `astro.h` leaves it out and `io.h` includes it. Equations and their typed
+wrappers live together in `core/physics/`. Particle initialization, system construction,
 integrators, recording, analysis and presets are separate modules under `core/`. Reports and
 optional CSV and HDF5 files live in `io/`, solver comparisons in `benchmark/` and the standalone
 plotting library in `plot/`. Astro and the plotting library share the small helpers in
@@ -177,7 +178,7 @@ physical analysis through `astro.h` or `core/analysis/analysis.h`. All three fun
 borrow their argument, so passing a temporary does not compile.
 
 Each unit, such as `days` or `au`, is one object of type
-[unit_factory](../units/quantity/unit_factory.h). It takes a number, a quantity to convert
+[unit_factory](https://github.com/daebecodin/astro-units/blob/main/include/units/quantity/unit_factory.h). It takes a number, a quantity to convert
 or a list of either, and can be passed to an algorithm:
 `std::views::transform(samples, days)`. It takes no explicit template argument, so write
 `days(5.0f)` to choose the number type.
@@ -1029,14 +1030,14 @@ flowchart TD
 
 The solver classes live in [ode/](../core/ode/ode.h).
 
-- [vec.h](../math/vector/vec.h) provides `add_scaled(start, direction, scale)` and
+- [vec.h](https://github.com/daebecodin/astro-units/blob/main/include/math/vector/vec.h) provides `add_scaled(start, direction, scale)` and
   `weighted_sum(a, p, b, q)`. Each component stays one fused expression.
 - Measure recorded vectors with `vec::detail::nan_safe_magnitude(v)`, which keeps a NaN visible.
   Solvers use the faster `vec::magnitude(v)`, because they check every coordinate themselves.
 - [coordinates.h](../math/vector/coordinates.h) provides the concepts `soa` and `vector_of<real>`.
   When a function has the same body for `vec2` and `vec3`, write it once with the template parameter
   `vector_of<real> Vector`. Keep two overloads when the bodies name the components.
-- [numerical.h](../math/numeric/numerical.h) provides `roundoff(count)` and
+- [numerical.h](https://github.com/daebecodin/astro-units/blob/main/include/math/numeric/numerical.h) provides `roundoff(count)` and
   `relative_roundoff(a, b, count)` for tolerances in multiples of machine epsilon.
 - [distribution.h](../math/statistics/distribution.h) provides `quantile` and `quantiles`,
   which interpolate between sorted values. `quartile<double>::ranks` names the three quartiles.

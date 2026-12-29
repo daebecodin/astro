@@ -1,10 +1,10 @@
 /** @file
  * Make common::throw_if() available in plots::detail.
- * The path is relative because the plotting library builds without Astro's include folder.
+ * The header comes from the package astro-units.
  */
 #pragma once
 
-#include "../../common/throw_if.h"
+#include "common/throw_if.h"
 
 namespace plots::detail
 {
