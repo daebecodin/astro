@@ -14,7 +14,7 @@ A header-only **C++23** library for gravitational N-body simulations. Set up bod
 int main()
 {
     using namespace astro;
-    using namespace plot;
+    using namespace plots::trajectory;
 
     const auto stars = presets::binary(
         {.name = "A", .mass = solar_masses(1)},
