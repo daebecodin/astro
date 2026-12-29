@@ -52,6 +52,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    # Conan passes -stdlib to the linker too, where the LLVM toolchain package makes it useless. Clang warns about it.
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        add_link_options(-Wno-unused-command-line-argument)
+    endif()
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/check_headers.cpp" CONTENT
         "#include \"astro.h\"\n")
     add_library(check_headers OBJECT "${CMAKE_CURRENT_BINARY_DIR}/check_headers.cpp")
