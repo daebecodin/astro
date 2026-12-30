@@ -1,7 +1,5 @@
 /** @file
  * The settings of a run as a FITS table with one row: SOLVER_NAME, SOLVER_RTOL and so on.
- *
- * Numbers in the header of a FITS file are texts that can lose their last digit. A table keeps them exact.
  */
 #pragma once
 

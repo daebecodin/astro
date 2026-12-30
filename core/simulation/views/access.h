@@ -16,13 +16,10 @@ concept physical_source = requires(const Source &source) {
 };
 
 /**
- * View a simulation or trajectory in physical units.
+ * View a simulation or trajectory in physical units. The view borrows `source`, so keep `source` alive while using it.
+ * Throws std::invalid_argument if the system has no reference scales.
  *
- *     const auto data = physical(history);
- *     const auto times = days(data.times());
- *
- * The view borrows `source`, so keep `source` alive while using it. Throws
- * std::invalid_argument if the system has no reference scales.
+ * Examples: https://daebecodin.github.io/astro/api/units/
  */
 template <physical_source Source> [[nodiscard]] auto physical(const Source &source)
 {

@@ -16,15 +16,9 @@
 namespace io::detail
 {
 /**
- * Find columns by their names.
- *
- * A file format inherits these functions and supplies the rest:
- *
- *     labels()                the names with their units, such as "x [AU]"
- *     fail(problem, column)   throw, and say where in the file the problem is
- *     next(), line()          move from row to row, and count them
- *     number<T>(column)       a number in the current row
- *     text(column)            a text in the current row
+ * Find columns by their names. A file format inherits this and supplies labels() with names such as "x [AU]",
+ * fail(problem, column), which throws and names the place in the file, next() and line() to move through the rows and
+ * count them, and number<T>(column) and text(column) to read the current row.
  */
 struct table
 {

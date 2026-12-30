@@ -97,22 +97,11 @@ template <math::floating_point R = double> class bench
     /// Select a numerical comparison solution sampled on the same physical grid.
     template <class Solver> bench &reference(time_input step, std::optional<tolerance> error = {});
     /**
-     * Register one row for every combination of step and tolerance.
+     * Register one row for every combination of step and tolerance: all tolerances for the first step, then the next.
+     * Without `errors`, adaptive solvers use their default tolerances. A fixed solver with any throws
+     * std::invalid_argument. The default is tolerances<T>{}, because a plain {} cannot call an explicit constructor.
      *
-     * Rows follow the order of the arguments: all tolerances for the first step, then all
-     * tolerances for the next one. Each row starts from its own fresh solver.
-     *
-     *   compare.against<fixed::rk4>(steps{.02, .01});                              // 2 rows
-     *   compare.against<adaptive::dopri54>(steps{.02, .01}, tolerances{1e-6, 1e-8}); // 4 rows
-     *
-     * @param sizes  Fixed timesteps, or the initial timesteps of an adaptive solver.
-     * @param errors Tolerances for an adaptive solver. Leave them out to register one row per
-     *               step with the solver's default tolerances. Fixed solvers must leave them out.
-     * @return This benchmark, so that calls can be chained.
-     * @throws std::invalid_argument if a fixed solver is given tolerances.
-     *
-     * The default is written as tolerances<T>{} because that constructor is explicit, and a
-     * plain {} cannot call an explicit constructor.
+     * Examples: https://daebecodin.github.io/astro/api/benchmarks/#add-methods-one-by-one
      */
     template <class Solver, std::size_t S, std::size_t T = 0>
     bench &against(const steps<S> &sizes, const tolerances<T> &errors = tolerances<T>{});

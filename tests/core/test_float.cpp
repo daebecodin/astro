@@ -1,17 +1,13 @@
 /** @file
- * Build every member of the main classes for `float`.
- *
- * Most rules are tested in `double` only, because the number type cannot change them. A member that no
- * `float` test calls would then never be compiled for `float`. These lines make the compiler build them all,
- * so there is nothing to run here.
- *
- * This reaches classes only. A function template that no class uses still needs one test in `float`.
+ * Build every member of the main classes for `float`. There is nothing to run here.
  */
 #include "core/ode/ode.h"
 #include "core/simulation/simulation.h"
 
 namespace astro
 {
+/* Most rules are tested in `double` only, so a member that no `float` test calls would never be compiled for `float`.
+ * This reaches classes only. A function template that no class uses still needs one test in `float`. */
 template class particle::particle_batch<float>;
 template class nbody::system<float>;
 template class nbody::barnes_hut<float>;

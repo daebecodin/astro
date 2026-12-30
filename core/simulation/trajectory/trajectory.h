@@ -144,16 +144,11 @@ template <math::floating_point real = double> class trajectory
     [[nodiscard]] vec3<real> velocity(std::size_t index, particle::particle_id id) const;
 
     /**
-     * Read one particle from one frame, in simulation units.
+     * Read copies of the position and velocity of one particle in one frame, in simulation units, with one ID lookup. A
+     * missing velocity is returned empty, whereas velocity() throws. `id` is the stable particle ID, not its column in
+     * ids(). An unknown particle or frame throws the same exceptions as position().
      *
-     *   const auto [position, velocity] = history[frame, id];
-     *
-     * The ID is looked up once for both values. A missing velocity is returned empty, whereas
-     * velocity() throws. The values are copies, so they stay valid after the trajectory is gone.
-     *
-     * @param index Recorded frame, from zero to frame_count() - 1.
-     * @param id    Stable particle ID, not its column in ids().
-     * @throws The same exceptions as position() for an unknown particle or frame.
+     * Examples: https://daebecodin.github.io/astro/api/recording/#read-a-recording
      */
     [[nodiscard]] sample_type operator[](std::size_t index, particle::particle_id id) const;
 

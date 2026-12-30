@@ -11,11 +11,8 @@
 namespace astro::nbody::detail
 {
 /**
- * Round n = (target - start) / dt to the whole number of steps that an endpoint policy takes.
- *
- *   exact, fixed_step_after   ceil(n)
- *   fixed_step_before         floor(n)
- *   fixed_step_nearest        round(n), keeping the earlier step on a tie
+ * Round n = (target - start) / dt to the whole number of steps that an endpoint policy takes: ceil(n) for exact and
+ * fixed_step_after, floor(n) for fixed_step_before, and round(n) for fixed_step_nearest. A tie keeps the earlier step.
  */
 template <class R> R round_steps(R steps, ode::endpoint endpoint)
 {
@@ -36,14 +33,9 @@ template <class R> R round_steps(R steps, ode::endpoint endpoint)
 }
 
 /**
- * Predict how many fixed steps a run takes. See round_steps() for the endpoint policies.
- *
- * Division can turn 300 steps into 300.0000001, so a whole number of steps is accepted first
- * using the solver's own roundoff rule. The check needs at least one step because an oversized
- * dt would otherwise report zero.
- *
- * This remains an estimate. Roundoff accumulated over a long run can change the result by one
- * for the full-step policies.
+ * Predict how many fixed steps a run takes. Division can turn 300 steps into 300.0000001, so a whole number is accepted
+ * first, by the solver's own roundoff rule. That needs at least one step, or an oversized dt would report zero.
+ * Roundoff accumulated over a long run can still change the result by one for the full-step policies.
  */
 template <class R> R estimated_steps(R start, R target, R dt, ode::endpoint endpoint)
 {

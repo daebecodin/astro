@@ -17,16 +17,9 @@
 namespace astro::detail
 {
 /**
- * Threads that share the chunks of a loop.
- *
- *     const thread_pool threads(4);
- *     threads.for_chunks(count, 32, [&](std::size_t begin, std::size_t end) { ... });
- *
- * The calling thread does its share, so a pool of one starts no thread and only runs the loop. Every
- * thread takes the next chunk when it has finished its last one, so a slow core gets fewer chunks.
- *
- * A copy starts threads of its own, so copied simulations can run at the same time. One pool runs one
- * loop at a time. Do not call for_chunks() from two threads or from inside `work`.
+ * Threads that share the chunks of a loop. The calling thread does its share, so a pool of one starts no thread. Each
+ * thread takes the next chunk when it is done, so a slow core gets fewer. A copy starts threads of its own.
+ * A pool runs one loop at a time. Do not call for_chunks() from two threads or from inside `work`.
  */
 class thread_pool
 {

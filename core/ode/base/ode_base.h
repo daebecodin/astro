@@ -24,10 +24,8 @@ template <typename Integrator, math::floating_point real = double> class ode_bas
 
   public:
     /**
-     * Copy the state at finite time t and clear both counters. Field lengths must
-     * match.
-     * A failed copy preserves the previous solution. Pre-solve validation checks
-     * component values.
+     * Copy the state at finite time t and clear both counters. Field lengths must match. A failed copy preserves the
+     * previous solution. Pre-solve validation checks component values.
      */
     void initialize(real t, const state<real> &initial_state);
 

@@ -250,12 +250,8 @@ template <math::floating_point real> constexpr real median(std::span<const real>
 }
 
 /**
- * Ranks that split sorted values into four equal parts.
- *
- * The middle half of the data lies between lower and upper, and that width is the interquartile
- * range (IQR). Use the members one at a time with quantile(), or pass ranks to quantiles():
- *
- *   const auto [low, middle, high] = quantiles(values, quartile<double>::ranks);
+ * Ranks that split sorted values into four equal parts. Use one with quantile(), or all with quantiles().
+ * The middle half of the data lies between lower and upper, and that width is the interquartile range (IQR).
  */
 template <math::floating_point real = double> struct quartile
 {
@@ -268,18 +264,9 @@ template <math::floating_point real = double> struct quartile
 };
 
 /**
- * Read several quantiles after sorting one copy of the values.
- *
- * With N sorted values x₀ … x_{N−1}, rank p in [0, 1] sits at h = p (N − 1). The result is
- *
- *   q(p) = x_i + (h − i)(x_{i+1} − x_i),  i = ⌊h⌋
- *
- * so p = 0 is the minimum, p = 1 is the maximum and p = 0.5 is the median. Results keep the
- * order of the requested ranks, which need not be sorted.
- *
- *   const auto [first, last] = quantiles(values, std::array{0.1, 0.9});
- *
- * Throws std::invalid_argument for empty or nonfinite values and for ranks outside [0, 1].
+ * Read several quantiles after sorting one copy of the values. With N sorted values x₀ … x_{N−1}, rank p in [0, 1] sits
+ * at h = p (N − 1) and gives q(p) = x_i + (h − i)(x_{i+1} − x_i), i = ⌊h⌋. Results keep the order of the ranks, which
+ * need not be sorted. Throws std::invalid_argument for empty or nonfinite values and for ranks outside [0, 1].
  */
 template <math::floating_point real, std::size_t N>
 constexpr std::array<real, N> quantiles(std::span<const real> values, const std::array<real, N> &ranks)
@@ -315,11 +302,8 @@ constexpr real quantile(std::span<const real> values, std::type_identity_t<real>
 }
 
 /**
- * Population variance, Σ(xᵢ − μ)² / N.
- *
- * The transform squares each deviation before fold_left adds it, as two separate operations.
- * Combining them in one expression could let the compiler fuse the multiply and the add, which
- * changes the last bits of the result.
+ * Population variance, Σ(xᵢ − μ)² / N. The deviations are squared before fold_left adds them, as two operations. In one
+ * expression the compiler could fuse the multiply and the add, which changes the last bits of the result.
  */
 template <math::floating_point real> constexpr real variance(std::span<const real> values)
 {

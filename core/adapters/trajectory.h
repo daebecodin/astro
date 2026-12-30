@@ -228,11 +228,8 @@ template <class Real> double coordinate(Real value)
 }
 
 /**
- * Convert an optional measurement to a plotted coordinate.
- *
- * Some quantities are undefined for part of a run, such as the period of an unbound orbit.
- * An empty value becomes NaN, so it keeps its place on the time axis without inventing a
- * number. Defined values use the overload above and keep its overflow check.
+ * Convert an optional measurement to a plotted coordinate. An empty value, such as the period of an unbound orbit,
+ * becomes NaN and leaves a gap on the time axis. Defined values keep the overflow check of the overload above.
  */
 template <class Real> double coordinate(const std::optional<Real> &value)
 {

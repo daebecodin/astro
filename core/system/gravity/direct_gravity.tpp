@@ -129,18 +129,11 @@ void accumulate_row(const vec3_soa<real> &positions, std::span<const real> masse
 inline constexpr std::size_t min_softened_row_bodies = 8;
 
 /**
- * Apply every pair (i, j) with j > i when ε² > 0.
+ * Apply every pair (i, j) with j > i when ε² > 0. Softening keeps s² = |d|² + ε² above zero, so the loop needs no early
+ * exit and the compiler can use SIMD. The sums keep the wider pair precision and are rounded to `real` once.
  *
- * Softening keeps s² = |d|² + ε² above zero, so no pair can be singular. Without that check the
- * loop has no early exit, and the compiler can evaluate several pairs at once with SIMD.
- *
- * Body j receives one update per pass, in the same order as accumulate_row(). Body i receives
- * a sum over all j. Adding several lanes at once changes the order of that sum, and with it the
- * last bits of the result. The pragma permits this for the arithmetic written in the loop body.
- * It does not reach into squared_magnitude() or inverse_cube(), which keep strict evaluation.
- *
- * The sums are kept in the wider pair precision and rounded to `real` once, so float loses less
- * accuracy than it does with one rounding per pair.
+ * Body j is updated in the same order as in accumulate_row(). The pragma lets the compiler reorder the sum of body i,
+ * which changes its last bits. It does not reach into squared_magnitude() or inverse_cube(), which stay strict.
  */
 template <math::floating_point real>
 void accumulate_softened_row(const vec3_soa<real> &positions, std::span<const real> masses,
@@ -214,13 +207,9 @@ void check_separations(const vec3_soa<real> &positions, std::size_t i, grav::con
 }
 
 /**
- * Compute the whole acceleration of the bodies [first, first + count), with count <= block_bodies.
- *
- * All bodies of the block feel body j at the same time, one per SIMD lane. Each of them still adds its
- * terms in index order, so every bit equals accumulate_row(). SIMD over j would change that order.
- *
- * Each pair is evaluated twice, once for either body. In return no block writes to the bodies of another
- * one, so blocks can run on different threads and the result does not depend on how many there are.
+ * Compute the whole acceleration of the bodies [first, first + count), with count <= block_bodies, one per SIMD lane.
+ * Each body adds its terms in index order, so every bit equals accumulate_row(). SIMD over j would change that order.
+ * Each pair is evaluated twice, so no block writes to the bodies of another one, and blocks can run on any threads.
  *
  * Two bodies at the same place without softening make the sum NaN, so one check at the end is enough.
  */

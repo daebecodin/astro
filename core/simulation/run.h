@@ -19,14 +19,9 @@ template <math::floating_point real, class Solver>
 inline constexpr bool fixed_solver = std::derived_from<Solver, ode::ode_fixed<Solver, real>>;
 
 /**
- * Resolve an optional endpoint for one solver type.
- *
- * An empty request selects the nearest full step for fixed solvers and the exact target for
- * adaptive ones. run() and io::hdf5::run() fill in exact before they call this.
- *
- * Throws std::invalid_argument if an adaptive solver is given any endpoint except exact.
- * Call it before opening a file or resetting a recorder, so a rejected request has no
- * side effects.
+ * Resolve an optional endpoint: by default the nearest full step for fixed solvers and the exact target for adaptive
+ * ones, which throw std::invalid_argument for anything else. run() and io::hdf5::run() fill in exact before this call.
+ * Call it before opening a file or resetting a recorder, so a rejected request has no side effects.
  */
 template <math::floating_point real, class Solver>
 constexpr ode::endpoint resolve_endpoint(std::optional<ode::endpoint> requested)

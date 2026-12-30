@@ -13,7 +13,6 @@ template <typename Integrator, math::floating_point real>
 ode_base<Integrator, real>::ode_base(std::string name, std::string method, real dt)
     : name_{std::move(name)}, method_{std::move(method)}, dt_{dt}
 {
-    /* Establish the same timestep constraints that set_dt() enforces later. */
     check_timestep(dt);
 }
 

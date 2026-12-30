@@ -55,12 +55,16 @@ A run has settings that do not fit into this table, so they go to files next to 
 
 `write` and `run` create, replace and remove these files together, so move and copy them together too.
 Reading checks that they match: the particles, the number of saved times, and the first and last time.
+`initial_conditions` are saved as a trajectory with one time, which keeps their starting time and gravity
+settings. A trajectory that you put together by hand has no settings, so only its frames are saved.
+
 A file of particles needs no second file. Neither does a trajectory from another program:
 
 - `read()` returns its frames. It has no settings, so names and masses are only checked. Plots,
   distances and `physical(history)` work, but energies throw.
 - `load()` returns a state if the file has masses, velocities and units. Its gravity settings are the
   default ones, as for a file of particles. Set the softening or gravity method again if the run used them.
+  The time of the frame becomes the starting time. A file of particles always starts at time zero.
 - `run()` integrates again and compares every frame. If all are the same, it adds the missing
   `orbit.run.csv`. At the first difference it throws and changes nothing.
 
@@ -75,21 +79,22 @@ Without it:
   km/s above, it throws. G depends on the units, so a guess could change the physics.
 - `load(units)` works for every file. It follows the rule of `particle_batch`: a column that names a
   unit is converted, and plain numbers already use the units of the batch. A file with units therefore
-  needs a batch with physical units.
+  needs a batch with physical units. The starting time and the softening of a run are converted too.
 
 | Column | Units |
 |---|---|
 | `id`, `name` | none. Without `id`, the particles are numbered from zero |
 | `time`, for trajectories | `s`, `min`, `h`, `day`, `yr`, `Myr`, `Gyr` |
 | `mass` | `kg`, `Mearth`, `Mjup`, `Msun` |
-| `gm`, instead of `mass` | a length cubed over a time squared, such as `km3/s2`, `km^3/s^2` or `km³/s²` |
+| `gm`, instead of `mass` in a file of particles | a length cubed over a time squared, such as `km3/s2`, `km^3/s^2` or `km³/s²`. Needs `load(units)`, because it leaves the mass unit open |
 | `radius` | `m`, `km`, `AU`, `pc`, `kpc`, `Mpc`, `ly` |
 | `x`, `y`, `z` | the same as `radius` |
 | `vx`, `vy`, `vz` | a length over a time, such as `km/s` |
 
 Columns can come in any order. `id`, `name` and `radius` may be missing, and in a trajectory without
-settings also the mass and the velocity. Positions and velocities are taken as written, without moving the center of mass. A batch
-orders its particles by ID, and a trajectory keeps the order of its first time.
+settings also the mass and the velocity. The velocity needs all three columns or none. A trajectory always
+needs `time` and the position. Positions and velocities are taken as written, without moving the center of
+mass. A batch orders its particles by ID, and a trajectory keeps the order of its first time.
 
 Every time of a trajectory needs the same particles with the same names, masses and radii, in any order. The times must
 increase, so sort the lines by time first.

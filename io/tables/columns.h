@@ -1,6 +1,5 @@
 /** @file
- * Column names of particles and trajectories in CSV and FITS files, with their units. "x [AU]" is the column x in
- * astronomical units.
+ * Column names of particles and trajectories in CSV and FITS files, with their units, such as "x [AU]".
  */
 #pragma once
 

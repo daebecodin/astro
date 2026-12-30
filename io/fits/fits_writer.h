@@ -96,10 +96,8 @@ template <math::floating_point R> void write_particles(fits_file &file, const pa
 }
 
 /**
- * A recording destination that writes to a FITS file.
- *
- * Frames are collected and written in batches, because single rows take 14 times as long. TRAJECTORY is
- * the last table while it grows, since FITS would have to move everything behind it. The step data
+ * A recording destination that writes to a FITS file, in batches, because single rows take 14 times as long.
+ * TRAJECTORY is the last table while it grows, since FITS would have to move everything behind it. The step data
  * therefore stays in memory until the end.
  */
 template <math::floating_point R> class fits_writer

@@ -337,16 +337,12 @@ constexpr std::pair<vec3<real>, vec3<real>> cartesian_from_latus_rectum(real p, 
                                                                         real ascending_node, real periapsis,
                                                                         real true_anomaly, real mu)
 {
-    /* 1. Compute the orbital radius. */
     real radius{orbital_radius(p, e, true_anomaly)};
 
-    /* 2. Calculate position and velocity in the perifocal plane. */
     auto [position_pf, velocity_pf] = perifocal_state(p, radius, e, true_anomaly, mu);
 
-    /* 3. Determine the orientation of the orbital plane. */
     auto [p_axis, q_axis] = perifocal_basis(inclination, ascending_node, periapsis);
 
-    /* 4. Transform both perifocal vectors into Cartesian coordinates. */
     vec3<real> position{perifocal_to_cartesian(position_pf, p_axis, q_axis)};
     vec3<real> velocity{perifocal_to_cartesian(velocity_pf, p_axis, q_axis)};
     return {position, velocity};
@@ -526,13 +522,8 @@ constexpr void set_orbit_size(orbital_elements<real> &elements, real energy, rea
 template <math::floating_point real> using recovered_elements = std::expected<orbital_elements<real>, const char *>;
 
 /**
- * Recover elements without throwing when the state does not describe an orbit.
- *
- * A collision or purely radial motion is an ordinary event in a recorded history. Code that
- * converts every frame can then handle it as a value:
- *
- *     const auto shown = recover_elements(position, velocity, mu).value_or(gap);
- *
+ * Recover elements without throwing when the state does not describe an orbit. A collision or purely radial motion is
+ * an ordinary event in a recorded history, so code that converts every frame can handle it as a value.
  * cartesian_to_keplerian() is the public form and throws std::domain_error with the same reason.
  */
 template <math::floating_point real>
@@ -576,10 +567,8 @@ constexpr recovered_elements<real> recover_elements(const vec3<real> &position, 
 } // namespace detail
 
 /**
- * Recover elements from h = r × v and the eccentricity vector. Parabolic orbits have infinite
- * a.
- * Undefined angles default to zero. True anomaly is in [0, 2π) for bound orbits and signed
- * otherwise.
+ * Recover elements from h = r × v and the eccentricity vector. Parabolic orbits have infinite a. Undefined angles
+ * default to zero. True anomaly is in [0, 2π) for bound orbits and signed otherwise.
  */
 template <math::floating_point real>
 constexpr orbital_elements<real> cartesian_to_keplerian(const vec3<real> &position, const vec3<real> &velocity, real mu)

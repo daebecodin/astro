@@ -12,12 +12,9 @@
 namespace io::detail
 {
 /**
- * Convert the particles together with the epoch and the softening.
- *
- * A file stores both as plain numbers in its own units. Converting only the particles would turn a
- * start at 3 years into 3 seconds, and a softening of 0.01 AU into 0.01 m.
- *
- * Throws std::invalid_argument if one side has no physical scale and the units differ.
+ * Convert the particles together with the epoch and the softening, which a file stores as plain numbers in its own
+ * units. Converting only the particles would turn a start at 3 years into 3 seconds. Throws std::invalid_argument if
+ * one side has no physical scale and the units differ.
  */
 template <math::floating_point R>
 [[nodiscard]] nbody::initial_conditions<R> convert_state(const nbody::initial_conditions<R> &state,

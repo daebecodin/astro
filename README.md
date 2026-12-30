@@ -2,6 +2,8 @@
 
 A header-only **C++23** library for gravitational N-body simulations. Set up bodies with real units, integrate their orbits, then measure, save and plot the result.
 
+**[Documentation](https://daebecodin.github.io/astro/)**
+
 ![standard](https://img.shields.io/badge/std-c%2B%2B23-blue.svg)
 ![license](https://img.shields.io/badge/license-MIT-orange.svg)
 
@@ -223,7 +225,7 @@ const auto start = io::csv("solar_system.csv").load(units::astronomical); // con
 auto solar = make_sim(start, fixed::leapfrog(days(1)));
 ```
 
-A CSV run keeps its settings in a second file, such as `orbit.run.csv`, so keep the two together. The [file format](doc/architecture.md#csv-files) lists all columns and units.
+A CSV run keeps its settings in a second file, such as `orbit.run.csv`, so keep the two together. The [file format](https://daebecodin.github.io/astro/files/csv/) lists all columns and units.
 
 ## Install
 
@@ -256,7 +258,7 @@ conan create ../astro-plot/conan/implot3d --build=missing
 conan create ../astro-plot --build=missing
 ```
 
-EleFits is under the LGPL 3. Read the [license notes](doc/build.md#fits) before you share a program that contains it.
+EleFits is under the LGPL 3. Read the [license notes](https://daebecodin.github.io/astro/quickstart/installation/#fits) before you share a program that contains it.
 
 To try one program without a build system, you only need the two repositories:
 
@@ -266,7 +268,7 @@ clang++ -std=c++23 -O2 -I. -I../astro-units/include examples/simulation.cpp -o b
 ./build/simulation
 ```
 
-The [build guide](doc/build.md) covers GCC, all options and the example programs.
+The [build guide](https://daebecodin.github.io/astro/quickstart/installation/) covers GCC, all options and the example programs.
 
 ## Use it in your project
 
@@ -295,11 +297,11 @@ Set the switches before `add_subdirectory`. CSV, HDF5 and FITS also need their p
 
 ## Documentation
 
-- [Build guide](doc/build.md)
-- [Architecture and API guide](doc/architecture.md)
-- [Presets](doc/presets.md)
-- [Intended research](doc/research.md)
-- [Planned work](doc/todo.md)
+- [Build guide](https://daebecodin.github.io/astro/quickstart/installation/)
+- [API guide](https://daebecodin.github.io/astro/api/)
+- [Design](https://daebecodin.github.io/astro/internals/design/)
+- [Presets](https://daebecodin.github.io/astro/api/presets/)
+- [Planned work](https://daebecodin.github.io/astro/internals/roadmap/)
 
 ## License
 

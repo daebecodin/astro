@@ -61,7 +61,6 @@ template <math::floating_point real> void ode_adams_bashforth<real>::extrapolate
 template <math::floating_point real> void ode_adams_bashforth<real>::commit_step(real dt, std::size_t count)
 {
     auto &[previous, two_back, three_back] = history_;
-    /* Rotate buffers without copying particle arrays. */
     std::ranges::swap(this->sol_, trial_);
     std::ranges::swap(three_back, two_back);
     std::ranges::swap(two_back, previous);

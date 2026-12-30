@@ -1,6 +1,5 @@
 /** @file
- * Short names for the Astro namespaces that the reports and file formats use most.
- * They are the same namespaces, so `io::nbody` and `astro::nbody` name the same types.
+ * Short names for the Astro namespaces that reports and file formats use most. `io::nbody` is `astro::nbody`.
  */
 #pragma once
 

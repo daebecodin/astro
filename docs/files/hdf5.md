@@ -40,8 +40,8 @@ auto restart = make_sim(file.load({.index = 5}), fixed::leapfrog(.01));
 | `.overwrite` | `false` | Run again and replace the file, whatever it holds |
 | `.flush_on_record` | `true` | See [HDF5 output](#the-file-layout) |
 
-It uses a copy of the simulation, so `sim` does not move, and it returns nothing. Call `file.read()`
-for the trajectory. What it does depends on the file:
+It uses a copy of the simulation, so `sim` does not move, and it returns nothing. The frames go straight to
+disk, so a run can be larger than the memory. Call `file.read()` for the trajectory. What it does depends on the file:
 
 | The file | Without `.overwrite` |
 |---|---|
@@ -81,7 +81,8 @@ fresh solver at the selected epoch. It does not restore internal step or control
 
 `file.load()` without an index verifies the first timestamp against the recorded start. Use
 `io::print(file, {.index = 0})` to inspect the first available sample even when the start was omitted.
-`file.load(units)` also converts the epoch and the softening, which the file stores as plain numbers.
+`file.load(units)` also converts the epoch and the softening, which the file stores as plain numbers. A file
+without physical units cannot be converted and throws `std::invalid_argument`.
 Indexed loads use zero-based frame numbers. Subsets and position-only files cannot restart a
 simulation.
 

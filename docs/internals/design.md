@@ -17,7 +17,8 @@ optional files live in `io/` and solver comparisons in `benchmark/`. The figures
 [astro-plot](https://daebecodin.github.io/astro-plot/), and `core/adapters/` connects them to recordings. Small helpers that
 use only the standard library are in `common/`. [core/settings.h](https://github.com/daebecodin/astro/blob/main/core/settings.h) lists the
 numerical settings shared by several modules, such as rounding allowances and recording batch
-sizes.
+sizes. They are `inline constexpr`, so the whole program shares one definition of each. A constant that only
+one component uses stays beside that component, and physical constants are in `units/constants.h`.
 
 ## Integrator classes
 
@@ -36,6 +37,7 @@ flowchart TD
 
 - [OdeBase](https://github.com/daebecodin/astro/blob/main/core/ode/base/ode_base.h) owns the current [State](https://github.com/daebecodin/astro/blob/main/core/ode/base/ode_state.h), time, timestep and counters. `derivative` holds velocities and accelerations.
 - A solve throws instead of returning a NaN or infinite position or velocity. The base checks the initial state before the first step, the state after every 100 steps and the state that each solve returns, and throws `std::runtime_error`. Adaptive methods reject the failing step first, with `std::domain_error`. `set_icheck()` changes or disables only the check every 100 steps. If separate `step()` calls break the state, the next solve reports it, at the latest when it ends.
+- [OdeAdaptive](https://github.com/daebecodin/astro/blob/main/core/ode/base/ode_adaptive.h) owns timestep bounds, tolerances and retry limits. The [coefficient headers](https://github.com/daebecodin/astro/tree/main/core/ode/util/coefficients) contain the immutable method tables. Each solver owns its working storage.
 - `ode_euler`, `ode_euler_cromer` and `ode_leapfrog` privately inherit `ode_rk`. `ode_rk4` and all five embedded methods privately inherit both `ode_rk` and `ode_erk`.
 - The base supports initialization and validation. Each method fixes its stage count internally. [OdeRK](https://github.com/daebecodin/astro/blob/main/core/ode/util/ode_rk.h) reuses one derivative buffer per stage and resizes it when the particle count changes. `combine` in [ode_state.h](https://github.com/daebecodin/astro/blob/main/core/ode/base/ode_state.h) builds each stage in one pass over the particles. The embedded methods pass every row of their table as a template argument, so zero weights take no time. Forward Euler and Euler–Cromer each evaluate the derivatives once per step. Forward Euler advances position with the initial velocity. Euler–Cromer uses the updated velocity.
 - [Leapfrog](https://github.com/daebecodin/astro/blob/main/core/ode/fixed/ode_leapfrog.h) uses two acceleration evaluations and one derivative buffer. It applies a half kick, a full drift and a second half kick to a trial state. The solver swaps in that state only after both evaluations succeed. Use this method for accelerations independent of velocity.

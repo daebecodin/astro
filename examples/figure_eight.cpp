@@ -1,6 +1,5 @@
 /** @file
- * Compare two million years of the equal-mass figure-eight orbit.
- * Initial conditions from Chenciner and Montgomery, Figure 1.
+ * Compare two million years of the equal-mass figure-eight orbit from Chenciner and Montgomery, Figure 1.
  */
 #include "astro.h"
 #include "io.h"

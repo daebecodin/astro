@@ -37,6 +37,10 @@ FITS has its own symbols for some units: `solMass`, `d` and `lyr`. The file uses
 accepts ratios such as `km s-1`. `Mearth` and `Mjup` have no official symbol, so other programs may not
 know them. As in a CSV file, a system without common symbols gives columns without units.
 
+`load()` takes the units of a file of particles from `MASS`, `X` and `VX`, and throws if one of them is
+missing. Use `load(units)` for such a file: columns with a unit are converted, and plain numbers already use
+`units`. The state starts at time zero with the default gravity settings.
+
 A file of particles can also come from another program. Capital and small letters in the column names mean
 the same, and columns can come in any order. A trajectory needs its table `RUN`. Without it, `read()`,
 `load()`, `run()` and `io::print()` all throw and name the missing table. For the same reason, `write()`
@@ -55,7 +59,9 @@ Limits of the format and of the library below it:
 
 EleFits ends the whole program if it cannot close a file, for example on a full disk.
 [fits_file.h](https://github.com/daebecodin/astro/blob/main/io/fits/fits_file.h) therefore closes every file through CFITSIO and throws
-`std::filesystem::filesystem_error` with the reason instead.
+`std::filesystem::filesystem_error` with the reason instead. Like HDF5, it also
+[checks the free space](hdf5.md#the-file-layout) before it writes, so a full disk is noticed early and the message says how
+much space is needed.
 
 CSV and FITS share the names, units and checks of their columns in [io/tables](https://github.com/daebecodin/astro/tree/main/io/tables). A format only
 supplies a table with `labels()`, `next()`, `number()` and `text()`. The tests that every format must pass are

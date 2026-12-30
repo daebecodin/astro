@@ -102,16 +102,10 @@ template <math::floating_point real> struct run_settings
     bool operator==(const run_settings &) const = default;
 
     /*
-     * Borrow a group of related fields, for code that uses all of them:
+     * The functions below borrow related fields as a tuple of references. `self` (C++23) gives these references the
+     * constness of the object. Temporaries are rejected, because the references would outlive them.
      *
-     *   const auto &[name, method, dt, adaptive] = settings.solver();
-     *
-     * Code that needs only one or two names the fields, as in settings.initial_dt.
-     *
-     * Each function returns a tuple of references and copies nothing. The explicit object
-     * parameter (C++23) lets one definition serve both mutable and const settings: `self`
-     * takes the constness of the object, and so do the references. Temporaries are rejected
-     * because the references would outlive them.
+     * Examples: https://daebecodin.github.io/astro/api/recording/#run-metadata
      */
 
     /** Integrator label, method identifier, first timestep and adaptive controls, if any. */
@@ -178,10 +172,7 @@ template <math::floating_point real> struct run_metadata
 namespace detail
 {
 /**
- * Visit the optional diagnostic columns together with the option that selects each one.
- *
- *     visit_columns(history, options, [](bool selected, auto &column) { ... });
- *
+ * Call `visit(selected, column)` for each optional diagnostic column, where `selected` is the option that turns it on.
  * Times are not visited, because every diagnostic history has them.
  */
 constexpr void visit_columns(auto &history, const diagnostic_options &options, auto &&visit)

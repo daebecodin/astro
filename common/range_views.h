@@ -1,6 +1,5 @@
 /** @file
- * Loop views that every supported compiler can build.
- * This header needs only the standard library, so every library in this repository can include it.
+ * Loop views that every supported compiler can build. Needs only the standard library.
  */
 #pragma once
 
@@ -13,19 +12,9 @@
 namespace common
 {
 /**
- * Visit each element together with its position, counted from zero.
- *
- *     for (const auto &[i, id] : enumerate(ids))
- *
- * `id` refers to the element itself, so nothing is copied and a mutable range can be changed
- * through it. Use it when a loop needs the position as well as the element.
- *
- * Two reasons to prefer it over std::views::enumerate:
- *
- * - Clang 22 and Apple Clang 17 do not have the standard view yet. This one needs only
- *   std::views::zip, so all compilers run the same code.
- * - The position is a std::size_t, like every other index here. The standard view counts with a
- *   signed type, which needs a cast wherever the position is stored.
+ * Visit each element together with its position, counted from zero. Elements are references, so nothing is copied.
+ * Use this instead of std::views::enumerate: Clang 22 and Apple Clang 17 do not have that one, and its positions are
+ * signed, while every other index here is a std::size_t.
  */
 template <std::ranges::viewable_range Range> constexpr auto enumerate(Range &&range)
 {
@@ -33,15 +22,9 @@ template <std::ranges::viewable_range Range> constexpr auto enumerate(Range &&ra
 }
 
 /**
- * The indices first, first + step, first + 2 step, ... that lie below end.
- *
- *     for (const auto i : strided_indices(offset, count, every))
- *
- * The range is empty when `first` is not below `end`, and its size() is the number of indices.
- * `step` must be positive.
- *
- * It uses std::views::stride where the standard library has it. Clang 22 and Apple Clang 17 do
- * not, so there it computes the same indices from their count.
+ * The indices first, first + step, first + 2 step, ... below `end`, with their number as size(). `step` must be
+ * positive. The range is empty when `first` is not below `end`. Clang 22 and Apple Clang 17 have no std::views::stride,
+ * so there the same indices are computed from their count.
  */
 constexpr auto strided_indices(std::size_t first, std::size_t end, std::size_t step)
 {

@@ -1,14 +1,5 @@
 /** @file
  * The names of all run settings, shared by every file format and by reading and writing.
- *
- * A format supplies an object that stores or finds one value:
- *
- *     fields("rtol", value);              write the value, or read it into `value`
- *     fields.contains("rtol")             whether the file has it already
- *     decltype(fields)::reading           which of the two it does
- *
- * The settings return references with the constness of the object. A writer passes const settings and
- * a reader passes mutable ones, so each name is written only once.
  */
 #pragma once
 
@@ -263,7 +254,11 @@ void schedule_fields(auto fields, auto &times)
     fields(key, times);
 }
 
-/** Visit every setting and counter of a run. `group(name)` returns the access to one group. */
+/**
+ * Visit every setting and counter of a run, so each name is written only once. `group(name)` returns the `fields` of
+ * one group: `fields(key, value)` writes the value or reads it into `value`, `fields.contains(key)` tells whether the
+ * file has it, and `reading` which of the two it does. A writer passes const settings and a reader mutable ones.
+ */
 void visit_run_fields(const auto &group, auto &settings, auto &run)
 {
     solver_fields(group(group_name::solver), settings);

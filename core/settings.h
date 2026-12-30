@@ -1,12 +1,5 @@
 /** @file
  * Numerical settings shared by several parts of the library. Change them here and nowhere else.
- *
- * Every value is `inline constexpr` at namespace scope. A plain `constexpr` variable has internal
- * linkage, so each source file would get its own copy. Adding `inline` gives it external linkage,
- * so the whole program shares one definition that is still usable at compile time.
- *
- * A constant used by a single component stays beside that component, for example kepler_limits
- * or the step_limits of an adaptive solver. Physical constants are in units/constants.h.
  */
 #pragma once
 

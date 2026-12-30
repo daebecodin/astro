@@ -1,6 +1,5 @@
 /** @file
- * Short names for the Astro namespaces that the plot adapters use most.
- * They are the same namespaces, so `plots::nbody` and `astro::nbody` name the same types.
+ * Short names for the Astro namespaces that the plot adapters use most. `plots::nbody` is `astro::nbody`.
  */
 #pragma once
 

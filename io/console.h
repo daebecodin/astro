@@ -22,11 +22,9 @@ struct console
     detail::progress_state state{};
 
     /**
-     * Validate the destination and print the settings before the first integration step.
-     *
-     * The run passes its resolved endpoint policy, which selects the rounding of the step
-     * estimate. The argument is optional so existing direct calls still compile. Without it
-     * the estimate assumes the exact target, like sim.run().
+     * Validate the destination and print the settings before the first integration step. `endpoint` selects the
+     * rounding of the step estimate. It is optional so existing direct calls still compile. Without it, the estimate
+     * assumes the exact target, like sim.run().
      */
     void begin(const auto &run, auto target, std::optional<ode::endpoint> endpoint = {})
     {

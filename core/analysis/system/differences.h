@@ -23,13 +23,9 @@ template <math::floating_point R> constexpr bool same_epoch(R first, R second) n
 }
 
 /**
- * Check that two recordings store their numbers in the same units.
- *
- * Recordings with physical scales match when their length, mass and time scales and their unit
- * system mode are equal. Two recordings without physical scales also match, because both hold plain
- * numbers. A recording with scales never matches one without.
- *
- * This ignores display labels. Different scales can share a label such as "L0".
+ * Check that two recordings store their numbers in the same units: equal length, mass and time scales and the same unit
+ * system mode, or no physical scales in both. Display labels do not count, because different scales can share one,
+ * such as "L0".
  */
 template <math::floating_point R>
 [[nodiscard]] bool same_units(const nbody::trajectory<R> &first, const nbody::trajectory<R> &second)

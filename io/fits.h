@@ -41,29 +41,16 @@ void print(const fits &file, format fmt = {});
 void print(const fits &file, frame_options options);
 
 /**
- * One FITS file, identified by its path. It holds the particles of a system or a trajectory.
+ * One FITS file with the particles of a system or a trajectory. Each call opens the file and closes it again.
+ * Existing files are never replaced unless `overwrite` is set.
  *
- *     const io::fits file("orbit.fits");
- *     file.run(make_sim(stars, fixed::leapfrog(days(1))), {.duration = years(2)});
- *     const auto history = file.read();
- *
- * Astronomy programs such as TOPCAT, DS9 and Astropy open these files directly. The numbers are in
- * tables with a unit for each column:
- *
- *     PARTICLES      one row per particle: ID, NAME, MASS and RADIUS
- *     RUN            one row with all settings and counters, such as SOLVER_RTOL
- *     TRAJECTORY     one row per saved time: TIME, and X, Y, Z, VX, VY, VZ as lists over the particles
- *     DIAGNOSTICS    one row per sample of the step data, only if the run saves any
- *
- * A file of particles has only PARTICLES, which then also has the columns X to VZ.
- *
- * Creating the object does not touch the disk. Each call opens the file and closes it again before
- * returning. Existing files are never replaced unless `overwrite` is set.
+ * Examples and tables: https://daebecodin.github.io/astro/files/fits/
  */
 class fits
 {
     std::filesystem::path path_;
 
+    /** Tell a trajectory from a file of particles. */
     [[nodiscard]] bool holds_trajectory() const
     {
         return detail::fits_file::open(path_).has(fits_schema::trajectory);
@@ -86,6 +73,7 @@ class fits
     }
 
   public:
+    /** Name the file. This does not touch the disk. */
     explicit fits(std::filesystem::path path) : path_(std::move(path))
     {
     }
@@ -98,9 +86,7 @@ class fits
 
     /**
      * Read the complete trajectory with its settings and step data.
-     *
-     * The file needs all three tables: PARTICLES, RUN and TRAJECTORY. If one is missing, this throws and
-     * names it. load(), run() and io::print() do the same.
+     * Throws if PARTICLES, RUN or TRAJECTORY is missing, and names the table.
      */
     template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read() const
     {
@@ -108,14 +94,11 @@ class fits
     }
 
     /**
-     * Load one complete state, ready for make_sim().
+     * Load one complete state for make_sim(): the start of the run, or the saved frame `index`.
+     * A file of particles starts at epoch zero with the default gravity settings, and throws if MASS, X or VX has no
+     * unit, because G depends on the units.
      *
-     *     file.load()                  the start of the run, which must be in the file
-     *     file.load({.index = 5})      a saved frame, counted from zero
-     *
-     * A file of particles gives a state with epoch zero and the default gravity settings. Its units are
-     * those of MASS, X and VX. If one is missing, this throws, because G depends on the units and a
-     * guess could change the physics. Use load(units) for such a file.
+     * Details: https://daebecodin.github.io/astro/files/fits/
      */
     template <math::floating_point R = double>
     [[nodiscard]] nbody::initial_conditions<R> load(load_options options = {}) const
@@ -124,10 +107,8 @@ class fits
     }
 
     /**
-     * Load one complete state in other units, as in `file.load(units::si)`.
-     *
-     * The state of a run is converted together with its epoch and softening. In a file of particles,
-     * columns that name a unit are converted, and plain numbers already use these units.
+     * Load one complete state in other units, together with its epoch and softening.
+     * In a file of particles, plain numbers already use `units`.
      */
     template <math::floating_point R = double>
     [[nodiscard]] nbody::initial_conditions<R> load(const astro::unit_system &units, load_options options = {}) const
@@ -136,15 +117,8 @@ class fits
     }
 
     /**
-     * Write one row per particle, in the units of the batch.
-     *
-     * The file names these units, and load() then returns exactly the same batch. If one of them has no
-     * common symbol, as in a normalized system, the file holds plain numbers instead. Pass the same
-     * units to load() in that case, because nothing can check them.
-     *
-     * The data goes to a temporary file that is renamed when it is complete. A failed write leaves no
-     * partial file, and with `overwrite` the previous file stays as it was. This holds for everything
-     * that write() can save.
+     * Write one row per particle, in the units of the batch, or as plain numbers if a unit has no common symbol.
+     * A failed write leaves no partial file and keeps an existing one as it was.
      */
     template <math::floating_point R>
     void write(const particle::particle_batch<R> &bodies, fits_options options = {}) const
@@ -165,9 +139,7 @@ class fits
 
     /**
      * Save a complete trajectory with its run settings and step data.
-     *
-     * A trajectory without settings, for example from a CSV file of another program, throws. No file could
-     * then restart or measure it.
+     * Throws if it has no settings, because no file could then restart or measure it.
      */
     template <math::floating_point R> void write(const nbody::trajectory<R> &history, fits_options options = {}) const
     {
@@ -182,12 +154,10 @@ class fits
     }
 
     /**
-     * Make sure that the file holds this run, and integrate only if it does not.
+     * Integrate a copy of `sim` into the file, unless the file already holds this run. Throws if it holds another one.
+     * An unfinished run stays in `name.partial.fits`.
      *
-     *     file.run(sim, {.duration = years(2), .sampling = {.save = every(days(10))}});
-     *
-     * This works like io::hdf5::run(). An unfinished run stays in `name.partial.fits`. If the program is
-     * killed, that file ends with the last full batch of up to 4,096 frames, and has no step data.
+     * Details: https://daebecodin.github.io/astro/files/fits/
      */
     template <math::floating_point R, class Solver>
     void run(const nbody::simulation<R, Solver> &sim, fits_run request) const

@@ -148,19 +148,11 @@ class simulation
     }
 
     /**
-     * Integrate for a duration and return a new trajectory.
+     * Integrate for a duration and return a new trajectory. The run ends exactly at the requested time, so the last
+     * step of a fixed solver can be shorter. Set `options.endpoint` to keep full steps instead. Adaptive solvers always
+     * end exactly and throw std::invalid_argument for any other choice.
      *
-     *     const auto history = sim.run(years(2), {.save = every(days(10))});
-     *
-     * The run ends exactly at the requested time, so the last step of a fixed solver can be
-     * shorter. Set `options.endpoint` to keep full steps instead:
-     *
-     *   exact               shorten the final step to land on the target (default)
-     *   fixed_step_nearest  stop at the closest full step
-     *   fixed_step_before   stop at the last full step at or before the target
-     *   fixed_step_after    stop at the first full step at or after the target
-     *
-     * Adaptive solvers always use exact and throw std::invalid_argument for any other choice.
+     * Examples: https://daebecodin.github.io/astro/api/simulation/#where-a-run-ends
      */
     [[nodiscard]] trajectory<real> run(time_input span, run_options options = {});
 
@@ -168,11 +160,11 @@ class simulation
     [[nodiscard]] trajectory<real> run_steps(std::size_t steps, run_options options = {});
 
     /**
-     * Start a new recording with your own recorder and return its trajectory.
+     * Start a new recording with your own recorder and return its trajectory, for a run in several parts.
+     * Fixed solvers stop at the closest full step by default, because a shortened step in every part would hurt methods
+     * that reuse earlier steps.
      *
-     * Use record() for a run in several parts, or to write to your own storage. For a single
-     * run, use run(). Fixed solvers stop at the closest full step by default, because a
-     * shortened step in every part would hurt methods that reuse earlier steps.
+     * Details: https://daebecodin.github.io/astro/api/recording/#record-in-several-parts
      */
     [[nodiscard]] trajectory<real> record(time_input span, recorder<real> &recorder,
                                           std::optional<ode::endpoint> endpoint = {});
@@ -191,15 +183,11 @@ class simulation
     void reset();
 
     /**
-     * Compute gravity on `count` threads, including the one that runs the simulation. The default is one.
+     * Compute gravity on `count` threads, including the one that runs the simulation. The default is one, and zero
+     * throws std::invalid_argument. The result stays the same, except for the last digits of direct gravity with
+     * softening between one and several threads. A copy of the simulation starts its own threads.
      *
-     *     sim.set_threads(5);
-     *
-     * The number of fast processor cores is a good start. Slower cores only help with thousands of bodies.
-     *
-     * Threads change the speed and not the result. The one exception is direct gravity with softening, which adds
-     * its terms in another order on a single thread, so the last digits differ from those with two or more.
-     * A copy of the simulation starts its own threads. Throws std::invalid_argument for zero.
+     * Details: https://daebecodin.github.io/astro/api/simulation/#threads
      */
     void set_threads(std::size_t count)
     {
@@ -296,11 +284,8 @@ class simulation
     trajectory<real> profile(real duration, run_options options, auto &&observe);
 
     /**
-     * Advance by a duration and call accepted() after every committed step.
-     *
-     * Runs, recordings and profiles share this call. Only fixed solvers take an endpoint
-     * policy, so the policy is forwarded to them and ignored for adaptive solvers, where
-     * detail::resolve_endpoint() has already required the exact target.
+     * Advance by a duration and call accepted() after every committed step. Runs, recordings and profiles share this.
+     * Adaptive solvers ignore the endpoint, because detail::resolve_endpoint() has already required the exact target.
      */
     void solve_observed(real duration, auto &accepted, ode::endpoint endpoint);
 

@@ -4,7 +4,7 @@
 
 namespace astro::presets::bodies
 {
-/** JPL GM in km³/s² and radius in km. See doc/presets.md for sources and estimates. */
+/** JPL GM in km³/s² and radius in km. Sources and estimates: https://daebecodin.github.io/astro/api/presets/ */
 namespace detail
 {
 inline particle::body_properties body(const char *name, double gm, double radius)

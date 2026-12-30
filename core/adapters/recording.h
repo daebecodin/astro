@@ -1,6 +1,5 @@
 /** @file
- * Read scientific labels and scales from in-memory or persisted run metadata.
- * Labels alone never imply a physical conversion.
+ * Read scientific labels and scales from run metadata. Labels alone never imply a physical conversion.
  */
 #pragma once
 

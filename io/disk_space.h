@@ -1,13 +1,5 @@
 /** @file
  * Check that the disk has room before HDF5 or FITS files grow.
- *
- * HDF5 1.14 cannot recover from a full disk. After a failed write it crashes the whole program
- * while it closes the file, so an exception never reaches the caller. The only safe time to
- * notice a full disk is before the write. FITS files can recover, but this fails earlier and says how
- * much is missing.
- *
- * Another program can still fill the disk between the check and the write. The reserve below
- * makes that unlikely, but nothing can rule it out.
  */
 #pragma once
 
@@ -26,10 +18,8 @@
 namespace io::detail
 {
 /**
- * Free space that must remain after every write, 16 MiB.
- *
- * It covers what HDF5 still holds in memory and writes later: up to 1 MiB of cached samples for
- * each of the eleven growing datasets, and a few MiB for the structure of the file.
+ * Free space that must remain after every write, 16 MiB. It covers what HDF5 still holds in memory: up to 1 MiB of
+ * cached samples for each of the eleven growing datasets, and a few MiB for the structure of the file.
  */
 inline constexpr std::uintmax_t disk_reserve = 16 * 1024 * 1024;
 
@@ -45,11 +35,9 @@ inline std::uintmax_t existing_size(const std::filesystem::path &path)
 inline constexpr std::uintmax_t unknown_space = std::numeric_limits<std::uintmax_t>::max();
 
 /**
- * Free bytes on the disk that holds `path`. The file itself does not have to exist yet.
- *
- * If the system cannot tell, for example because the folder is missing, the result is
- * `unknown_space`, which passes every check. HDF5 then reports the real problem when it opens the
- * file.
+ * Free bytes on the disk that holds `path`, which does not have to exist yet. If the system cannot tell, for example
+ * because the folder is missing, this returns `unknown_space`. That passes every check, and opening the file then
+ * reports the real problem.
  */
 inline std::uintmax_t free_space(const std::filesystem::path &path)
 {
@@ -66,8 +54,11 @@ inline std::uintmax_t free_space(const std::filesystem::path &path)
 }
 
 /**
- * Throw std::filesystem::filesystem_error unless `bytes` and the reserve fit into `available`.
- * Its code() equals std::errc::no_space_on_device, so a caller can recognize this case.
+ * Throw std::filesystem::filesystem_error with std::errc::no_space_on_device unless `bytes` and the reserve fit.
+ * Call this before every write: after a failed one, HDF5 1.14 crashes the program while it closes the file.
+ * Another program can still fill the disk in between. The reserve only makes that unlikely.
+ *
+ * Details: https://daebecodin.github.io/astro/files/hdf5/#the-file-layout
  */
 inline void check_space(const std::filesystem::path &path, std::uintmax_t bytes, std::uintmax_t available)
 {
@@ -84,14 +75,9 @@ inline void check_space(const std::filesystem::path &path, std::uintmax_t bytes,
 }
 
 /**
- * Check the space for a new file before opening it.
- *
- * Opening a file with `overwrite` erases the previous recording at once. Checking first keeps
- * that recording when the new one does not fit. Its own size counts as free, because
- * overwriting releases it.
- *
- * A new file needs the reserve twice. The structure of the file uses part of it, and the writes
- * that follow still ask for a full one.
+ * Check the space for a new file before opening it, because opening with `overwrite` erases the old recording at once.
+ * The size of that recording counts as free. The reserve is needed twice: the structure of the file uses part of
+ * it, and the writes that follow still ask for a full one.
  */
 inline void check_new_file(const std::filesystem::path &path, std::uintmax_t bytes, bool overwrite)
 {
@@ -102,10 +88,8 @@ inline void check_new_file(const std::filesystem::path &path, std::uintmax_t byt
 }
 
 /**
- * Bytes on disk for rows [begin, end) of a growing dataset.
- *
- * HDF5 stores such a dataset in chunks of `chunk_rows` rows and always writes whole chunks. One
- * row therefore needs as much space as a full chunk.
+ * Bytes on disk for rows [begin, end) of a growing dataset. HDF5 always writes whole chunks of `chunk_rows` rows,
+ * so one row needs as much space as a full chunk.
  */
 constexpr std::uintmax_t chunked_bytes(std::size_t begin, std::size_t end, std::size_t chunk_rows,
                                        std::size_t row_bytes)

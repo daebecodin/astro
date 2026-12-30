@@ -14,14 +14,9 @@ namespace astro::nbody
 {
 /**
  * Choose what a simulation saves and where it stops. Every field is optional.
+ * Velocities are saved by default, because restarts, energies and orbital elements need them.
  *
- *     sim.run(years(2), {.save = every(days(10)), .diagnostics = {.save_every = 5}});
- *
- * - `save` is one of `every_steps(3)`, `every(days(10))` and `at_times({years(1), years(2)})`.
- *   The default saves every accepted step.
- * - An empty `particles` selection records every particle in system order.
- * - Velocities are saved by default, because restarts, energies and orbital elements need them.
- *   Turning them off halves the memory or disk space for coordinates.
+ * Fields and examples: https://daebecodin.github.io/astro/api/recording/#recording-trajectories
  */
 struct run_options
 {

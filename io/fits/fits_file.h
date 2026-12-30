@@ -86,11 +86,8 @@ struct flushable_file : elefits::MefFile
 };
 
 /**
- * One open FITS file.
- *
- * EleFits closes a file in a destructor that must not fail. After a failed write, for example on a full
- * disk, closing fails too, and that would end the whole program. This class therefore closes the file
- * itself with CFITSIO.
+ * One open FITS file. EleFits closes a file in a destructor that must not fail. After a failed write, for example on a
+ * full disk, closing fails too, and that would end the whole program. So this class closes the file with CFITSIO.
  */
 class fits_file
 {

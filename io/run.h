@@ -1,8 +1,5 @@
 /** @file
- * Run a simulation into a file, or find out that the file already holds the same run.
- *
- * Nothing here depends on a file format. A format supplies one function that opens a saved run and one
- * that creates a new file.
+ * Run a simulation into a file of any format, or find out that the file already holds the same run.
  */
 #pragma once
 
@@ -45,7 +42,6 @@ template <math::floating_point R> struct run_plan
 
 /**
  * Require a complete first frame: every particle with its position and velocity.
- *
  * A file without it could neither restart the run nor show later that it holds the same one.
  */
 inline void check_complete_start(const nbody::run_options &sampling, bool every_particle)
@@ -54,6 +50,7 @@ inline void check_complete_start(const nbody::run_options &sampling, bool every_
                     "A run into a file needs its complete start: the initial frame, velocities and every particle");
 }
 
+/** Turn a request into simulation units and check it. Throws before any file is touched. */
 template <math::floating_point R, class Solver>
 [[nodiscard]] run_plan<R> plan_run(const nbody::simulation<R, Solver> &sim, astro::time_input duration,
                                    nbody::run_options sampling)
@@ -80,12 +77,9 @@ template <math::floating_point R> [[nodiscard]] R last_full_step(R time, R dt, R
 }
 
 /**
- * Check that a saved run stops where the requested one would.
- *
- * An exact end is compared with the solvers' own roundoff rule, because a run of full steps can miss
- * its target by accumulated roundoff. That rule needs a step. The configured first step is unsuitable:
- * it can exceed the whole run, and very different durations would then look equal. The average step
- * cannot.
+ * Check that a saved run stops where the requested one would. Full steps can miss an exact end by accumulated
+ * roundoff, so it is compared with the solvers' own rule. That rule gets the average step, because the configured
+ * first step can exceed the whole run, and very different durations would then look equal.
  */
 template <math::floating_point R>
 [[nodiscard]] bool ends_as_planned(const nbody::run_metadata<R> &run, const run_plan<R> &plan)
@@ -138,7 +132,6 @@ template <math::floating_point R> [[nodiscard]] nbody::run_settings<R> with_save
 
 /**
  * Require that `file` holds exactly the requested run, and that this run is finished.
- *
  * Otherwise this throws std::invalid_argument, names the difference and leaves the file alone.
  */
 template <math::floating_point R, class Solver>
@@ -181,10 +174,8 @@ void check_same_run(const std::filesystem::path &path, const saved_run auto &fil
 }
 
 /**
- * Integrate a copy of `sim` and write its frames straight to disk.
- *
- * The file has a temporary name until the run is complete. If the run fails, the frames saved so far
- * stay under that name. Without a single finished step there is nothing to keep, so it is removed.
+ * Integrate a copy of `sim` and write its frames straight to disk, under a temporary name until the run is complete.
+ * If the run fails, the frames so far stay under that name. Without a single finished step, the file is removed.
  */
 template <math::floating_point R, class Solver>
 void record_run(const std::filesystem::path &path, nbody::simulation<R, Solver> sim, astro::time_input duration,
@@ -210,10 +201,8 @@ void record_run(const std::filesystem::path &path, nbody::simulation<R, Solver> 
 }
 
 /**
- * Make sure that `path` holds the requested run.
- *
- * `open(path)` returns a saved run. `create(path, settings)` returns a pointer to a new recording
- * destination. `companions` names the additional files of the format, as in unfinished_file.
+ * Make sure that `path` holds the requested run. `open(path)` returns a saved run, and `create(path, settings)` a
+ * pointer to a new recording destination. `companions` names the additional files, as in unfinished_file.
  */
 template <math::floating_point R, class Solver>
 void run_to_file(const std::filesystem::path &path, const nbody::simulation<R, Solver> &sim, astro::time_input duration,

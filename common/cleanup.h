@@ -1,6 +1,5 @@
 /** @file
- * Run an operation that may throw: undo its partial work, or keep its error message.
- * This header needs only the standard library, so every library in this repository can include it.
+ * Run an operation that may throw: undo its partial work, or keep its message. Needs only the standard library.
  */
 #pragma once
 
@@ -14,15 +13,8 @@
 namespace common
 {
 /**
- * Return the result of `action`. If it throws, run `cleanup` and rethrow the same exception.
- *
- *     cleanup_on_failure([&] { names.push_back(name); }, [&] { ids.pop_back(); });
- *
- * Use it when a failure needs undoing, whatever its type. That includes std::bad_alloc, so the
- * caller cannot test for the failure beforehand.
- *
- * - After a success, `cleanup` does not run.
- * - If `cleanup` throws as well, its exception is dropped. The caller sees what went wrong first.
+ * Return the result of `action`. If it throws, run `cleanup` and rethrow the same exception, whatever its type.
+ * If `cleanup` throws as well, its exception is dropped, so the caller sees what went wrong first.
  */
 template <std::invocable Action, std::invocable Cleanup>
 decltype(auto) cleanup_on_failure(Action &&action, Cleanup &&cleanup)
@@ -45,18 +37,9 @@ decltype(auto) cleanup_on_failure(Action &&action, Cleanup &&cleanup)
 }
 
 /**
- * Run `action` and return its error message, or an empty optional if it succeeded.
- *
- *     if (const auto error = capture_failure([&] { row.solve(); }))
- *     {
- *         row.failure = *error;
- *     }
- *
- * Use it when one failure must not stop the rest of the work, such as one method in a benchmark.
- * Use cleanup_on_failure() when the caller still has to see the exception.
- *
- * - An exception with no text returns an empty string, which still differs from success.
- * - Only std::exception and its derived types are captured. Anything else reaches the caller.
+ * Run `action` and return its error message, or an empty optional if it succeeded. An exception without text gives an
+ * empty string. Only std::exception and its derived types are captured. Anything else reaches the caller.
+ * Use it when one failure must not stop the rest of the work, and cleanup_on_failure() when the caller must see it.
  */
 template <std::invocable Action> [[nodiscard]] std::optional<std::string> capture_failure(Action &&action)
 {

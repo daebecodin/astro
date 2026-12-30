@@ -1,7 +1,7 @@
 # Roadmap
 
 Work that spans the library. Plotting has its own list under
-[plotting TODOs](https://github.com/daebecodin/astro-plot/blob/main/doc/plotting.md#plotting-todos).
+[plotting TODOs](https://daebecodin.github.io/astro-plot/roadmap/#planned-features).
 
 ## Format quantities with `std::format`
 

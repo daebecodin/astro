@@ -35,7 +35,9 @@ compare.against<adaptive::dopri54>(steps{.02, .01}, tolerances{1e-6, 1e-8});  //
 compare.reference<adaptive::gr15>(.01);                                       // also measures the position error
 ```
 
-Giving a tolerance to a fixed method here throws, because it would have no effect.
+The rows follow the arguments: all tolerances for the first step, then all for the next one. Each row starts with a fresh
+solver. Without tolerances, an adaptive method uses its default ones. Giving a tolerance to a fixed method here throws,
+because it would have no effect.
 
 ## Figures
 

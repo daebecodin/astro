@@ -1,9 +1,5 @@
 /** @file
  * Open and create HDF5 files, and say why if that fails.
- *
- * HDF5 prints about 20 lines for every failure, even if the program catches the exception. For a
- * missing, protected or existing file, the exception does not contain the reason. A stream therefore
- * looks at the file first.
  */
 #pragma once
 
@@ -18,7 +14,10 @@
 
 namespace io::detail
 {
-/** Open a recording for reading. Other files are refused by name. */
+/**
+ * Open a recording for reading. Other files are refused by name. A stream looks at the file first, because HDF5 does
+ * not say why a missing or protected file fails. HDF5 also prints about 20 lines for every failure, so it is silenced.
+ */
 [[nodiscard]] inline HighFive::File open_recording(const std::filesystem::path &path)
 {
     /* This throws if the file is missing or cannot be read. */

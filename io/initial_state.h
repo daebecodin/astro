@@ -1,10 +1,5 @@
 /** @file
  * Save and restore one complete simulation state for a restart, in any file format.
- *
- * A saved state is an ordinary recording with a single frame. It uses the method label
- * "initial_conditions" and zero steps, so every trajectory reader can open it. Loading returns
- * the particles, epoch and gravity options. The integrator and its step history are not stored,
- * so a restart always begins with a fresh solver.
  */
 #pragma once
 
@@ -20,7 +15,7 @@
 
 namespace io::detail
 {
-/** Turn a state into a recording of one frame, without a solver. */
+/** Turn a state into a recording of one frame, without a solver, so every trajectory reader can open it. */
 template <math::floating_point R> [[nodiscard]] nbody::trajectory<R> state_history(nbody::initial_conditions<R> state)
 {
     auto &[bodies, epoch, gravity] = state;

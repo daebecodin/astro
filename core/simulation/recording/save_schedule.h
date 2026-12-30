@@ -24,12 +24,10 @@ struct every_steps
 };
 
 /**
- * Save at a fixed time interval, counted from the start of the recording:
- *
- *     .save = every(days(10))    physical time
- *     .save = every(0.05)        simulation time units
- *
+ * Save at a fixed time interval from the start of the recording. A plain number is in simulation time units.
  * Times inside a step are interpolated, so the solver's own steps do not change.
+ *
+ * Examples: https://daebecodin.github.io/astro/api/recording/#sampling-between-steps
  */
 struct every
 {
@@ -39,11 +37,9 @@ struct every
 };
 
 /**
- * Save at the listed times. They are absolute simulation times in increasing order, and each
- * one can have its own unit:
+ * Save at the listed times: absolute simulation times in increasing order. Each one can have its own unit.
  *
- *     .save = at_times({hours(6), days(10), years(2)})
- *     .save = at_times({values.begin(), values.end()})    from a list of plain numbers
+ * Examples: https://daebecodin.github.io/astro/api/recording/#explicit-recording-times
  */
 struct at_times
 {

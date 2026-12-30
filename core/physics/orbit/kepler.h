@@ -241,9 +241,8 @@ constexpr std::pair<vec3<real>, vec3<real>> propagate_scaled(const vec3<real> &p
 } // namespace detail
 
 /**
- * Scale r″ = −μr / |r|³ by initial radius and circular speed. Avoid collisions.
- * Require finite inputs, positive radius and μ. Negative dt reverses time and zero preserves
- * the state.
+ * Scale r″ = −μr / |r|³ by initial radius and circular speed. Avoid collisions. Require finite inputs, positive radius
+ * and μ. Negative dt reverses time and zero preserves the state.
  * A failed solve or unrepresentable result raises std::runtime_error.
  */
 template <floating_point real>

@@ -18,14 +18,8 @@ template <math::floating_point real> struct conservation_error
 };
 
 /**
- * Signed change of a conserved quantity relative to its initial size, (E − E₀) / |E₀|.
- *
- * Dividing by the magnitude keeps the sign of the change, so a bound orbit with negative energy
- * still reports a positive value when it gains energy. The result is empty when the initial
- * value is zero, because the ratio is undefined there. Callers choose what that means:
- *
- *   relative_change(energy, initial).value_or(0)       // use a default
- *   relative_change(energy, initial).transform(...)    // continue only when it is defined
+ * Signed change of a conserved quantity relative to its initial size, (E − E₀) / |E₀|. It is positive when a bound
+ * orbit with negative energy gains energy. Empty if the initial value is zero, where the ratio is undefined.
  */
 template <math::floating_point real>
 [[nodiscard]] constexpr std::optional<real> relative_change(real value, real initial)

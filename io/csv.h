@@ -45,32 +45,10 @@ void print(const csv &file, format fmt = {});
 void print(const csv &file, frame_options options);
 
 /**
- * One CSV file, identified by its path. It holds the particles of a system or a trajectory.
+ * One CSV file with the particles of a system or a trajectory. The settings and step data of a run are in
+ * files next to it. Existing files are never replaced unless `overwrite` is set.
  *
- * A file of particles has one line for each of them:
- *
- *     id,name,mass [Msun],radius [km],x [AU],y [AU],z [AU],vx [km/s],vy [km/s],vz [km/s]
- *     0,Sun,1,695700,0,0,0,0,0,0
- *     1,Earth,3.003e-06,6371,1,0,0,0,29.78,0
- *
- *     const auto start = io::csv("solar_system.csv").load(units::astronomical);
- *     const auto sim = make_sim(start, fixed::leapfrog(days(1)));
- *
- * A trajectory has one line for each particle and saved time:
- *
- *     time [yr],id,name,mass [Msun],radius [AU],x [AU],y [AU],z [AU],vx [AU/yr],vy [AU/yr],vz [AU/yr]
- *     0,0,Sun,1,0.00465,0,0,0,0,0,0
- *     0,1,Earth,3.003e-06,4.26e-05,1,0,0,0,6.282,0
- *
- *     const io::csv file("orbit.csv");
- *     file.run(sim, {.duration = years(1)});
- *     const auto history = file.read();
- *
- * The settings of the run are in `orbit.run.csv`, and step data goes to `orbit.diagnostics.csv` if the
- * run saves any. These files belong together, so move and copy them together.
- *
- * Creating the object does not touch the disk. Existing files are never replaced unless
- * `overwrite` is set.
+ * Examples: https://daebecodin.github.io/astro/files/csv/
  */
 class csv
 {
@@ -97,6 +75,7 @@ class csv
     }
 
   public:
+    /** Name the file. This does not touch the disk. */
     explicit csv(std::filesystem::path path) : path_(std::move(path))
     {
     }
@@ -108,21 +87,10 @@ class csv
     }
 
     /**
-     * Read a trajectory with one line per particle and time.
+     * Read a trajectory, with its settings and step data if `orbit.run.csv` is there. Throws if the files do not match.
+     * Without that file, the units are those of `time` and `x`, and the masses are lost, so energies throw.
      *
-     * With `orbit.run.csv` next to it, this returns the complete run: settings, masses and step data.
-     * The files must match, or this throws.
-     *
-     * Without that file, for example for a trajectory from another program:
-     *
-     * - Only the frames are read. `name`, `mass` and `radius` are checked, but a trajectory without
-     *   settings has no place for them. Energies therefore throw.
-     * - The units are those of `time` and `x`. Other columns are converted to them. The file has to
-     *   name all of its units or none, and without any the numbers stay plain.
-     *
-     * In both cases, every time needs the same particles, in any order, and the times must increase.
-     * `time` and the position are required. The velocity is optional, but only as a whole. Without an
-     * `id` column, the particles of each time are numbered from zero.
+     * Details: https://daebecodin.github.io/astro/files/csv/
      */
     template <math::floating_point R = double> [[nodiscard]] nbody::trajectory<R> read() const
     {
@@ -130,25 +98,11 @@ class csv
     }
 
     /**
-     * Load one complete state, ready for make_sim().
+     * Load one complete state for make_sim(): the start of the run, or the saved frame `index`.
+     * Without `orbit.run.csv`, gravity has its default settings and every column has to name its unit.
+     * A problem in the file throws std::invalid_argument, and the message names the line and the column.
      *
-     *     file.load()                  the start of the run, which must be in the file
-     *     file.load({.index = 5})      a saved frame, counted from zero
-     *
-     * A trajectory without its `orbit.run.csv` works as well if it has masses and velocities. The time
-     * of the frame is then the epoch. A file without a time column holds only particles, at epoch zero.
-     *
-     * In both cases nothing in the file tells the gravity settings, so the state has the default ones.
-     * If the run used softening or another gravity method, set it again. For these files:
-     *
-     * - The first line names the columns, in any order. Mass, position and velocity are required.
-     *   Without an `id` column, the particles are numbered from zero.
-     * - The units are those of `mass`, `x` and `vx`. Every column has to name its unit, as in `x [AU]`,
-     *   and the velocity needs the same length as the position. Otherwise this throws, because G
-     *   depends on the units and a guess could change the physics. Use load(units) for such a file.
-     * - Positions and velocities are taken as written, without moving the center of mass.
-     *
-     * A problem in the file throws std::invalid_argument. The message names the line and the column.
+     * Details: https://daebecodin.github.io/astro/files/csv/
      */
     template <math::floating_point R = double>
     [[nodiscard]] nbody::initial_conditions<R> load(load_options options = {}) const
@@ -157,11 +111,8 @@ class csv
     }
 
     /**
-     * Load one complete state in other units, as in `file.load(units::si)`.
-     *
-     * The state of a run is converted together with its epoch and softening. In a file of particles,
-     * columns that name a unit are converted, and plain numbers already use these units. A `gm` column
-     * with G times the mass can then replace the `mass` column.
+     * Load one complete state in other units, together with its epoch and softening.
+     * In a file of particles, plain numbers already use `units`, and a `gm` column can replace `mass`.
      */
     template <math::floating_point R = double>
     [[nodiscard]] nbody::initial_conditions<R> load(const astro::unit_system &units, load_options options = {}) const
@@ -170,14 +121,8 @@ class csv
     }
 
     /**
-     * Write one particle per line, in the units of the batch.
-     *
-     * The file names these units, and load() then returns exactly the same batch. If one of them has no
-     * common symbol, as in a normalized system, the file holds plain numbers instead. Pass the same
-     * units to load() in that case, because nothing can check them.
-     *
-     * The data goes to a temporary file that is renamed when it is complete. A failed write throws
-     * std::filesystem::filesystem_error, leaves no partial file and keeps an existing one as it was.
+     * Write one particle per line, in the units of the batch, or as plain numbers if a unit has no common symbol.
+     * A failed write throws std::filesystem::filesystem_error and keeps an existing file as it was.
      * With `overwrite`, the settings and step data of an earlier trajectory are removed as well.
      */
     template <math::floating_point R>
@@ -198,10 +143,8 @@ class csv
     }
 
     /**
-     * Save a trajectory with one line per particle and time, in the units of the recording.
-     *
-     * Its settings and step data go to their own files. A trajectory that was put together by hand has
-     * no settings, so only its frames are saved. Files and errors work as above.
+     * Save a trajectory in the units of the recording. Its settings and step data go to their own files, if it has any.
+     * Errors and `overwrite` work as for a batch.
      */
     template <math::floating_point R> void write(const nbody::trajectory<R> &history, csv_options options = {}) const
     {
@@ -217,16 +160,10 @@ class csv
     }
 
     /**
-     * Make sure that the file holds this run, and integrate only if it does not.
+     * Integrate a copy of `sim` into the file, unless the file already holds this run. Throws if it holds another one.
+     * If only `orbit.run.csv` is missing, this integrates again, compares every frame and adds the missing file.
      *
-     *     file.run(sim, {.duration = years(2), .sampling = {.save = every(days(10))}});
-     *
-     * This works like io::hdf5::run(). Recognizing a finished run reads every line of the file, because
-     * anybody can edit it. An unfinished run stays in `name.partial.csv` and its companions.
-     *
-     * If `orbit.run.csv` is missing, nothing tells which run the file holds. This then integrates again
-     * and compares every frame. If all are the same, it adds the missing file. Otherwise it throws at the
-     * first difference and changes nothing.
+     * Details: https://daebecodin.github.io/astro/files/csv/
      */
     template <math::floating_point R, class Solver>
     void run(const nbody::simulation<R, Solver> &sim, csv_run request) const

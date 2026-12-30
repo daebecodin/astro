@@ -17,10 +17,8 @@
 namespace io::detail
 {
 /**
- * Report a failed file operation with its path and its reason, such as "File exists".
- *
- * A stream only knows that it failed. The system keeps the reason in errno, so call this right
- * after the failure.
+ * Throw std::filesystem::filesystem_error with the path and the reason, such as "File exists".
+ * The reason comes from errno, so call this right after the failure.
  */
 [[noreturn]] inline void throw_file_error(const char *message, const std::filesystem::path &path)
 {
@@ -42,9 +40,7 @@ namespace io::detail
 
 /**
  * Create a file for writing. An existing one is refused unless `overwrite` is set.
- *
- * `noreplace` is new in C++23. It looks for the file and creates it in a single step, so no other
- * program can create the same file in between.
+ * `noreplace` (C++23) checks and creates in a single step, so no other program can create the file in between.
  */
 [[nodiscard]] inline std::ofstream create_file(const std::filesystem::path &path, bool overwrite)
 {
@@ -73,17 +69,11 @@ namespace io::detail
 }
 
 /**
- * A new file under a temporary name, which gets its real name when it is complete.
+ * A new file under a temporary name, so a failure never damages an existing file. This only handles names: create,
+ * fill and close path() with the library of the format, then call finish(). `companions` lists additional files,
+ * such as "run" for `orbit.run.csv`. All of them are created, replaced and removed together.
  *
- *     const unfinished_file file("orbit.h5", overwrite);
- *     ...                 create and fill file.path()
- *     file.finish();
- *
- * A failure can therefore never damage an existing file, and a file with its real name is always
- * complete. The object only handles names. Create, close and fill the file with its own library.
- *
- * Some formats need more than one file. `companions` lists what they can add, such as "run" for
- * `orbit.run.csv`. All of them are created, replaced and removed together.
+ * The rules for users: https://daebecodin.github.io/astro/files/hdf5/#save-reuse-and-restart
  */
 class unfinished_file
 {
@@ -120,6 +110,7 @@ class unfinished_file
         action(main);
     }
 
+    /** Throw if one of the final names is taken. */
     void check_targets_free() const
     {
         for_each_file(target_, [](const auto &path) { check_free("Cannot create the file", path); });
@@ -127,12 +118,9 @@ class unfinished_file
 
   public:
     /**
-     * Check all names. An existing file is refused unless `overwrite` is set. This includes a partial
-     * one, which can hold the results of a run that stopped early. With `overwrite`, partial files are
-     * removed and the others stay until finish().
-     *
-     * The paths are absolute, so a change of the working folder does not matter. A link stays a link,
-     * and the file that it names is replaced.
+     * Check all names. Without `overwrite`, an existing file is refused, also a partial one from a run that stopped
+     * early. With it, partial files are removed now and the others stay until finish().
+     * Paths become absolute, so the working folder can change. For a link, the file that it names is replaced.
      */
     unfinished_file(const std::filesystem::path &path, bool overwrite, std::vector<std::string_view> companions = {})
         : target_(std::filesystem::is_symlink(path) ? std::filesystem::canonical(path)
@@ -161,10 +149,9 @@ class unfinished_file
     }
 
     /**
-     * Give the closed files their real names. Without `overwrite`, a file that appeared meanwhile stays.
-     *
-     * The main file comes last, so it is never there without its companions. A companion that the new
-     * recording does not have would describe the old one, so it is removed.
+     * Give the closed files their real names. Without `overwrite`, this throws if one appeared meanwhile.
+     * The main file comes last, so it is never there without its companions. An old companion that the new recording
+     * does not have is removed, because it would describe the old one.
      */
     void finish() const
     {

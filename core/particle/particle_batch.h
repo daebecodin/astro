@@ -107,10 +107,9 @@ template <math::floating_point real = double> class particle_batch
                                  std::span<const math::orbit::orbital_input<real>> orbits);
 
     /**
-     * Copy the subsystem into this batch with its barycenter on the supplied orbit.
-     * The hierarchy exists only during initialization. All particles then participate
-     * in the same N-body gravity calculation. Physical systems convert automatically.
-     * Pure numerical systems must match.
+     * Copy the subsystem into this batch with its barycenter on the supplied orbit. Physical systems convert
+     * automatically. Pure numerical systems must match. The hierarchy exists only during initialization, and all
+     * particles then participate in the same N-body gravity calculation.
      */
     template <typename Axis = length_input>
     std::vector<particle_id> add(const particle_batch &subsystem,
@@ -132,11 +131,9 @@ template <math::floating_point real = double> class particle_batch
     void reserve(std::size_t n);
 
     /**
-     * Restore a saved batch with its original IDs, including the gaps left by erased bodies.
-     *
-     * `body_at(i)` returns the particle that belongs to `ids[i]`. The IDs can come in any order,
-     * because a recording keeps the order in which its particles were selected. The restored batch
-     * always stores them by increasing ID, like the batch they were first added to.
+     * Restore a saved batch with its original IDs, including the gaps left by erased bodies. `body_at(i)` returns the
+     * particle that belongs to `ids[i]`. The IDs can come in any order, because a recording keeps its own, and the
+     * batch stores them by increasing ID.
      */
     static particle_batch restore(astro::unit_system units, std::span<const particle_id> ids, auto body_at);
 

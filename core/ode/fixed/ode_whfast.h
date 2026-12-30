@@ -11,11 +11,9 @@
 namespace astro::ode
 {
 /**
- * Second-order WHFast in Jacobi coordinates. Order bodies from a positive-mass primary outward.
- * Supply full position-dependent inertial accelerations at the midpoint. Each step returns
- * synchronized Cartesian positions and velocities without symplectic correctors.
- * Keep dt constant for long runs. Avoid close encounters and zero Jacobi separations, even with
- * softening.
+ * Second-order WHFast in Jacobi coordinates, without symplectic correctors. Order bodies from a positive-mass primary
+ * outward and supply full position-dependent inertial accelerations at the midpoint. Steps return synchronized states.
+ * Keep dt constant for long runs. Avoid close encounters and zero Jacobi separations, even with softening.
  */
 template <math::floating_point real = double> class ode_whfast : public ode_fixed<ode_whfast<real>, real>
 {

@@ -144,12 +144,10 @@ template <typename Source> class analysis_view
 namespace astro
 {
 /**
- * Measure energies, momenta and orbits in physical units.
+ * Measure energies, momenta and orbits in physical units. The result borrows `source`, so keep `source` alive.
+ * Throws std::invalid_argument if the system has no reference scales.
  *
- *     const auto energy = analyze(history).total_energy();
- *
- * The result borrows `source`, so keep `source` alive while using it. Throws
- * std::invalid_argument if the system has no reference scales.
+ * Examples: https://daebecodin.github.io/astro/api/measurements/
  */
 template <physical_source Source> [[nodiscard]] auto analyze(const Source &source)
 {

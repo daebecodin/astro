@@ -69,7 +69,7 @@ template <typename T> void write_column(DataSet &column, std::size_t offset, con
     column.select({offset}, {values.size()}).write_raw(values.data());
 }
 
-/* Publish timestamps after all selected values for this batch. */
+/** Publish timestamps after all selected values for this batch. */
 template <math::floating_point real>
 void write_diagnostics(diagnostic_datasets &data, std::size_t offset, const nbody::diagnostic_history<real> &samples)
 {

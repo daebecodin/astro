@@ -11,6 +11,15 @@ You need a **C++23** compiler. The tests, files and plots also need CMake 3.23 o
 
 The plot window does not build with GCC on macOS, because SDL needs Clang there. Linux and Windows are not tested yet.
 
+The library is header-only, so there is nothing to build before you include it. A build produces the examples and the
+tests. Run every command on this page from the root folder of astro.
+
+| You want | Use |
+|---|---|
+| Everything, with the libraries installed for you | [Conan](#install-and-test) |
+| To run the CMake steps yourself or from an editor | [CMake](#cmake) |
+| One program without a build system | [GCC](#one-program) or another compiler directly |
+
 ## Install and test
 
 These packages are not on ConanCenter. Create them once on each computer:
@@ -41,6 +50,9 @@ git clone https://github.com/daebecodin/astro-plot ../astro-plot
 conan create ../astro-plot/conan/implot3d --build=missing
 conan create ../astro-plot --build=missing
 ```
+
+`astro-units` and `csv-parser` hold only headers, so one package serves every compiler. `astro-plot`, its patched ImPlot3D
+and EleFits are compiled. Create them again for each compiler you use.
 
 EleFits is under the LGPL 3. Read the [license notes](#fits) before you share a program that contains it.
 

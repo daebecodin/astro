@@ -151,10 +151,8 @@ vec3<real> barnes_hut<real>::acceleration_at(const stage_view &stage, const targ
 }
 
 /**
- * Evaluate the sources in tree order, then the tracers.
- *
- * Sources that follow each other in the tree visit almost the same cells, so most of what they read
- * is still in the cache. Neither the order nor the number of threads changes a result, because every
+ * Evaluate the sources in tree order, then the tracers. Neighbours in the tree visit almost the same cells, so most of
+ * what they read is still in the cache. Neither the order nor the number of threads changes a result, because every
  * body has its own sum.
  */
 template <math::floating_point real>
